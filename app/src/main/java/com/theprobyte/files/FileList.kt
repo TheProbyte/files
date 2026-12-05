@@ -389,6 +389,7 @@ class FileList(ctx: Context) : View(ctx) {
 
     override fun onDraw(c: Canvas) {
         if (!c.getClipBounds(clip) || items.isEmpty()) return
+        if (pinchOn && c.isHardwareAccelerated) { drawPinch(c); return }
         // Only the rows near the screen are drawn (a screen's worth either side).
         if (seen(vis)) {
             val h = vis[1] - vis[0]
@@ -533,7 +534,7 @@ class FileList(ctx: Context) : View(ctx) {
 
     /** A file's tile: its picture when it has one, else its kind's glyph in a well of its colour. */
     private fun drawTile(c: Canvas, it: Item, r: RectF, rad: Float, alpha: Float) {
-        val bmp: Bitmap? = if (Thumbs.can(it)) Thumbs.get(it, thumbPx, this) { b -> if (b != null) { if (Motion.on) { thumbAt[it.path] = clock.nowMs; postInvalidateOnAnimation() }; redrawItem(it.path) } } else null
+        val bmp: Bitmap? = if (Thumbs.can(it)) Thumbs.get(it, thumbPx, this) { b -> if (b != null) { altOk = false; if (Motion.on) { thumbAt[it.path] = clock.nowMs; postInvalidateOnAnimation() }; redrawItem(it.path) } } else null
         // A picture that's just arrived fades in over the kind's glyph, rather than popping in.
         val fade = thumbAt[it.path]?.let { at -> ((clock.nowMs - at) / 220f).coerceIn(0f, 1f) } ?: 1f
         if (bmp != null && fade < 1f) drawWell(c, it, r, rad, alpha * (1f - fade))
@@ -633,6 +634,7 @@ class FileList(ctx: Context) : View(ctx) {
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
+        if (pinchTouch(e)) return true
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 val i = indexAt(e.x, e.y)
@@ -674,7 +676,259 @@ class FileList(ctx: Context) : View(ctx) {
         if (i >= 0) redrawIndex(i)
     }
 
+    // ---- Pinching between lines and the grid ----
+    //
+    // As in a photo gallery: the fingers draw the list as it is smaller (or bigger) about the point between
+    // them as it fades, while the other layout comes in from bigger (or smaller) and settles, the file under
+    // the fingers staying under them. Both are kept drawn once (RenderNodes); each frame only moves them.
+
+    /** Pinched all the way and let go: true for the grid, false for lines. The screen keeps it and calls [set]. */
+    var onPinch: ((Boolean) -> Unit)? = null
+    private var pinchOn = false
+    private var fingers = false
+    /** This touch became a pinch (so lifting it opens nothing). */
+    private var pinched = false
+    private var clippedBefore = true
+    private var pinchK = 0f
+    private var span0 = 0f
+    private var fx = 0f
+    private var fy = 0f
+    private var anchor = 0
+    /** How far down the other layout is drawn from where it would be at the top of this view. */
+    private var altShift = 0f
+    /** Where the page should be scrolled once the other layout is the list. */
+    private var altScroll = 0
+    private var curNode: android.graphics.RenderNode? = null
+    private var altNode: android.graphics.RenderNode? = null
+    private var altOk = false
+    private var altNames = arrayOfNulls<CharSequence>(0)
+    private var altSubs = arrayOfNulls<CharSequence>(0)
+    private var altDates = arrayOfNulls<String>(0)
+    private var pinchRun: Motion.Runner? = null
+    private val pinchR = RectF()
+    private val childWin = IntArray(2)
+
+    /** Lines to the grid shows more at once: the fingers come together. */
+    private val zoomOut get() = !grid
+
+    /** Draws [block] as the other layout would (the grid for lines, or lines for the grid). */
+    private fun <T> asOther(block: () -> T): T {
+        val g = grid; val n = names; val su = subs; val dw = dateWords
+        grid = !g; names = altNames; subs = altSubs; dateWords = altDates
+        try { return block() } finally {
+            altNames = names; altSubs = subs; altDates = dateWords
+            grid = g; names = n; subs = su; dateWords = dw
+        }
+    }
+
+    private fun pinchTouch(e: MotionEvent): Boolean {
+        if (onPinch == null) return false
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> { pinched = false; return false }
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                if (e.pointerCount != 2 || items.isEmpty() || width == 0) return pinchOn
+                // A hold or tap that was starting is let go; the page doesn't scroll under the fingers.
+                removeCallbacks(holdFire); unpress()
+                held?.cancel(); held = null; fired = true; pinched = true
+                parent?.requestDisallowInterceptTouchEvent(true)
+                span0 = hypot(e.getX(0) - e.getX(1), e.getY(0) - e.getY(1)).coerceAtLeast(1f)
+                if (!pinchOn) {
+                    fx = (e.getX(0) + e.getX(1)) / 2f
+                    fy = (e.getY(0) + e.getY(1)) / 2f
+                    beginPinch()
+                } else span0 /= pinchSpanFor(pinchK)
+                pinchRun?.cancel(); pinchRun = null
+                fingers = true
+                return true
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (!fingers || e.pointerCount < 2) return pinched
+                val span = hypot(e.getX(0) - e.getX(1), e.getY(0) - e.getY(1))
+                val k = kFor(span / span0)
+                if (k != pinchK) {
+                    // A tick as it passes the point where letting go would keep it.
+                    if ((pinchK < KEEP) != (k < KEEP)) Buzz.buzz(this, Buzz.Kind.TICK)
+                    pinchK = k
+                    invalidate()
+                }
+                return true
+            }
+            MotionEvent.ACTION_POINTER_UP -> {
+                if (fingers) { fingers = false; settlePinch(if (pinchK >= KEEP) 1f else 0f) }
+                return pinched
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                if (fingers) { fingers = false; settlePinch(if (pinchK >= KEEP && e.actionMasked == MotionEvent.ACTION_UP) 1f else 0f) }
+                if (pinched) { pressed = -1; held = null; return true }
+                return false
+            }
+        }
+        return pinched
+    }
+
+    /** How far along (0 as it is, 1 the other layout) a pinch of [scale] is. */
+    private fun kFor(scale: Float): Float =
+        if (zoomOut) ((1f - scale) / 0.45f).coerceIn(0f, 1f) else ((scale - 1f) / 0.8f).coerceIn(0f, 1f)
+    /** The other way round: the pinch that gives [k] (to carry on when a finger comes back). */
+    private fun pinchSpanFor(k: Float): Float = if (zoomOut) 1f - 0.45f * k else 1f + 0.8f * k
+
+    private fun beginPinch() {
+        pinchOn = true
+        pinchK = 0f
+        // The file under the fingers stays under them.
+        anchor = indexAt(fx.coerceIn(0f, width - 1f), fy.coerceIn(0f, height - 1f)).let { if (it < 0) items.size - 1 else it }
+        val now = cellRect(anchor, pinchR).centerY()
+        val then = asOther { cellRect(anchor, pinchR).centerY() }
+        var shift = now - then
+        // Where the page will be scrolled to then (not past either end), so the last frame is the list as it'll be.
+        val sv = port as? ScrollView
+        val child = sv?.getChildAt(0)
+        if (sv != null && child != null) {
+            val otherH = asOther { lines * lineH }
+            val room = sv.height - sv.paddingTop - sv.paddingBottom
+            val most = (child.height + (otherH - height) - room).coerceAtLeast(0)
+            val want = (sv.scrollY - shift).toInt().coerceIn(0, most)
+            shift = (sv.scrollY - want).toFloat()
+            altScroll = want
+        } else altScroll = -1
+        altShift = shift
+        if (altNames.size != items.size) { altNames = arrayOfNulls(items.size); altSubs = arrayOfNulls(items.size); altDates = arrayOfNulls(items.size) }
+        altOk = false
+        // What's drawn past the list's own bottom (the other layout can be taller) isn't cut off.
+        (parent as? android.view.ViewGroup)?.let { clippedBefore = it.clipChildren; it.clipChildren = false }
+        invalidate()
+    }
+
+    private fun drawPinch(c: Canvas) {
+        seen(vis)
+        val h = (vis[1] - vis[0]).toFloat()
+        // Everything that can come into view while the layouts are drawn smaller (down to 3/4).
+        val lo = fy + (vis[0] - fy) / 0.75f - 0.1f * h
+        val hi = fy + (vis[1] - fy) / 0.75f + 0.1f * h
+        val cur = curNode ?: android.graphics.RenderNode("now").also { it.setClipToBounds(false); curNode = it }
+        run {
+            cur.setPosition(0, 0, width, height)
+            val rc = cur.beginRecording()
+            try {
+                if (cachedWidth != width) { cachedWidth = width; names.fill(null); subs.fill(null); dateWords.fill(null); blockOk.fill(false) }
+                var b = ((lo.coerceAtLeast(0f)) / lineH).toInt() / BLOCK
+                while (b < blocks.size && b * BLOCK * lineH < hi) { rc.drawRenderNode(block(b)); b++ }
+            } finally { cur.endRecording() }
+        }
+        val alt = altNode ?: android.graphics.RenderNode("then").also { it.setClipToBounds(false); altNode = it }
+        if (!altOk || !alt.hasDisplayList()) {
+            alt.setPosition(0, 0, width, height)
+            val rc = alt.beginRecording()
+            try {
+                rc.translate(0f, altShift)
+                asOther {
+                    val first = (((lo - altShift).coerceAtLeast(0f)) / lineH).toInt()
+                    var i = first * cols
+                    while (i < items.size && (i / cols) * lineH < hi - altShift) { drawItem(rc, i, 1f, pressed = false); i++ }
+                }
+            } finally { alt.endRecording() }
+            altOk = true
+        }
+        // The one going fades as it shrinks (or grows) away; the one coming settles to its own size.
+        val k = pinchK
+        val e = k * k * (3f - 2f * k)
+        val sCur = if (zoomOut) 1f - 0.25f * k else 1f + 0.33f * k
+        val sAlt = if (zoomOut) 1.33f - 0.33f * k else 0.75f + 0.25f * k
+        for ((n, sc, a) in listOf(Triple(cur, sCur, 1f - e), Triple(alt, sAlt, e))) {
+            n.setPivotX(fx); n.setPivotY(fy)
+            n.setScaleX(sc); n.setScaleY(sc)
+            n.setAlpha(a)
+            if (a > 0.003f) c.drawRenderNode(n)
+        }
+        stepPicks()
+    }
+
+    /** Let go: on to the other layout ([to] 1) or back to this one (0), gliding. */
+    private fun settlePinch(to: Float) {
+        pinchRun?.cancel()
+        val s = Motion.settle(pinchK)
+        s.to(to)
+        pinchRun = Motion.run(this, s, { v -> pinchK = v.coerceIn(0f, 1f); invalidate() }) {
+            pinchRun = null
+            if (to >= 1f) commitPinch() else endPinch()
+        }
+    }
+
+    private fun endPinch() {
+        pinchOn = false
+        pinchK = 0f
+        curNode?.discardDisplayList(); altNode?.discardDisplayList()
+        (parent as? android.view.ViewGroup)?.clipChildren = clippedBefore
+        redrawAll()
+    }
+
+    /** The other layout becomes the list, scrolled so nothing moves; if the page couldn't, it glides the rest. */
+    private fun commitPinch() {
+        val a = anchor
+        getLocationInWindow(atWin)
+        val drawn = atWin[1] + asOther { cellRect(a, pinchR).centerY() } + altShift
+        val sv = port as? ScrollView
+        val scroll = altScroll
+        endPinch()
+        Buzz.buzz(this, Buzz.Kind.SOFT)
+        onPinch?.invoke(!grid)
+        viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                viewTreeObserver.removeOnPreDrawListener(this)
+                if (sv != null && scroll >= 0) sv.scrollTo(0, scroll)
+                val i = a.coerceAtMost(items.size - 1)
+                if (i < 0) return true
+                getLocationInWindow(atWin)
+                val off = drawn - (atWin[1] + cellRect(i, pinchR).centerY())
+                if (Motion.on && kotlin.math.abs(off) > 1f) {
+                    translationY = off
+                    val sp = Motion.settle(off)
+                    sp.to(0f)
+                    Motion.run(this@FileList, sp, { v -> translationY = v })
+                }
+                scrolled()
+                return true
+            }
+        })
+    }
+
+    /**
+     * For screenshots (debug builds only): two pretend fingers pinch the list [to] of the way to the other
+     * layout over [overMs], and let go if [letGo].
+     */
+    fun demoPinch(to: Float, overMs: Long, letGo: Boolean) {
+        if (!seen(vis) || items.isEmpty()) return
+        val cx = width / 2f
+        val cy = ((vis[0] + vis[1]) / 2f).coerceIn(0f, height - 1f)
+        val far = 260f
+        val near = far * pinchSpanFor(to)
+        val t0 = android.os.SystemClock.uptimeMillis()
+        fun ev(action: Int, n: Int, gap: Float, at: Long): MotionEvent {
+            val props = Array(n) { i -> MotionEvent.PointerProperties().apply { id = i; toolType = MotionEvent.TOOL_TYPE_FINGER } }
+            val coords = Array(n) { i -> MotionEvent.PointerCoords().apply { x = cx; y = cy + (if (i == 0) -gap / 2 else gap / 2); pressure = 1f; size = 1f } }
+            return MotionEvent.obtain(t0, at, action, n, props, coords, 0, 0, 1f, 1f, 0, 0, android.view.InputDevice.SOURCE_TOUCHSCREEN, 0)
+        }
+        fun send(m: MotionEvent) { onTouchEvent(m); m.recycle() }
+        send(ev(MotionEvent.ACTION_DOWN, 1, far, t0))
+        send(ev(MotionEvent.ACTION_POINTER_DOWN or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), 2, far, t0 + 16))
+        val step = object : Runnable {
+            override fun run() {
+                val now = android.os.SystemClock.uptimeMillis()
+                val k = if (overMs <= 0) 1f else ((now - t0) / overMs.toFloat()).coerceIn(0f, 1f)
+                send(ev(MotionEvent.ACTION_MOVE, 2, far + (near - far) * k, now))
+                if (k < 1f) { postOnAnimation(this); return }
+                if (letGo) {
+                    send(ev(MotionEvent.ACTION_POINTER_UP or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), 2, near, now + 16))
+                    send(ev(MotionEvent.ACTION_UP, 1, near, now + 32))
+                }
+            }
+        }
+        postOnAnimation(step)
+    }
+
     companion object {
         const val BLOCK = 8
+        /** How far a pinch must go to keep the other layout when let go. */
+        const val KEEP = 0.35f
     }
 }

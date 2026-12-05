@@ -92,6 +92,8 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
         list.frame = this
         list.showWhere = kind != null
         list.dates = prefs.dates
+        // Two fingers: together for the grid, apart for lines.
+        list.onPinch = { on -> pinched(on) }
         list.onOpen = { it, r -> if (picking) toggle(it) else open(it, r) }
         // Holding picks it (or lets it go, while picking); sliding on picks every row the finger passes.
         list.onHold = { it, _, _, _ ->
@@ -258,6 +260,13 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
         if (kind != Kind.PHOTO && kind != Kind.VIDEO) prefs.grid = on
         gridHere = on
         list.set(items, on, cascade = true)
+    }
+
+    /** Pinched to the grid or to lines: the list is already drawn that way, so it changes without moving. */
+    private fun pinched(on: Boolean) {
+        if (kind != Kind.PHOTO && kind != Kind.VIDEO) prefs.grid = on
+        gridHere = on
+        list.set(items, on, cascade = false)
     }
 
     private fun setSort(by: Int) {
@@ -669,6 +678,7 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
     fun demoPut() = putHere()
     fun demoPickMore(name: String) { items.firstOrNull { it.name == name }?.let { startPick(it); postDelayed({ pickMore() }, 400) } }
     fun demoMenu() { openMenu() }
+    fun demoPinch(to: Float, overMs: Long, letGo: Boolean) = list.demoPinch(to, overMs, letGo)
     /** Smallest first, with the menu open on it; the sort is put back after the picture. */
     fun demoSortFlip() { setSort(Order.BIGGEST or Order.FLIP); postDelayed({ openMenu() }, 500); postDelayed({ prefs.sort = Order.NAME }, 3000) }
     fun demoRenameMany(n: Int) {
