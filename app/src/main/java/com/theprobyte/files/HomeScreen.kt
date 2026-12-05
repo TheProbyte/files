@@ -137,7 +137,11 @@ class HomeScreen(host: MainActivity) : Screen(host), Opener {
 
     private val downloads get() = File(Folders.root, Places.DOWNLOADS)
 
-    override fun onShown() = refresh()
+    override fun onShown() {
+        refresh()
+        // Carrying files back out to home: a word on where they can go from here.
+        if (Carry.on) host.undo.note("Still carrying ${Jobs.count(Carry.files)}: open a folder to ${if (Carry.move) "move" else "copy"} them there", 3200L)
+    }
 
     // A drive plugged in or taken out while home shows: its chip comes or goes.
     private val volumes = object : android.os.storage.StorageManager.StorageVolumeCallback() {
