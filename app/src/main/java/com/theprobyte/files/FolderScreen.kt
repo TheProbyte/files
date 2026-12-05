@@ -13,7 +13,8 @@ import java.io.File
  * A folder: where it is (quietly, at the top, for reading), its name, and what's in it, as lines or a
  * grid. Opened from a row it grows out of that row as glass, the folder behind frosting; back shrinks it
  * into the row again. The dock: back (hold it for the folders above, to jump up), the menu (lines or
- * grid, sort, hidden files, pin) and a new folder.
+ * grid, sort, hidden files, pin) and a new folder. Holding a file picks it (slide on to pick more): the
+ * dock then has everything to do with them, and for one, opening, renaming and its details too.
  */
 @SuppressLint("ViewConstructor")
 class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val kind: Kind? = null) :
@@ -85,7 +86,12 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
         list.frame = this
         list.showWhere = kind != null
         list.onOpen = { it, r -> if (picking) toggle(it) else open(it, r) }
-        list.onHold = { it, r, _, _ -> Buzz.buzz(list, Buzz.Kind.LONG); if (picking) { toggle(it); null } else holdMenu(it, r) }
+        // Holding picks it (or lets it go, while picking); sliding on picks every row the finger passes.
+        list.onHold = { it, _, _, _ ->
+            Buzz.buzz(list, Buzz.Kind.LONG)
+            if (picking) toggle(it, quiet = true) else startPick(it)
+            Sweep(list.shown.indexOfFirst { i -> i.path == it.path }, it.path in picks)
+        }
         page.scroll.onScrolled { list.scrolled() }
         load(cascade = true)
         dock(animate = false)
@@ -361,6 +367,19 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
 
     // ---- Picking many ----
 
+    /** A cell in the picking dock: a round button and its word under it. */
+    private fun act(into: android.widget.LinearLayout, g: Glyphs.G, words: String, color: Int, run: () -> Unit) {
+        val cell = Ui.vbox(context)
+        cell.gravity = Gravity.CENTER_HORIZONTAL
+        cell.addView(RoundButton(context, g) { run() }.apply { tint = color; contentDescription = words })
+        cell.addView(Ui.text(context, words, 11.5f, Fonts.body, Retro.DIM).apply { gravity = Gravity.CENTER; isSingleLine = true }, Ui.lp(top = (4 * d).toInt()))
+        into.addView(cell, android.widget.LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
+    }
+
+    // For one picked thing: what only makes sense for one (open, rename, details, pin), over the rest.
+    private val oneRow = Ui.hbox(context)
+    private var oneFor: String? = null
+
     private fun buildPickRow() {
         val top = Ui.hbox(context)
         top.gravity = Gravity.CENTER_VERTICAL
@@ -368,35 +387,112 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
         top.addView(pickWords, android.widget.LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
         top.addView(Ui.link(context, "All", Retro.MUSTARD) { pickAll() })
         pickRow.addView(top, Ui.lp())
+        oneRow.visibility = View.GONE
+        pickRow.addView(oneRow, Ui.lp(bottom = (10 * d).toInt()))
         val acts = Ui.hbox(context)
-        fun act(g: Glyphs.G, words: String, color: Int, run: () -> Unit) {
-            val cell = Ui.vbox(context)
-            cell.gravity = Gravity.CENTER_HORIZONTAL
-            cell.addView(RoundButton(context, g) { run() }.apply { tint = color; contentDescription = words })
-            cell.addView(Ui.text(context, words, 11.5f, Fonts.body, Retro.DIM).apply { gravity = Gravity.CENTER }, Ui.lp(top = (4 * d).toInt()))
-            acts.addView(cell, android.widget.LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
-        }
-        act(Glyphs.G.CLOSE, "Done", Retro.INK) { endPick() }
-        act(Glyphs.G.COPY, "Copy", Retro.TEAL) { carry(pickedFiles(), move = false) }
-        act(Glyphs.G.CUT, "Move", Retro.MUSTARD) { carry(pickedFiles(), move = true) }
-        act(Glyphs.G.SHARE, "Share", Retro.AVOCADO) { Outside.share(host, pickedFiles()) }
-        act(Glyphs.G.ZIP, "Zip", Retro.ORANGE) { val f = pickedFiles(); endPick(); zipUp(f) }
+        act(acts, Glyphs.G.CLOSE, "Done", Retro.INK) { endPick() }
+        act(acts, Glyphs.G.COPY, "Copy", Retro.TEAL) { carry(pickedFiles(), move = false) }
+        act(acts, Glyphs.G.CUT, "Move", Retro.MUSTARD) { carry(pickedFiles(), move = true) }
+        act(acts, Glyphs.G.SHARE, "Share", Retro.AVOCADO) { val f = pickedFiles(); if (f.any { it.isDirectory }) host.note("Folders can't be shared: zip them first") else Outside.share(host, f) }
+        act(acts, Glyphs.G.ZIP, "Zip", Retro.ORANGE) { val f = pickedFiles(); endPick(); zipUp(f) }
         // Held, not tapped: a ring fills round it.
         val bin = Ui.vbox(context)
         bin.gravity = Gravity.CENTER_HORIZONTAL
-        bin.addView(HoldRound(context, Glyphs.G.TRASH, Retro.BRICK, 700L, { host.note("Hold to move them to the trash") }) {
+        bin.addView(HoldRound(context, Glyphs.G.TRASH, Retro.BRICK, 700L, { host.note(Guard.hint(pickedFiles())) }) {
             val f = pickedFiles(); endPick(); throwAway(f)
         }, android.widget.LinearLayout.LayoutParams((52 * d).toInt(), (52 * d).toInt()))
-        bin.addView(Ui.text(context, "Trash", 11.5f, Fonts.body, Retro.DIM).apply { gravity = Gravity.CENTER }, Ui.lp(top = (4 * d).toInt()))
+        bin.addView(Ui.text(context, "Delete", 11.5f, Fonts.body, Retro.DIM).apply { gravity = Gravity.CENTER }, Ui.lp(top = (4 * d).toInt()))
         acts.addView(bin, android.widget.LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
         pickRow.addView(acts, Ui.lp())
         pickRow.visibility = View.GONE
         dockStack.addView(pickRow, FrameLayout.LayoutParams(Ui.MATCH, Ui.WRAP, Gravity.BOTTOM))
     }
 
+    /** The one-thing row, made for [it]. */
+    private fun fillOne(it: Item) {
+        if (oneFor == it.path) return
+        oneFor = it.path
+        oneRow.removeAllViews()
+        val f = it.file
+        when {
+            it.dir -> act(oneRow, Glyphs.G.OPEN, "Open", Retro.MUSTARD) { val r = list.spotOf(it.path); endPick(); open(it, r ?: RectF()) }
+            Zips.canOpen(it.name) -> act(oneRow, Glyphs.G.ZIP, "Unzip", Retro.MUSTARD) { endPick(); Jobs.unzip(host, f) { load(cascade = false) } }
+            else -> act(oneRow, Glyphs.G.OPEN, "Open with", Retro.MUSTARD) { endPick(); Outside.openWith(host, f) }
+        }
+        act(oneRow, Glyphs.G.RENAME, "Rename", Retro.TEAL) { endPick(); rename(it) }
+        act(oneRow, Glyphs.G.FILE, "Details", Retro.AVOCADO) { endPick(); details(it) }
+        if (it.dir) {
+            val pinned = f.path in prefs.pinned
+            act(oneRow, if (pinned) Glyphs.G.PIN_FILLED else Glyphs.G.PIN, if (pinned) "Unpin" else "Pin", Retro.ORANGE) { endPick(); pin(f, !pinned) }
+        } else if (kind != null) {
+            f.parentFile?.let { p -> act(oneRow, Glyphs.G.FOLDER, "Its folder", Retro.ORANGE) { val r = list.spotOf(it.path); endPick(); host.push(FolderScreen(host, p, r).apply { focus = f.path }) } }
+        } else act(oneRow, Glyphs.G.COPY, "Duplicate", Retro.ORANGE) { endPick(); Jobs.transfer(host, listOf(f), dir, move = false) { load(cascade = false) } }
+    }
+
+    /**
+     * A finger held on a row and sliding: every row between where it was held and where it is now is
+     * picked (or let go, if the held one was let go). Near the top or the dock, the list scrolls along.
+     */
+    private inner class Sweep(private val from: Int, private val adding: Boolean) : Held {
+        private val base = HashSet(picks)
+        private var last = from
+        private var rx = 0f
+        private var ry = 0f
+        private var speed = 0f
+        private var running = false
+        private val loc = IntArray(2)
+
+        private val step = object : Runnable {
+            override fun run() {
+                if (speed == 0f || !isAttachedToWindow) { running = false; return }
+                page.scroll.scrollBy(0, speed.toInt())
+                list.scrolled()
+                at(rx, ry)
+                postOnAnimation(this)
+            }
+        }
+
+        override fun track(rawX: Float, rawY: Float, up: Boolean) {
+            if (up) { speed = 0f; if (picks.isEmpty()) endPick(); return }
+            rx = rawX; ry = rawY
+            at(rawX, rawY)
+            page.scroll.getLocationOnScreen(loc)
+            val top = loc[1].toFloat()
+            page.dock.getLocationOnScreen(loc)
+            val bottom = loc[1].toFloat()
+            val edge = 96 * d
+            speed = when {
+                rawY < top + edge -> -18 * d * ((top + edge - rawY) / edge).coerceIn(0f, 1.4f)
+                rawY > bottom - edge -> 18 * d * ((rawY - (bottom - edge)) / edge).coerceIn(0f, 1.4f)
+                else -> 0f
+            }
+            if (speed != 0f && !running) { running = true; postOnAnimation(step) }
+        }
+
+        override fun cancel() { speed = 0f }
+
+        private fun at(rawX: Float, rawY: Float) {
+            val i = list.indexAtRaw(rawX, rawY)
+            if (i < 0 || i == last || from < 0) return
+            last = i
+            val now = HashSet(base)
+            for (j in minOf(from, i)..maxOf(from, i)) {
+                val p = list.itemAt(j)?.path ?: continue
+                if (adding) now.add(p) else now.remove(p)
+            }
+            if (now == picks) return
+            picks.clear()
+            // Kept in the list's order.
+            for (x in items) if (x.path in now) picks.add(x.path)
+            Buzz.buzz(list, Buzz.Kind.TICK)
+            picked()
+        }
+    }
+
     private fun pickedFiles(): List<File> = items.filter { it.path in picks }.map { it.file }
 
     private fun startPick(first: Item) {
+        oneFor = null
         picking = true
         picks.clear()
         picks.add(first.path)
@@ -404,10 +500,11 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
         picked()
     }
 
-    private fun toggle(it: Item) {
+    private fun toggle(it: Item, quiet: Boolean = false) {
         if (!picks.remove(it.path)) picks.add(it.path)
-        Buzz.buzz(list, Buzz.Kind.TICK)
-        if (picks.isEmpty()) endPick() else picked()
+        if (!quiet) Buzz.buzz(list, Buzz.Kind.TICK)
+        // Held off: a finger still sliding may pick more (it ends once the finger lifts).
+        if (picks.isEmpty() && !quiet) endPick() else picked()
     }
 
     private fun pickAll() {
@@ -424,10 +521,13 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
     private fun picked() {
         list.picked = picks.toSet()
         val chosen = items.filter { it.path in picks }
+        if (chosen.size == 1) fillOne(chosen[0])
+        if (picking) Motion.show(oneRow, chosen.size == 1) else Motion.put(oneRow, false)
         val bytes = chosen.filter { !it.dir }.sumOf { it.size }
         val folders = chosen.count { it.dir }
-        pickWords.text = listOfNotNull("${picks.size} picked", if (bytes > 0) Sizes.words(bytes) else null,
-            if (folders > 0) (if (folders == 1) "1 folder" else "$folders folders") else null).joinToString(" · ")
+        pickWords.text = listOfNotNull(if (picks.isEmpty()) "Slide over rows to pick" else "${picks.size} picked", if (bytes > 0) Sizes.words(bytes) else null,
+            if (folders > 0) (if (folders == 1) "1 folder" else "$folders folders") else null,
+            if (folders > 0) Guard.note(chosen.filter { it.dir }.map { it.file }) else null).joinToString(" · ")
         dock()
     }
 
@@ -438,7 +538,10 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
         Jobs.zip(host, files, into) { load(cascade = false) }
     }
 
-    private fun throwAway(files: List<File>) {
+    private fun throwAway(all: List<File>) {
+        // The Android folder stays (apps' own files); the rest go to the trash, with Undo.
+        val files = all.filterNot { Guard.kept(it) }
+        if (files.size < all.size) host.note("The Android folder stays: apps keep their files in it")
         if (files.isEmpty()) return
         Jobs.trash(host, files) { load(cascade = false) }
     }
@@ -516,7 +619,7 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
     }
     fun demoHold(name: String) {
         val it = items.firstOrNull { i -> i.name == name } ?: return
-        list.spotOf(it.path)?.let { r -> holdMenu(it, r) }
+        startPick(it)
     }
 }
 
