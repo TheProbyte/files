@@ -93,15 +93,19 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
 
     // ---- What's in it ----
 
+    /** Each look at the folder is numbered: one that lands after a newer one is dropped (it'd show the folder as it was). */
+    private var looks = 0
+
     private fun load(cascade: Boolean) {
+        val g = ++looks
         val k = kind
         if (k != null) {
             // A kind: every one on the phone, from Android's index (as it was a moment ago at once, then fresh).
             Library.last?.let { if (!loaded) shown(Folders.Listing(Order.sort(it.shelf(k).items, prefs.sort), true, 0), cascade) }
-            Library.refresh(context) { s -> if (isAttachedToWindow || !loaded) shown(Folders.Listing(Order.sort(s.shelf(k).items, prefs.sort), true, 0), cascade && !loaded) }
+            Library.refresh(context) { s -> if (g == looks && (isAttachedToWindow || !loaded)) shown(Folders.Listing(Order.sort(s.shelf(k).items, prefs.sort), true, 0), cascade && !loaded) }
             return
         }
-        Folders.list(dir, prefs.showHidden, prefs.sort) { l -> shown(l, cascade) }
+        Folders.list(dir, prefs.showHidden, prefs.sort) { l -> if (g == looks) shown(l, cascade) }
     }
 
     private fun shown(l: Folders.Listing, cascade: Boolean) {
