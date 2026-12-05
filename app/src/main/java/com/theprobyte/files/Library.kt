@@ -74,7 +74,15 @@ object Library {
                 // Folders are in the index too, with no type: only those are looked at on the disk.
                 if (c.isNull(iMime) && File(path).isDirectory) continue
                 val kind = Kind.of(name)
-                val it = Item(File(path), name, false, c.getLong(iSize), c.getLong(iDate) * 1000L, kind)
+                var size = c.getLong(iSize)
+                var at = c.getLong(iDate) * 1000L
+                // The index sometimes notes a file before it's written (no size, no date): the disk says.
+                if (size <= 0L || at <= 0L) {
+                    val f = File(path)
+                    if (!f.exists()) continue
+                    size = f.length(); at = f.lastModified()
+                }
+                val it = Item(File(path), name, false, size, at, kind)
                 byKind.getOrPut(kind) { ArrayList() }.add(it)
                 all.add(it)
             }
