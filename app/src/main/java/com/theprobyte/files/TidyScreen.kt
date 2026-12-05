@@ -182,6 +182,7 @@ class TidyScreen(host: MainActivity, from: RectF?) : GrowScreen(host, KEY, from)
     }
 
     // For screenshots (debug builds only).
+    fun demoEnd() { val sv = page.scroll; sv.scrollTo(0, sv.getChildAt(0).height) }
     fun demoOpen(ch: Tidy.Chore, tries: Int = 40) {
         val card = cards[ch] ?: return
         if (card.result == null && tries > 0) { postDelayed({ demoOpen(ch, tries - 1) }, 250); return }
@@ -248,7 +249,7 @@ class TidyReview(host: MainActivity, private val found: Tidy.Found, from: RectF?
     private val button = HoldPill(context, "", Retro.BRICK, 1000L, { host.note(it) }) { go() }.apply { glyph = Glyphs.G.TRASH }
     private val sizeButton = RoundButton(context, Glyphs.G.ROWS) { openView() }
     // With nothing marked to go, the held button gives way to keeping what's here for good.
-    private val keepButton = Ui.button(context, "", accent = Retro.TEAL, glyph = Glyphs.G.CHECK) { keepForGood() }.apply { glyphColor = Retro.TEAL }
+    private val keepButton = Ui.button(context, "", accent = Retro.TEAL, glyph = Glyphs.G.CHECK) { keepForGood() }.apply { glyphColor = Retro.TEAL; visibility = View.GONE }
     private var menu: MenuPop? = null
     private val hint = Ui.text(context, "", 12.5f, Fonts.body, Retro.DIM)
     private var tossing = false
