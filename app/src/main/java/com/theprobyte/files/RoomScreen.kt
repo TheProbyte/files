@@ -84,7 +84,7 @@ class RoomScreen(host: MainActivity, from: RectF?) : GrowScreen(host, KEY, from)
             kindRows[k] = v
             kinds.addView(v, Ui.lp())
         }
-        kinds.addView(kindRow(Retro.withAlpha(Retro.INK, 0.3f), "Apps and Android", null, Sizes.words(rest), null), Ui.lp())
+        if (rest > 0) kinds.addView(kindRow(Retro.withAlpha(Retro.INK, 0.3f), "Apps and Android", null, Sizes.words(rest), null), Ui.lp())
         // Opening, the kinds rise in one after another as the bar fills.
         if (first) Motion.enter((0 until kinds.childCount).map { kinds.getChildAt(it) }, step = 40L)
 

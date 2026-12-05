@@ -31,7 +31,10 @@ class DetailsSheet(private val host: MainActivity, private val item: Item) : She
         val where = Folders.trail(f.parentFile ?: f).joinToString("  ›  ") { Folders.nameOf(it) }
         row("What", if (item.dir) "Folder" else item.kind.one + Kind.ext(item.name).takeIf { it.isNotEmpty() }?.let { " · .$it" }.orEmpty())
         row("Size", if (item.dir) "Counting…" else Sizes.words(item.size))
-        row("Changed", Ago.say(item.modified) + " · " + DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(item.modified)))
+        // The full date and time; lately, with how long ago first ("3 days ago · Dec 2, 2026, 9:14 AM").
+        val full = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(item.modified))
+        val ago = System.currentTimeMillis() - item.modified
+        row("Changed", if (ago in 0 until 7 * 86_400_000L) Ago.say(item.modified).replaceFirstChar { it.uppercase() } + " · " + full else full)
         row("Where", where)
         body.addView(Ui.button(context, "Copy where it is", glyph = Glyphs.G.COPY) {
             context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("Where it is", f.path))
