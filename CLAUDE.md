@@ -1,0 +1,70 @@
+# Crate: house rules
+
+Crate is a personal file manager for one person on one Android phone (Pixel, Android 13+), sideloaded. It lives
+in TheProbyte/files. It is Bloom's (TheProbyte/kade-launcher), Vault's (TheProbyte/vault) and Notes'
+(TheProbyte/notes) sibling: same look, same code habits. Read this before changing anything.
+
+## Build
+
+- GitHub Actions is the only compiler that ships. Every push runs `testReleaseUnitTest` and builds; pushes to
+  the default branch are also signed and published as `build-N` (versionCode = run number, versionName `0.1.N`,
+  the file `Crate-0.1.N.apk`).
+- Gradle never sees the signing key. The `build` job makes an unsigned APK with no secrets; the `release` job
+  signs it with `apksigner` (key from repo secrets `KEYSTORE_B64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`),
+  deletes the key, and publishes with `gh`. Never commit a keystore, never add a fallback key, never add
+  signing to Gradle.
+- No third-party actions. GitHub's own actions are pinned to commit SHAs (keep the `# vX` comment).
+- Every dependency is checked against `gradle/verification-metadata.xml`. After changing dependencies,
+  regenerate it: `./gradlew --write-verification-metadata sha256 testReleaseUnitTest assembleRelease assembleDebug`.
+  The wrapper is pinned by `distributionSha256Sum`.
+- Fonts (Fraunces, Outfit, Space Mono, Righteous, Space Grotesk; all OFL) live in `app/src/main/assets/fonts/`.
+- CI boots an emulator and screenshots every screen on every push (job `screens`, artifact `screens`, plus
+  `crashes.txt` and `frames.txt`); started by hand (workflow_dispatch) with `shots`, it photographs only those.
+  It first shoots the real first open (`first_open`, before All files access), then allows access with `appops`.
+  The hooks live only in `app/src/debug` (`DebugHooks`, which also lays out made-up files); release builds get
+  the no-op in `app/src/release`. Add new screens to `.github/screens.sh`.
+- Local check (if an Android SDK is around): `./gradlew testReleaseUnitTest assembleRelease`.
+
+## Code
+
+- Plain Kotlin, one module, package `com.theprobyte.files`. No Jetpack Compose, no AndroidX, no XML layouts.
+  No dependencies at all (JUnit and org.json for JVM tests only).
+- Custom Views drawn on Canvas. Paints, RectFs and Paths are made once and reused. Redraw only while
+  something is moving (`Spring` + `Motion.run`). Use `Motion`'s springs and `Buzz` kinds, never new constants.
+- Comments say what the person sees. Text lives inline (no strings.xml beyond what Android reads), in a short,
+  warm, plain voice: sentence case, no exclamation marks, numbers as digits. No dialogs: use the undo pill.
+- Numbers that change in place use tabular figures (`fontFeatureSettings = "tnum"`). Sizes are written as the
+  phone's Settings writes them (`Sizes.words`: 1000s, "2.4 MB").
+- Commits: small, one change each, message says what changed for the person using it.
+
+## Rules
+
+- No INTERNET permission. Crate can see every file, so it must not be able to send any of them anywhere.
+  Updates open the newest release in the browser (Settings › Updates). Google Drive would need internet:
+  that's the person's decision, asked for separately, never slipped in.
+- All files access (MANAGE_EXTERNAL_STORAGE) is asked for kindly on first open (`WelcomeScreen`, `Access`),
+  with a plain line saying why; if it's taken away, Crate goes back to the welcome.
+- `allowBackup="false"`. Crash logs (`CrashLog`) hold stack traces only, never file names.
+- Thumb first: everything you press lives in a `Page`'s bottom dock or low on the screen; the top is for reading.
+  Destructive things are held (`HoldPill`, a held `MenuPop` row) and can be undone with the pill.
+
+## Where things are
+
+| File | What it does |
+|---|---|
+| `MainActivity.kt` | The one activity: a stack of `Screen`s on the house springs (`Way`: SLIDE, RISE, FADE; `glass` screens grow over a frosted one), back gestures that follow the finger, the system pickers, `note` (the pill) |
+| `CrateApp.kt`, `Prefs.kt` | Start-up, `Buzz` kinds, `CrashLog`, `BuildInfo`; settings (look, vibration, lines or grid, sort, hidden files, pinned folders) |
+| `Phone.kt` | `Access` (All files access), `Room` (how full the phone is), `Sizes` (sizes in words), `Updates` (the release pages) |
+| `WelcomeScreen.kt` | First open: what Crate is, why it asks, and the button to Android's page |
+| `HomeScreen.kt` | Home, like Notes' board: the title low, `RoomCard` (the storage ring), the dock's menu |
+| `SettingsScreen.kt` | Settings as in Vault and Notes: the hub (status cards, a glass tile per page, `SettingsIndex` search in the dock) and `SettingsPageScreen` per `SettingsPage` (Look, Feel, Updates, Help) |
+| `Theme.kt`, `Ui.kt`, `Motion.kt`, `Spring.kt`, `Sheet.kt`, `Glyphs.kt`, `UndoPill.kt`, `Bits.kt`, `Smoothness.kt` | The house kit, from Notes: Bloom's palette (or the wallpaper's: `WallPalette`), fonts, `Glass` at three depths, `Lens` (every button's glass), `TouchLight`, `Page` (content + frosted bottom dock, `LiquidGlass`), `SpringScroll`, `Sheet`, `HoldPill`, `MenuPop` (tiles across the top, rows under; opened by a tap or a hold with `Hold.attach`), line icons (`Glyphs`, with Crate's own `CRATE`), `RoundButton`, the undo pill, `EmptyMark`, the smoothness meter |
+
+## Kotlin traps (each one broke Bloom at least once)
+
+- In a class with `init {}`, properties declared below the block are still null/0 while it runs. Declare above.
+- Two properties that refer to each other need explicit types ("recursive problem").
+- `super.x()` inside a lambda: wrap it in a private method.
+- An EditText reports its selection while it's still being built: listeners are set after.
+- `ViewPropertyAnimator` keeps `startDelay`: always `setStartDelay(0)`. A replaced animation never runs `withEndAction`.
+- Back needs `android:enableOnBackInvokedCallback="true"` (it's set).
