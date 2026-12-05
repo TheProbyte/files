@@ -38,6 +38,8 @@ object DebugHooks {
         p.sort = Order.NAME
         p.showHidden = false
         val root = Folders.root
+        // Two folders pinned to home, as a person might.
+        p.pinned = listOf(java.io.File(root, "Documents/Taxes 2025").path, java.io.File(root, "DCIM/Camera").path)
         fun folder(path: String): FolderScreen {
             home(a)
             val f = FolderScreen(a, if (path.isEmpty()) root else java.io.File(root, path))
@@ -56,6 +58,8 @@ object DebugHooks {
             "settings_feel" -> { home(a); a.push(SettingsScreen(a), slide = false); a.push(SettingsPageScreen(a, SettingsPage.FEEL), slide = false) }
             "settings_updates" -> { home(a); a.push(SettingsScreen(a), slide = false); a.push(SettingsPageScreen(a, SettingsPage.UPDATES), slide = false) }
             "settings_help" -> { home(a); a.push(SettingsScreen(a), slide = false); a.push(SettingsPageScreen(a, SettingsPage.HELP), slide = false) }
+            "photos" -> { val h = home(a); h.postDelayed({ h.demoKind(Kind.PHOTO) }, 700) }
+            "documents" -> { val h = home(a); h.postDelayed({ h.demoKind(Kind.DOC) }, 700) }
             "phone" -> { val h = home(a); h.postDelayed({ h.demoPhone() }, 500) }
             "downloads" -> folder("Download")
             "camera_grid" -> folder("DCIM/Camera")
