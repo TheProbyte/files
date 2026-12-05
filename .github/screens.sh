@@ -85,14 +85,14 @@ if [ -n "${SHOTS:-}" ]; then
   crashes
   exit 0
 fi
-for s in welcome home menu photos documents phone downloads camera_grid folder_menu file_menu trail new_folder empty nested picking pick_more rename_many pick_own sort_flip dates pinch_half pinch_grid carrying copied zip_menu unzipped search search_results search_none folder_search photo photo_next photo_more pdf text trash trash_loading trash_menu scroll_bar room details show_in settings settings_search settings_look settings_feel settings_updates settings_help wall wall_look; do
+for s in welcome home menu photos documents phone downloads camera_grid folder_menu file_menu trail new_folder empty nested picking pick_more rename_many pick_own sort_flip dates pinch_half pinch_grid carrying copied zip_menu unzipped search search_results search_none folder_search photo photo_next photo_hold photo_more pdf text trash trash_loading trash_menu scroll_bar room details show_in settings settings_search settings_look settings_feel settings_updates settings_help wall wall_look; do
   shot "$s"
 done
 # Room's apps (made up: the emulator has none of its own), with and without Usage access, and one's menu.
 for s in apps apps_ask apps_menu; do shot "$s" 6; done
 # Tidy up: its cards, then reviews (copies as big pictures and as lines; chat media; old screenshots with one
 # changed to stay; a burst with every one set to go, said plainly; a copy held open full size).
-for s in tidy tidy_copies tidy_lines tidy_chat tidy_shots tidy_bursts tidy_look tidy_view; do shot "$s" 7; done
+for s in tidy tidy_copies tidy_lines tidy_chat tidy_shots tidy_bursts tidy_keep tidy_look tidy_view; do shot "$s" 7; done
 # One by one: a card pulled towards the trash, and the end with everything decided.
 for s in tidy_swipe tidy_swipe_tall tidy_swipe_end; do shot "$s" 9; done
 # A video playing in Crate, then paused a little way in (its slider and times showing).
@@ -188,7 +188,7 @@ viewer_run() {
   "$A" pull /sdcard/photo_swipe.mp4 "$OUT/photo_swipe.mp4" || true
   "$A" shell am start -n $P/.MainActivity --es shot video_playing > /dev/null
   sleep 5
-  "$A" shell screenrecord --time-limit 4 --bit-rate 12000000 /sdcard/video_swipe.mp4 &
+  "$A" shell screenrecord --time-limit 6 --bit-rate 12000000 /sdcard/video_swipe.mp4 &
   rec=$!
   sleep 0.5
   "$A" shell input swipe 250 1100 900 1100 350

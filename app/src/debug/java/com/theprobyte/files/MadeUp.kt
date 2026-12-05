@@ -68,9 +68,13 @@ object MadeUp {
         val stamps = listOf("20261128_143022", "20261128_142911", "20261127_191544", "20261124_083012", "20261121_181504",
             "20261121_180233", "20261119_124411", "20261115_160937", "20261112_071856", "20261108_174520", "20261103_115802", "20261030_093344")
         for ((i, s) in stamps.withIndex()) photo(File(cam, "IMG_$s.jpg"), i + 1, i * 2.3 + 0.1)
-        sparse(File(cam, "VID_20261121_181504.mp4"), 48_200_000L, 14.0)
-        // One short video that really plays (a sky drifting through its colours, with a sea's hush).
+        // Two short videos that really play (a sky drifting through its colours, with a sea's hush), side by side
+        // for swiping from one to the other. The second ends with a little empty box, so it isn't a copy.
         File(cam, "VID_20261126_173012.mp4").also { v -> ctx.assets.open("sea.mp4").use { i -> v.outputStream().use { o -> i.copyTo(o) } }; age(v, 1.0) }
+        File(cam, "VID_20261121_181504.mp4").also { v ->
+            ctx.assets.open("sea.mp4").use { i -> v.outputStream().use { o -> i.copyTo(o); o.write(byteArrayOf(0, 0, 0, 16, 'f'.code.toByte(), 'r'.code.toByte(), 'e'.code.toByte(), 'e'.code.toByte(), 0, 0, 0, 0, 0, 0, 0, 0)) } }
+            age(v, 14.0)
+        }
         dir(root, "DCIM/.thumbnails")
 
         val shots = dir(root, "Pictures/Screenshots")

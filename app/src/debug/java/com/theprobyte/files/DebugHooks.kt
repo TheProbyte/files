@@ -81,6 +81,7 @@ object DebugHooks {
             "video" -> { val f = folder("DCIM/Camera"); f.postDelayed({ f.demoTap("VID_20261126_173012.mp4"); f.postDelayed({ (a.top() as? VideoScreen)?.demoPaused(2400) }, 2600) }, 1200) }
             "video_swipe" -> { val f = folder("DCIM/Camera"); f.postDelayed({ f.demoTap("VID_20261126_173012.mp4"); f.postDelayed({ (a.top() as? VideoScreen)?.demoSwipe(back = true) }, 2400) }, 1200) }
             "video_playing" -> { val f = folder("DCIM/Camera"); f.postDelayed({ f.demoTap("VID_20261126_173012.mp4") }, 1200) }
+            "photo_hold" -> { val f = folder("DCIM/Camera"); f.postDelayed({ f.demoTap("IMG_20261030_093344.jpg"); f.postDelayed({ (a.top() as? PreviewScreen)?.demoDetails() }, 1500) }, 1200) }
             "photo_next" -> { val f = folder("DCIM/Camera"); f.postDelayed({ f.demoTap("IMG_20261030_093344.jpg"); f.postDelayed({ (a.top() as? PreviewScreen)?.demoNext() }, 1500) }, 1200) }
             "pdf" -> { val f = folder("Download"); f.postDelayed({ f.demoTap("Lease 2026 signed.pdf") }, 1200) }
             "text" -> { val f = folder("Documents"); f.postDelayed({ f.demoTap("Budget.csv") }, 1200) }
@@ -107,11 +108,11 @@ object DebugHooks {
                 }, 1400) }, 600)
             }
             "tidy" -> { val h = home(a); h.postDelayed({ h.demoTidy() }, 600) }
-            "tidy_copies", "tidy_chat", "tidy_shots", "tidy_lines", "tidy_bursts", "tidy_look", "tidy_toss", "tidy_view", "tidy_swipe", "tidy_swipe_end", "tidy_one", "tidy_swipe_tall" -> {
+            "tidy_copies", "tidy_chat", "tidy_shots", "tidy_lines", "tidy_bursts", "tidy_look", "tidy_toss", "tidy_view", "tidy_swipe", "tidy_swipe_end", "tidy_one", "tidy_swipe_tall", "tidy_keep" -> {
                 val h = home(a)
                 h.postDelayed({ h.demoTidy(); h.postDelayed({
                     val ch = when (shot) {
-                        "tidy_chat" -> Tidy.Chore.CHAT; "tidy_shots", "tidy_swipe_tall" -> Tidy.Chore.SCREENSHOTS; "tidy_bursts" -> Tidy.Chore.BURSTS
+                        "tidy_chat" -> Tidy.Chore.CHAT; "tidy_shots", "tidy_swipe_tall", "tidy_keep" -> Tidy.Chore.SCREENSHOTS; "tidy_bursts" -> Tidy.Chore.BURSTS
                         else -> Tidy.Chore.DUPLICATES
                     }
                     (a.top() as? TidyScreen)?.demoOpen(ch)
@@ -125,6 +126,7 @@ object DebugHooks {
                             "tidy_toss" -> r?.demoToss()
                             "tidy_view" -> r?.demoView()
                             "tidy_one" -> r?.demoOneByOne()
+                            "tidy_keep" -> r?.demoKeepAll()
                             "tidy_swipe", "tidy_swipe_end", "tidy_swipe_tall" -> {
                                 r?.demoOneByOne()
                                 h.postDelayed({
