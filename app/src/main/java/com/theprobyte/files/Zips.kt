@@ -1,0 +1,135 @@
+package com.theprobyte.files
+
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.io.IOException
+import java.util.zip.Deflater
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
+
+/**
+ * Zipping and unzipping with Java's own zip, never half done (as [Moves]: written under a hidden name,
+ * put in place when whole). Unzipping never writes outside the new folder, whatever names the zip holds.
+ * Plain files only (no Android), so it's tested on the computer.
+ */
+object Zips {
+    /** Only .zip (and the zips by another name: .jar, .apks) can be opened; .rar, .7z and the rest can't. */
+    fun canOpen(name: String) = Kind.ext(name) in setOf("zip", "jar", "apks", "xapk")
+
+    /** Photos, videos and songs are squeezed already: zipped fast instead of hard. */
+    private fun squeezed(name: String) = Kind.of(name).let { it == Kind.PHOTO || it == Kind.VIDEO || it == Kind.AUDIO || it == Kind.ARCHIVE || it == Kind.APK }
+
+    /** A name for a zip of [sources]: the one thing's name, or the folder's name for several. */
+    fun nameFor(sources: List<File>, into: File): String {
+        val base = if (sources.size == 1) sources[0].name.let { n -> if (sources[0].isDirectory) n else n.substringBeforeLast('.').ifEmpty { n } }
+            else into.name.ifEmpty { "Files" }
+        return Moves.freeName(into, "$base.zip")
+    }
+
+    /** Zips [sources] (folders whole) into [dest]; [step] hears bytes read and returns false to stop. */
+    fun zip(sources: List<File>, dest: File, step: (Long) -> Boolean) {
+        val dir = dest.parentFile ?: throw IOException("Nowhere to put it")
+        val part = File(dir, Moves.PART + System.nanoTime().toString(36) + "-" + dest.name.take(80))
+        try {
+            ZipOutputStream(FileOutputStream(part).buffered(256 * 1024)).use { z ->
+                val buf = ByteArray(256 * 1024)
+                for (src in sources) {
+                    val base = src.parentFile
+                    val all = if (src.isDirectory) src.walkTopDown().toList() else listOf(src)
+                    for (f in all) {
+                        // Never the zip itself, if it's being made inside what's zipped.
+                        if (f.name.startsWith(Moves.PART)) continue
+                        val rel = (if (base != null) f.relativeTo(base).path else f.name).replace(File.separatorChar, '/')
+                        if (f.isDirectory) {
+                            z.putNextEntry(ZipEntry("$rel/").apply { time = f.lastModified() })
+                            z.closeEntry()
+                            continue
+                        }
+                        z.setLevel(if (squeezed(f.name)) Deflater.BEST_SPEED else Deflater.DEFAULT_COMPRESSION)
+                        z.putNextEntry(ZipEntry(rel).apply { time = f.lastModified() })
+                        FileInputStream(f).use { input ->
+                            while (true) {
+                                val n = input.read(buf)
+                                if (n < 0) break
+                                z.write(buf, 0, n)
+                                if (!step(n.toLong())) throw Moves.Stopped()
+                            }
+                        }
+                        z.closeEntry()
+                    }
+                }
+                z.finish()
+                z.flush()
+            }
+            FileOutputStream(part, true).use { it.fd.sync() }
+            if (dest.exists() || !part.renameTo(dest)) throw IOException("Couldn't put it in place")
+        } catch (e: IOException) {
+            part.delete()
+            throw e
+        }
+    }
+
+    /**
+     * Where an entry called [name] goes inside the new folder, or null if it would land outside it
+     * (".." or a path from the root): such entries are left out.
+     */
+    fun safe(name: String): String? {
+        val parts = name.replace('\\', '/').split('/').filter { it.isNotEmpty() && it != "." }
+        if (parts.isEmpty() || parts.any { it == ".." } || name.startsWith("/")) return null
+        return parts.joinToString("/")
+    }
+
+    private fun open(zip: File): ZipFile = try { ZipFile(zip, Charsets.UTF_8) } catch (e: Exception) {
+        // Zips made on older computers name things in an older way.
+        ZipFile(zip, Charsets.ISO_8859_1)
+    }
+
+    /** How many bytes unzipping [zip] writes (as far as the zip says). */
+    fun sizeInside(zip: File): Long = open(zip).use { z -> z.entries().asSequence().sumOf { it.size.coerceAtLeast(0L) } }
+
+    /**
+     * Unzips [zip] into a new folder [dest] (which mustn't be there yet); how many files came out, and how
+     * many entries were left out for pointing outside it.
+     */
+    fun unzip(zip: File, dest: File, step: (Long) -> Boolean): Pair<Int, Int> {
+        val dir = dest.parentFile ?: throw IOException("Nowhere to put it")
+        val part = File(dir, Moves.PART + System.nanoTime().toString(36) + "-" + dest.name.take(80))
+        var files = 0
+        var refused = 0
+        try {
+            if (!part.mkdirs()) throw IOException("Couldn't make a folder")
+            val root = part.canonicalPath
+            open(zip).use { z ->
+                val buf = ByteArray(256 * 1024)
+                for (e in z.entries()) {
+                    val rel = safe(e.name)
+                    if (rel == null) { refused++; continue }
+                    val out = File(part, rel)
+                    if (!out.canonicalPath.startsWith("$root/")) { refused++; continue }
+                    if (e.isDirectory) { out.mkdirs(); continue }
+                    out.parentFile?.mkdirs()
+                    z.getInputStream(e).use { input ->
+                        FileOutputStream(out).use { o ->
+                            while (true) {
+                                val n = input.read(buf)
+                                if (n < 0) break
+                                o.write(buf, 0, n)
+                                if (!step(n.toLong())) throw Moves.Stopped()
+                            }
+                            o.fd.sync()
+                        }
+                    }
+                    if (e.time > 0) out.setLastModified(e.time)
+                    files++
+                }
+            }
+            if (dest.exists() || !part.renameTo(dest)) throw IOException("Couldn't put it in place")
+        } catch (e: IOException) {
+            part.deleteRecursively()
+            throw e
+        }
+        return files to refused
+    }
+}

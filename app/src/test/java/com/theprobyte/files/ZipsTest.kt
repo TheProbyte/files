@@ -1,0 +1,71 @@
+package com.theprobyte.files
+
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+import java.io.FileOutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+class ZipsTest {
+    @get:Rule val tmp = TemporaryFolder()
+
+    @Test fun zippedAndUnzippedTheSame() {
+        val d = tmp.newFolder("d")
+        val trip = File(d, "Trip").also { it.mkdirs() }
+        File(trip, "day 1.jpg").writeBytes(ByteArray(300_000) { (it % 97).toByte() })
+        File(trip, "notes/plan.txt").also { it.parentFile.mkdirs() }.writeText("Pack light")
+        val budget = File(d, "Budget.csv").also { it.writeText("a,b\n1,2\n") }
+        val name = Zips.nameFor(listOf(trip, budget), d)
+        assertEquals("d.zip", name)
+        val zip = File(d, name)
+        Zips.zip(listOf(trip, budget), zip) { true }
+        assertTrue(zip.isFile)
+        val out = File(d, "out")
+        val (files, refused) = Zips.unzip(zip, out) { true }
+        assertEquals(3, files)
+        assertEquals(0, refused)
+        assertArrayEquals(File(trip, "day 1.jpg").readBytes(), File(out, "Trip/day 1.jpg").readBytes())
+        assertEquals("Pack light", File(out, "Trip/notes/plan.txt").readText())
+        assertEquals("a,b\n1,2\n", File(out, "Budget.csv").readText())
+        assertTrue(d.list()!!.none { it.startsWith(Moves.PART) })
+    }
+
+    @Test fun oneFilesZipIsNamedAfterIt() {
+        val d = tmp.newFolder("d")
+        val f = File(d, "Lease.pdf").also { it.writeText("x") }
+        assertEquals("Lease.zip", Zips.nameFor(listOf(f), d))
+        File(d, "Lease.zip").writeText("taken")
+        assertEquals("Lease (2).zip", Zips.nameFor(listOf(f), d))
+    }
+
+    @Test fun namesThatPointOutsideAreLeftOut() {
+        assertNull(Zips.safe("../../etc/passwd"))
+        assertNull(Zips.safe("/sdcard/evil.txt"))
+        assertNull(Zips.safe("a/../../b"))
+        assertEquals("a/b.txt", Zips.safe("./a//b.txt"))
+        val d = tmp.newFolder("d")
+        val zip = File(d, "evil.zip")
+        ZipOutputStream(FileOutputStream(zip)).use { z ->
+            for (n in listOf("../escape.txt", "ok/fine.txt")) { z.putNextEntry(ZipEntry(n)); z.write("x".toByteArray()); z.closeEntry() }
+        }
+        val (files, refused) = Zips.unzip(zip, File(d, "evil")) { true }
+        assertEquals(1, files)
+        assertEquals(1, refused)
+        assertFalse(File(d, "escape.txt").exists())
+        assertTrue(File(d, "evil/ok/fine.txt").isFile)
+    }
+
+    @Test fun stoppedLeavesNothing() {
+        val d = tmp.newFolder("d")
+        val big = File(d, "big.bin").also { it.writeBytes(ByteArray(2_000_000) { i -> (i * 31).toByte() }) }
+        try { Zips.zip(listOf(big), File(d, "big.zip")) { false } } catch (e: Moves.Stopped) {}
+        assertEquals(setOf("big.bin"), d.list()!!.toSet())
+    }
+}
