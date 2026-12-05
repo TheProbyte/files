@@ -48,9 +48,10 @@ object Order {
      */
     val natural = Comparator<String> { a, b -> naturalCompare(a, b) }
 
-    fun naturalCompare(a: String, b: String): Int {
-        val x = Search.fold(a)
-        val y = Search.fold(b)
+    fun naturalCompare(a: String, b: String): Int = foldedCompare(Search.fold(a), Search.fold(b), a, b)
+
+    /** [naturalCompare] for names already folded ([x] for [a], [y] for [b]): a big folder folds each name once. */
+    fun foldedCompare(x: String, y: String, a: String, b: String): Int {
         var i = 0
         var j = 0
         while (i < x.length && j < y.length) {
@@ -75,7 +76,10 @@ object Order {
     }
 
     fun sort(items: List<Item>, by: Int): List<Item> {
-        val byName = compareBy<Item, String>(natural) { it.name }
+        // Each name folded once (not once per comparison: a folder of 5,000 makes about 120,000 of those).
+        val folded = java.util.IdentityHashMap<Item, String>(items.size)
+        for (it in items) folded[it] = Search.fold(it.name)
+        val byName = Comparator<Item> { p, q -> foldedCompare(folded[p]!!, folded[q]!!, p.name, q.name) }
         val f = flipped(by)
         // Turned round, only the first thing it orders by turns: things alike still go A to Z.
         fun <T> turn(c: Comparator<T>) = if (f) c.reversed() else c
