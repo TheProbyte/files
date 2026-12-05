@@ -93,6 +93,9 @@ object DebugHooks {
             "room" -> { val h = home(a); h.postDelayed({ h.demoRoom() }, 600) }
             "details" -> { val f = folder("DCIM/Camera"); f.postDelayed({ f.demoDetails("IMG_20261030_093344.jpg") }, 900) }
             "pick_more" -> { val f = folder("Download"); f.postDelayed({ f.demoPickMore("Lease 2026 signed.pdf") }, 900) }
+            "dates" -> { val pr = CrateApp.prefs(a); pr.dates = true; val f = folder("Download"); f.postDelayed({ pr.dates = false }, 3000) }
+            "sort_flip" -> { val f = folder("Download"); f.postDelayed({ f.demoSortFlip() }, 900) }
+            "rename_many" -> { val f = folder("DCIM/Camera"); f.postDelayed({ f.demoRenameMany(4) }, 900) }
             "pick_own" -> { val f = folder(""); f.postDelayed({ f.demoPick("Alarms") }, 900) }
             "picking_bin" -> { val f = folder("Download"); f.postDelayed({ f.demoPick("Holiday photos.zip", "pixel-factory-image.zip") }, 900) }
             "phone" -> { val h = home(a); h.postDelayed({ h.demoPhone() }, 500) }
