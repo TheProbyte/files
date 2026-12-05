@@ -259,6 +259,10 @@ open class MainActivity : Activity() {
         if (first is WelcomeScreen && Access.granted()) first.allowed()
         else if (first != null && first !is WelcomeScreen && !Access.granted()) replaceAll(WelcomeScreen(this))
         else top()?.onShown()
+        // Every few hours, a quiet look for a newer version: if there is one, the pill offers it.
+        if (Access.granted()) Updater.check(this, force = false, onFound = { f ->
+            undo.show("Version 0.1.${f.build} is ready", "UPDATE", forMs = 9000L) { push(SettingsPageScreen(this, SettingsPage.UPDATES)) }
+        })
     }
 
     // ---- The stack ----

@@ -9,7 +9,7 @@ import android.provider.Settings
 
 /**
  * "All files access": Android's own page where you allow Crate to see every file. Crate never asks for
- * more than this, and has no internet, so what it sees stays on the phone.
+ * more than this, and uses the internet only to fetch its own updates, so what it sees stays on the phone.
  */
 object Access {
     fun granted(): Boolean = try { Environment.isExternalStorageManager() } catch (e: Exception) { false }
@@ -59,13 +59,8 @@ object Sizes {
     }
 }
 
-/**
- * Updates without internet: the newest release opens in your browser (Crate can't look by itself).
- * Android only installs a build signed with Crate's own key over this one.
- */
+/** When this version was installed (the looking and installing is [Updater]'s). */
 object Updates {
-    const val LATEST = "https://github.com/TheProbyte/files/releases/latest"
-    const val ALL = "https://github.com/TheProbyte/files/releases"
 
     fun installedAt(ctx: Context): Long = try {
         ctx.packageManager.getPackageInfo(ctx.packageName, 0).lastUpdateTime

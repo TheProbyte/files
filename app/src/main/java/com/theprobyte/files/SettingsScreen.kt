@@ -238,7 +238,7 @@ class SettingsScreen(host: MainActivity) : Screen(host) {
             if (room.usedK > 0.9f) Retro.BRICK else Retro.TEAL) { host.popTo { it is HomeScreen } },
             LinearLayout.LayoutParams(0, Ui.MATCH, 1f).apply { rightMargin = (10 * d).toInt() })
         val ver = Ui.text(context, BuildInfo.version(context), 22f, Fonts.display, Retro.INK).apply { setPadding(0, (8 * d).toInt(), 0, (6 * d).toInt()) }
-        cards.addView(SettingsUi.card(context, ver, "Updates", "Installed " + SettingsUi.ago(Updates.installedAt(context)), null) { open(SettingsPage.UPDATES) },
+        cards.addView(SettingsUi.card(context, ver, "Updates", Updater.found?.let { f -> "0.1.${f.build} is ready" } ?: "Installed " + SettingsUi.ago(Updates.installedAt(context)), null) { open(SettingsPage.UPDATES) },
             LinearLayout.LayoutParams(0, Ui.MATCH, 1f))
         list.addView(cards, Ui.lp(bottom = (10 * d).toInt()))
         parts.add(cards)
@@ -246,7 +246,7 @@ class SettingsScreen(host: MainActivity) : Screen(host) {
         val tiles = listOf(
             SettingsUi.tile(context, Glyphs.G.EYE, Retro.ORANGE, "Look", if (prefs.wallColors) "Colours from your wallpaper" else "Colours, font, dock") { open(SettingsPage.LOOK) },
             SettingsUi.tile(context, Glyphs.G.SPARKLE, Retro.AVOCADO, "Feel", when (prefs.haptics) { 0 -> "Vibration off"; 2 -> "Stronger vibration"; else -> "One buzz" }) { open(SettingsPage.FEEL) },
-            SettingsUi.tile(context, Glyphs.G.DOWNLOAD, Retro.MUSTARD, "Updates", "From GitHub, in your browser") { open(SettingsPage.UPDATES) },
+            SettingsUi.tile(context, Glyphs.G.DOWNLOAD, Retro.MUSTARD, "Updates", if (Updater.found != null) "A new version is ready" else "From GitHub") { open(SettingsPage.UPDATES) },
             SettingsUi.tile(context, Glyphs.G.CODE, Retro.TEAL, "Help", "All files access, crash log") { open(SettingsPage.HELP) },
         )
         for (i in tiles.indices step 2) {
@@ -271,6 +271,10 @@ class SettingsPageScreen(host: MainActivity, private val which: SettingsPage, pr
     private val prefs = CrateApp.prefs(context)
     private val main = Handler(Looper.getMainLooper())
     private var built = false
+    // Updates: what it says, the ring while it looks or downloads, and the one button.
+    private val updateWords = Ui.text(context, "", 13.5f, Fonts.body, Retro.DIM)
+    private val updateRing = RingView(context)
+    private val updateButton = Ui.button(context, "Check for updates", filled = true, glyph = Glyphs.G.DOWNLOAD) { updateTapped() }
 
     init {
         val head = Ui.vbox(context)
@@ -388,24 +392,71 @@ class SettingsPageScreen(host: MainActivity, private val which: SettingsPage, pr
     // ---- Updates ----
 
     private fun updates() {
+        Ui.detach(updateWords); Ui.detach(updateButton); Ui.detach(updateRing)
         val box = Ui.vbox(context)
         box.setPadding(0, (14 * d).toInt(), 0, (14 * d).toInt())
-        box.addView(Ui.text(context, "Version ${BuildInfo.version(context)}", 16f, Fonts.bodyMedium))
-        box.addView(Ui.text(context, "Installed " + SettingsUi.ago(Updates.installedAt(context)), 13.5f, Fonts.body, Retro.DIM), Ui.lp(top = (2 * d).toInt(), bottom = (12 * d).toInt()))
-        box.addView(Ui.button(context, "Get the newest", filled = true, glyph = Glyphs.G.DOWNLOAD) {
-            host.launchOutside(Intent(Intent.ACTION_VIEW, Uri.parse(Updates.LATEST)))
-        }, Ui.lp(h = (52 * d).toInt()))
+        val top = Ui.hbox(context)
+        top.gravity = Gravity.CENTER_VERTICAL
+        top.addView(Ui.text(context, "Version ${BuildInfo.version(context)}", 16f, Fonts.bodyMedium), LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
+        updateRing.visibility = if (Updater.busy) View.VISIBLE else View.GONE
+        top.addView(updateRing, LinearLayout.LayoutParams((22 * d).toInt(), (22 * d).toInt()))
+        box.addView(top)
+        box.addView(updateWords, Ui.lp(top = (2 * d).toInt(), bottom = (12 * d).toInt()))
+        box.addView(updateButton, Ui.lp(h = (52 * d).toInt()))
+        sayUpdate()
         group(keep("update", box),
-            SettingsUi.link(context, "Every version", "On GitHub, with what changed") { host.launchOutside(Intent(Intent.ACTION_VIEW, Uri.parse(Updates.ALL))) },
+            Ui.row(context, "Look by itself", "Every few hours, while Crate is open", Toggle(context, prefs.autoCheckUpdates) { prefs.autoCheckUpdates = it }),
+            SettingsUi.link(context, "Every version", "On GitHub, with what changed") { host.launchOutside(Intent(Intent.ACTION_VIEW, Uri.parse(Updater.PAGE))) },
         )
-        list.addView(note("Crate has no internet, so it can't look for new versions by itself and nothing it sees can leave the phone. " +
-            "The button opens the newest release in your browser: tap the Crate .apk, then Install. Android only takes a build signed with Crate's own key, and your files stay as they are."), Ui.lp())
+        list.addView(note("Updates come from Crate's own GitHub releases and must carry Crate's signature, so only your builds install. " +
+            "This is all Crate uses the internet for: it never sends your files anywhere, and they stay as they are."), Ui.lp())
+    }
+
+    private fun sayUpdate() {
+        val f = Updater.found
+        when {
+            Updater.busy -> {}
+            f != null -> {
+                updateWords.text = "Version 0.1.${f.build} is ready." + (whatsNew(f.notes)?.let { " $it" } ?: "")
+                updateButton.swap("Update to 0.1.${f.build}", Glyphs.G.DOWNLOAD)
+            }
+            prefs.lastUpdateCheck == 0L -> updateWords.text = "Installed " + SettingsUi.ago(Updates.installedAt(context))
+            else -> updateWords.text = "Last looked " + SettingsUi.ago(prefs.lastUpdateCheck)
+        }
+    }
+
+    private fun whatsNew(body: String): String? {
+        val lines = body.lineSequence().map { it.trim().removePrefix("- ").removePrefix("* ") }
+            .filter { it.isNotEmpty() && !it.startsWith("#") && !it.startsWith("Tap ") }.take(3).toList()
+        return if (lines.isEmpty()) null else "New: " + lines.joinToString("; ")
+    }
+
+    private fun busy(on: Boolean) {
+        updateRing.visibility = if (on) View.VISIBLE else View.GONE
+        updateRing.spinning = on
+        updateRing.invalidate()
+    }
+
+    private fun updateTapped() {
+        val f = Updater.found
+        if (f == null) {
+            busy(true)
+            Updater.check(context, force = true, said = { s -> updateWords.text = s; if (s != "Checking…") busy(false) }) { busy(false); sayUpdate() }
+            return
+        }
+        busy(true)
+        Updater.update(context, f, said = { s -> updateWords.text = s }) { k ->
+            updateRing.spinning = false
+            updateRing.progress = k
+            updateRing.invalidate()
+            updateButton.text = if (k >= 1f) "Installing…" else "Downloading ${(k * 100).toInt()}%"
+        }
     }
 
     // ---- Help ----
 
     private fun help() {
-        group(Ui.row(context, "Crate ${BuildInfo.version(context)}", "A file manager made for one phone, in Bloom's, Vault's and Notes' family. It has no internet"))
+        group(Ui.row(context, "Crate ${BuildInfo.version(context)}", "A file manager made for one phone, in Bloom's, Vault's and Notes' family. It goes online only for its own updates"))
         gap()
         group(keep("access", if (Access.granted()) Ui.row(context, "All files access: allowed", "Crate can see and tidy every file on the phone")
             else SettingsUi.link(context, "All files access: not allowed", "Tap to allow it in Android's settings") { Access.ask(host) }))

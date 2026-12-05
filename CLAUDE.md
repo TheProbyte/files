@@ -41,9 +41,10 @@ in TheProbyte/files. It is Bloom's (TheProbyte/kade-launcher), Vault's (TheProby
 
 ## Rules
 
-- No INTERNET permission. Crate can see every file, so it must not be able to send any of them anywhere.
-  Updates open the newest release in the browser (Settings › Updates). Google Drive would need internet:
-  that's the person's decision, asked for separately, never slipped in.
+- Internet is for updates only (`Updater`: this repo's GitHub releases, asked for and downloaded as Notes does; the
+  person chose this). Crate can see every file, so it never sends a file, a name or anything else from the phone,
+  and talks to no host but GitHub. Google Drive would need more: that's the person's decision, asked for
+  separately, never slipped in.
 - All files access (MANAGE_EXTERNAL_STORAGE) is asked for kindly on first open (`WelcomeScreen`, `Access`),
   with a plain line saying why; if it's taken away, Crate goes back to the welcome.
 - `allowBackup="false"`. Crash logs (`CrashLog`) hold stack traces only, never file names.
@@ -60,7 +61,7 @@ in TheProbyte/files. It is Bloom's (TheProbyte/kade-launcher), Vault's (TheProby
 |---|---|
 | `MainActivity.kt` | The one activity: a stack of `Screen`s on the house springs (`Way`: SLIDE, RISE, FADE; `glass` screens grow over a frosted one), back gestures that follow the finger, the system pickers, `note` (the pill) |
 | `CrateApp.kt`, `Prefs.kt` | Start-up, `Buzz` kinds, `CrashLog`, `BuildInfo`; settings (look, vibration, lines or grid, sort, hidden files, pinned folders) |
-| `Phone.kt` | `Access` (All files access), `Room` (how full the phone is), `Sizes` (sizes in words), `Updates` (the release pages) |
+| `Phone.kt`, `Updater.kt` | `Access` (All files access), `Room` (how full the phone is), `Sizes` (sizes in words), `Updates` (when this version was installed); `Updater` (Notes' own: every few hours while open, or from Settings › Updates, asks GitHub for the newest release, downloads its APK into the cache and installs it with PackageInstaller; `InstallReceiver`; the pill offers a found version; screenshots switch it off) |
 | `WelcomeScreen.kt` | First open: what Crate is, why it asks, and the button to Android's page |
 | `HomeScreen.kt`, `Library.kt` | Home, low like Notes' board: reading at the top (name, room left, a ring), then, nearest the thumb last, `KindTile`s (4 across), drives plugged in and pinned folders (chips; drives come and go as they're plugged in), Recent (`RecentTile`s) and the newest 3 downloads; the dock: menu, the big Phone button, search. Everything on it grows its screen out of itself (home is an `Opener`). `Library`: every ordinary file by kind and the newest 24 (last 30 days), from Android's own index of the storage (MediaStore), read in the background |
 | `Kinds.kt`, `Folders.kt`, `Search.kt` | `Kind` (what a file is from its name: glyph, colour, Android's mime type, text or not); `Item` (a row: read once when its folder is listed), `Order` (name as a person reads it, numbers by value; newest, biggest, kind; folders first), `Folders` (the phone's root, "Phone", `trail`, `inside`, listing in the background; `drives`: SD cards and USB drives plugged in, from StorageManager's volumes, reached as plain folders through All files access (no picker needed), each a root of its own (`roots`, `rootOf`, named as Android names them)); Notes' forgiving search for names (accents and case aside, one letter forgiven in words of 5 or more, ranked) |

@@ -12,6 +12,16 @@ class Prefs(ctx: Context) {
     private fun put(k: String, v: Int) = sp.edit().putInt(k, v).apply()
     private fun put(k: String, v: Boolean) = sp.edit().putBoolean(k, v).apply()
 
+    /** Look for a newer version every few hours while Crate is open. */
+    var autoCheckUpdates: Boolean
+        get() = bool("autoCheckUpdates", true)
+        set(v) = put("autoCheckUpdates", v)
+
+    /** When it last asked GitHub. */
+    var lastUpdateCheck: Long
+        get() = sp.getLong("lastUpdateCheck", 0L)
+        set(v) = sp.edit().putLong("lastUpdateCheck", v).apply()
+
     /** 0 = off, 1 = one buzz, 2 = stronger. */
     var haptics: Int
         get() = int("haptics", 1)

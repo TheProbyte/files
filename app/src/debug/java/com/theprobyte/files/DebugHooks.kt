@@ -13,6 +13,8 @@ object DebugHooks {
         i.removeExtra("shot")
         // The CI emulator's software graphics stop dead on the eased many-step fade: a plain one for screenshots.
         Ease.simple = true
+        // Screenshots never look for updates (a "new version" pill would sit over them).
+        CrateApp.prefs(a).autoCheckUpdates = false
         MadeUp.layOut(a)
         go(a, shot)
     }

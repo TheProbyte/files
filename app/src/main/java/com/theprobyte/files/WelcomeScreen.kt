@@ -27,7 +27,7 @@ class WelcomeScreen(host: MainActivity) : Screen(host) {
         val safe = Ui.hbox(context)
         safe.gravity = Gravity.TOP
         safe.addView(GlyphView(context, Glyphs.G.LOCK, Retro.TEAL), LinearLayout.LayoutParams((20 * d).toInt(), (20 * d).toInt()).apply { rightMargin = (10 * d).toInt(); topMargin = (1 * d).toInt() })
-        safe.addView(Ui.text(context, "Crate has no internet, so nothing it sees can leave the phone.", 15f, Fonts.body, Retro.DIM).apply { setLineSpacing(0f, 1.25f) },
+        safe.addView(Ui.text(context, "Crate never sends your files anywhere. It goes online only to fetch its own updates.", 15f, Fonts.body, Retro.DIM).apply { setLineSpacing(0f, 1.25f) },
             LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
         col.addView(safe, Ui.lp(top = (14 * d).toInt()))
 

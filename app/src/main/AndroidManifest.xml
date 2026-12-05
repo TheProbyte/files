@@ -1,13 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  No INTERNET permission, on purpose: Crate can see every file on the phone, so it can't be able to send
-  any of them anywhere. Updates open in your browser (Settings › Updates).
+  Crate can see every file on the phone, so the internet is for one thing only: updates (Updater asks
+  this repo's GitHub releases for a newer build and downloads it). It never sends a file anywhere.
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <!-- All files access: Crate's whole job is your files (asked for kindly, on first open). -->
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Only for updates from Crate's own GitHub releases (Updater). -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <!-- Tapping an app file (.apk) hands it to Android's installer, which asks you before anything is installed. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
@@ -35,6 +37,7 @@
         </activity>
 
         <!-- How another app reads a file Crate opens or shares with it: read only, one file, only that app. -->
+        <receiver android:name=".InstallReceiver" android:exported="false" />
         <provider
             android:name=".FileShare"
             android:authorities="com.theprobyte.files.share"
