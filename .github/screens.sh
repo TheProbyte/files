@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+# Opens each screen of a debug build over made-up files on an emulator and saves a screenshot.
+# Usage: screens.sh <debug.apk> <out dir>
+set -u
+A="$ANDROID_HOME/platform-tools/adb"
+P=com.theprobyte.files
+APK="$1"; OUT="$2"
+mkdir -p "$OUT"
+"$A" install -r "$APK"
+for k in window_animation_scale transition_animation_scale animator_duration_scale; do "$A" shell settings put global "$k" 0; done
+"$A" shell svc power stayon true
+"$A" shell settings put system screen_off_timeout 2147483647
+"$A" shell settings put secure lockscreen.disabled 1 || true
+"$A" shell locksettings set-disabled true || true
+wake() {
+  "$A" shell input keyevent KEYCODE_WAKEUP || true
+  "$A" shell wm dismiss-keyguard || true
+  "$A" shell input keyevent 82 || true
+}
+wake
+"$A" logcat -c
+# The log as it happens (kept even if the emulator dies part way).
+"$A" logcat -v time > "$OUT/live.txt" 2>&1 &
+
+# The emulator gone (it sometimes dies): say where, and stop rather than wait for it forever.
+alive() {
+  if [ "$(timeout 15 "$A" get-state 2>/dev/null)" != "device" ]; then
+    echo "::error::The emulator stopped answering before $1."
+    tail -60 "$OUT/live.txt"
+    exit 1
+  fi
+}
+
+shot() {
+  alive "$1"
+  wake
+  "$A" shell am start -n $P/.MainActivity --es shot "$1" > /dev/null
+  sleep "${2:-4}"
+  timeout 30 "$A" exec-out screencap -p > "$OUT/$1.png"
+  echo "shot $1"
+}
+
+# What went wrong, if anything did.
+crashes() {
+  "$A" logcat -d -b crash > "$OUT/crashes.txt" || true
+  "$A" logcat -d | grep -E "AndroidRuntime|FATAL|$P" | tail -300 > "$OUT/log.txt" || true
+  "$A" shell run-as $P cat files/crash.txt >> "$OUT/crashes.txt" 2>/dev/null || true
+  cat "$OUT/crashes.txt"
+}
+
+# First open, before All files access is allowed: the welcome.
+"$A" shell appops set --uid $P MANAGE_EXTERNAL_STORAGE default || true
+"$A" shell am start -n $P/.MainActivity > /dev/null
+sleep 6
+timeout 30 "$A" exec-out screencap -p > "$OUT/first_open.png"
+echo "shot first_open"
+"$A" shell am force-stop $P
+
+# Allowed, as if the switch on Android's page was turned on.
+"$A" shell appops set --uid $P MANAGE_EXTERNAL_STORAGE allow
+"$A" shell am start -n $P/.MainActivity > /dev/null
+sleep 6
+
+# Only the screens asked for (SHOTS="home menu"), each given the longest wait any needs.
+if [ -n "${SHOTS:-}" ]; then
+  for s in $SHOTS; do shot "$s" 6; done
+  crashes
+  exit 0
+fi
+for s in welcome home menu settings settings_search settings_look settings_feel settings_updates settings_help wall wall_look; do
+  shot "$s"
+done
+for s in ${EXTRA_SHOTS:-}; do shot "$s"; done
+
+# How smooth it is: frame times while things move, at normal animation speed.
+for k in window_animation_scale transition_animation_scale animator_duration_scale; do "$A" shell settings put global "$k" 1; done
+: > "$OUT/frames.txt"
+measure() {
+  local name="$1"; shift
+  "$A" shell dumpsys gfxinfo $P reset > /dev/null
+  "$@"
+  sleep 1
+  {
+    echo "== $name"
+    "$A" shell dumpsys gfxinfo $P | grep -E "Total frames rendered|Janky frames|percentile" | head -8
+  } >> "$OUT/frames.txt"
+}
+open_settings() { "$A" shell am start -n $P/.MainActivity --es shot settings > /dev/null; sleep 3; }
+measure settings_open open_settings
+for k in window_animation_scale transition_animation_scale animator_duration_scale; do "$A" shell settings put global "$k" 0; done
+cat "$OUT/frames.txt"
+
+crashes
