@@ -212,11 +212,12 @@ class HomeScreen(host: MainActivity) : Screen(host), Opener {
                 pinRow.addView(c, LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP).apply { rightMargin = (8 * d).toInt() })
             }
         }
+        // In capitals, as every heading on home is.
         pinLabel.text = when {
             drives.isEmpty() -> "Pinned"
             pinned.isEmpty() -> if (drives.size == 1) "Drive" else "Drives"
             else -> "Drives and pinned"
-        }
+        }.uppercase()
         val none = paths.isEmpty()
         pinLabel.visibility = if (none) View.GONE else View.VISIBLE
         pinScroll.visibility = if (none) View.GONE else View.VISIBLE
@@ -390,7 +391,9 @@ class RecentTile(ctx: Context, private val item: Item, onHold: ((View) -> Unit)?
             ink.strokeWidth = 1.8f * d
             Glyphs.draw(c, item.kind.glyph, r.centerX(), r.centerY(), 30 * d, ink)
         }
-        val t = shown ?: TextUtils.ellipsize(item.name, name, width - 8 * d, TextUtils.TruncateAt.MIDDLE).also { shown = it }
+        // Without its ending (the tile already shows what it is), so more of the name fits.
+        val bare = item.name.substringBeforeLast('.').ifEmpty { item.name }
+        val t = shown ?: TextUtils.ellipsize(bare, name, width - 8 * d, TextUtils.TruncateAt.MIDDLE).also { shown = it }
         c.drawText(t, 0, t.length, width / 2f, r.bottom + 18 * d, name)
     }
 }
