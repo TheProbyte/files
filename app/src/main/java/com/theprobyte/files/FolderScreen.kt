@@ -21,7 +21,7 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
     GrowScreen(host, if (kind != null) HomeScreen.KIND + kind.name else dir.path, from), Opener {
     private val prefs = CrateApp.prefs(context)
     private val trail = Ui.text(context, "", 13f, Fonts.body, Retro.DIM).apply { isSingleLine = true; ellipsize = android.text.TextUtils.TruncateAt.START }
-    private val title = Ui.title(context, kind?.many ?: Folders.nameOf(dir), 34f).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.MIDDLE }
+    private val title = Ui.title(context, kind?.all ?: Folders.nameOf(dir), 34f).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.MIDDLE }
     private val meta = Ui.text(context, "", 13.5f, Fonts.body, Retro.DIM).apply { fontFeatureSettings = "tnum" }
     private val list = FileList(context)
     private val empty = Ui.vbox(context)
@@ -224,12 +224,12 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
             if (gridHere) MenuPop.Row("Lines", Glyphs.G.ROWS, Retro.TEAL) { setGrid(false) }
             else MenuPop.Row("Grid", Glyphs.G.GRID, Retro.TEAL) { setGrid(true) },
             if (kind != null) null
-            else MenuPop.Row(if (prefs.showHidden) "Hide hidden" else "Hidden", if (prefs.showHidden) Glyphs.G.HIDDEN else Glyphs.G.EYE, Retro.AVOCADO) { setHidden(!prefs.showHidden) },
+            else MenuPop.Row(if (prefs.showHidden) "Hide hidden" else "Show hidden", if (prefs.showHidden) Glyphs.G.HIDDEN else Glyphs.G.EYE, Retro.AVOCADO) { setHidden(!prefs.showHidden) },
             if (kind != null) null
             else MenuPop.Row(if (pinned) "Unpin" else "Pin", if (pinned) Glyphs.G.PIN_FILLED else Glyphs.G.PIN, Retro.MUSTARD) { pin(dir, !pinned) },
             MenuPop.Row("Settings", Glyphs.G.GEAR, Retro.ORANGE) { host.push(SettingsScreen(host)) },
         )
-        val rows = (if (items.isEmpty()) emptyList() else listOf(MenuPop.Row("Select", Glyphs.G.CHECK) { startPickNone() })) + Order.NAMES.mapIndexed { i, n ->
+        val rows = (if (items.isEmpty()) emptyList() else listOf(MenuPop.Row("Pick", Glyphs.G.CHECK) { startPickNone() })) + Order.NAMES.mapIndexed { i, n ->
             MenuPop.Row(n, Glyphs.G.SORT, on = i == prefs.sort, gap = i == 0 && items.isNotEmpty()) { setSort(i) }
         }
         return showMenu(MenuPop(context, menuButton, rows, { host.note(it) }, { closed() }, tiles))
@@ -294,7 +294,7 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
         tiles.add(MenuPop.Row("Share", Glyphs.G.SHARE, Retro.TEAL) { Outside.share(host, listOf(f)) })
         if (it.dir) tiles.add(MenuPop.Row(if (pinned) "Unpin" else "Pin", if (pinned) Glyphs.G.PIN_FILLED else Glyphs.G.PIN, Retro.AVOCADO) { pin(f, !pinned) })
         val rows = listOfNotNull(
-            MenuPop.Row("Select", Glyphs.G.CHECK) { startPick(it) },
+            MenuPop.Row("Pick", Glyphs.G.CHECK) { startPick(it) },
             MenuPop.Row("Copy", Glyphs.G.COPY) { carry(listOf(f), move = false) },
             MenuPop.Row("Move", Glyphs.G.CUT) { carry(listOf(f), move = true) },
             MenuPop.Row("Rename", Glyphs.G.RENAME) { rename(it) },

@@ -25,6 +25,9 @@ enum class Kind(val one: String, val many: String, val glyph: Glyphs.G) {
         OTHER -> Retro.DIM
     }
 
+    /** A screen of every one on the phone: "All photos", "All APKs" (so it's never taken for a folder). */
+    val all: String get() = "All " + if (many.drop(1).any { it.isUpperCase() }) many else many.lowercase()
+
     companion object {
         private val PHOTOS = setOf("jpg", "jpeg", "png", "gif", "webp", "heic", "heif", "bmp", "dng", "avif", "svg", "raw", "tif", "tiff")
         private val VIDEOS = setOf("mp4", "mkv", "webm", "mov", "avi", "3gp", "m4v", "wmv", "flv", "ts", "mpg", "mpeg")
