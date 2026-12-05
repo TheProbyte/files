@@ -176,6 +176,26 @@ swipe_run() {
   "$A" pull /sdcard/swipe.mp4 "$OUT/swipe.mp4" || true
 }
 measure one_by_one swipe_run
+# A real finger swiping to the next photo, then to the next video: the words fade with it, nothing jumps.
+viewer_run() {
+  "$A" shell am start -n $P/.MainActivity --es shot photo > /dev/null
+  sleep 4
+  "$A" shell screenrecord --time-limit 4 --bit-rate 12000000 /sdcard/photo_swipe.mp4 &
+  local rec=$!
+  sleep 0.5
+  "$A" shell input swipe 900 1200 250 1200 350
+  wait $rec || true
+  "$A" pull /sdcard/photo_swipe.mp4 "$OUT/photo_swipe.mp4" || true
+  "$A" shell am start -n $P/.MainActivity --es shot video_playing > /dev/null
+  sleep 5
+  "$A" shell screenrecord --time-limit 4 --bit-rate 12000000 /sdcard/video_swipe.mp4 &
+  rec=$!
+  sleep 0.5
+  "$A" shell input swipe 250 1100 900 1100 350
+  wait $rec || true
+  "$A" pull /sdcard/video_swipe.mp4 "$OUT/video_swipe.mp4" || true
+}
+measure viewer_swipe viewer_run
 # Tidy up's held button: what's going thrown into the bin, recorded (last: it really moves them).
 toss_run() {
   "$A" shell am start -n $P/.MainActivity --es shot tidy_toss > /dev/null
