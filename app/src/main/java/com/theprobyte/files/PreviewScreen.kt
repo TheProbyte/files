@@ -109,6 +109,15 @@ class PreviewScreen(host: MainActivity, list: List<Item>, start: Int, from: Rect
     }
 
     fun demoMore() { more() }
+    fun demoDetails() = details()
+
+    /** Its details sheet (from More, or holding the photo). */
+    private fun details() {
+        if (menu != null) return
+        val i = at
+        val s = DetailsSheet(host, item) { nf -> if (i in items.indices) { items[i] = Item.of(nf); if (i == at) { said(); rekey(nf.path) } } }
+        addView(s, LayoutParams(Ui.MATCH, Ui.MATCH)); s.open()
+    }
 
     /** More: its details, the folder it's in (landing on it), and Move to trash, held. */
     private fun more(): MenuPop? {
@@ -116,11 +125,7 @@ class PreviewScreen(host: MainActivity, list: List<Item>, start: Int, from: Rect
         val it = item
         val f = it.file
         val rows = listOfNotNull(
-            MenuPop.Row("Details", Glyphs.G.FILE) {
-                val i = at
-                val s = DetailsSheet(host, it) { nf -> if (i in items.indices) { items[i] = Item.of(nf); if (i == at) { said(); rekey(nf.path) } } }
-                addView(s, LayoutParams(Ui.MATCH, Ui.MATCH)); s.open()
-            },
+            MenuPop.Row("Details", Glyphs.G.FILE) { details() },
             f.parentFile?.let { p -> MenuPop.Row("Show in ${Folders.nameOf(p)}", Glyphs.G.FOLDER) { host.push(FolderScreen(host, p, null).apply { focus = f.path }) } },
             MenuPop.Row("Move to trash", Glyphs.G.TRASH, Retro.BRICK, holdMs = 700L) { Jobs.trash(host, listOf(f)) {}; host.pop() },
         )
@@ -174,6 +179,7 @@ class PreviewScreen(host: MainActivity, list: List<Item>, start: Int, from: Rect
         pv.onMoved = { i -> at = i; rekey(item.path); load(i) }
         pv.onSwipe = { k -> follow(pv.at, k) }
         pv.onTap = { chrome(chromeK.target < 0.5f) }
+        pv.onHold = { Buzz.buzz(pv, Buzz.Kind.LONG); details() }
         pv.onClose = { host.pop() }
         load(at)
     }
@@ -440,6 +446,7 @@ class PhotoView(ctx: Context, private val count: Int) : View(ctx) {
     var at = 0
     var onMoved: (Int) -> Unit = {}
     var onTap: () -> Unit = {}
+    var onHold: () -> Unit = {}
     var onClose: () -> Unit = {}
     // How close (1: the whole photo fits), and how far it's moved from the middle.
     private var zoom = 1f
@@ -473,6 +480,8 @@ class PhotoView(ctx: Context, private val count: Int) : View(ctx) {
     })
     private val taps = GestureDetector(ctx, object : GestureDetector.SimpleOnGestureListener() {
         override fun onSingleTapConfirmed(e: MotionEvent): Boolean { onTap(); return true }
+        // Held still on the photo: its details.
+        override fun onLongPress(e: MotionEvent) { if (mode == 0 && zoom <= 1.01f && swipe == 0f && e.pointerCount == 1) { mode = 4; onHold() } }
         override fun onDoubleTap(e: MotionEvent): Boolean {
             Buzz.buzz(this@PhotoView, Buzz.Kind.TICK)
             glideZoom(if (zoom > 1.2f) 1f else 2.5f, e.x, e.y)
@@ -653,7 +662,6 @@ class PhotoView(ctx: Context, private val count: Int) : View(ctx) {
                 at -= go
                 swipe = 0f; zoom = 1f; tx = 0f; ty = 0f
                 (shown[at] as? Animatable)?.start()
-                Buzz.buzz(this, Buzz.Kind.TICK)
                 onMoved(at)
                 invalidate()
             }
