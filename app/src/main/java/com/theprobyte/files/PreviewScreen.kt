@@ -131,13 +131,27 @@ class PreviewScreen(host: MainActivity, list: List<Item>, start: Int, from: Rect
         return m
     }
 
-    /** The name, where it is, and what it is ("3 of 12 · 2.4 MB · yesterday"). */
-    private fun said() {
-        val it = item
+    /** The name, where it is, and what it is ("3 of 12 · 2.4 MB · yesterday"), for [i] (the one showing unless said). */
+    private fun said(i: Int = at) {
+        val it = items[i]
+        told = i
         trail.text = Folders.nameOf(it.file.parentFile ?: it.file)
         title.text = it.name
         val n = items.size
-        if (photo) meta.text = listOfNotNull(if (n > 1) "${at + 1} of $n" else null, Sizes.words(it.size), Ago.say(it.modified)).joinToString(" · ")
+        if (photo) meta.text = listOfNotNull(if (n > 1) "${i + 1} of $n" else null, Sizes.words(it.size), Ago.say(it.modified)).joinToString(" · ")
+    }
+    private var told = -1
+
+    /**
+     * The words follow a swipe as it goes: fading out as the photo leaves, the next one's fading in as it
+     * arrives (they change halfway, when neither shows), so they never jump.
+     */
+    private fun follow(from: Int, k: Float) {
+        val u = abs(k).coerceAtMost(1f)
+        val i = if (u >= 0.5f) from - (if (k > 0f) 1 else -1) else from
+        if (i != told && i in items.indices) said(i)
+        val a = Swipes.fade(u)
+        for (v in listOf(trail, title, meta)) v.alpha = a
     }
 
     // ---- Photos ----
@@ -157,7 +171,8 @@ class PreviewScreen(host: MainActivity, list: List<Item>, start: Int, from: Rect
             if (head.paddingTop != top) head.setPadding(head.paddingLeft, top, head.paddingRight, head.paddingBottom)
         }
         pv.at = at
-        pv.onMoved = { i -> at = i; Motion.retell(listOf(trail, title, meta)) { said() }; rekey(item.path); load(i) }
+        pv.onMoved = { i -> at = i; rekey(item.path); load(i) }
+        pv.onSwipe = { k -> follow(pv.at, k) }
         pv.onTap = { chrome(chromeK.target < 0.5f) }
         pv.onClose = { host.pop() }
         load(at)
@@ -430,8 +445,12 @@ class PhotoView(ctx: Context, private val count: Int) : View(ctx) {
     private var zoom = 1f
     private var tx = 0f
     private var ty = 0f
-    // Swiping between photos (a part of the width), and dragging down to close.
+    // Swiping between photos (a part of a photo's width and the gap after it), and dragging down to close.
     private var swipe = 0f
+        set(v) { if (field != v) { field = v; onSwipe(v) } }
+    /** How far a swipe has gone (-1 the next photo is here, 1 the last one), so the words can follow it. */
+    var onSwipe: (Float) -> Unit = {}
+    private val step get() = width + 16 * d
     private var drop = 0f
     private val m = Matrix()
     private val none = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Retro.withAlpha(Retro.INK, 0.5f); textSize = 15 * d; textAlign = Paint.Align.CENTER; typeface = Fonts.body }
@@ -584,9 +603,9 @@ class PhotoView(ctx: Context, private val count: Int) : View(ctx) {
                 when (mode) {
                     1 -> { tx += dx; ty += dy; val (lx, ly) = limits(); tx = rubber(tx, lx); ty = rubber(ty, ly) }
                     2 -> {
-                        var s = swipe + dx / width
+                        var s = swipe + dx / step
                         // At the first or last photo it gives like rubber.
-                        if ((at == 0 && s > 0f) || (at == count - 1 && s < 0f)) s = swipe + dx / width * 0.35f
+                        if ((at == 0 && s > 0f) || (at == count - 1 && s < 0f)) s = swipe + dx / step * 0.35f
                         swipe = s.coerceIn(-1f, 1f)
                     }
                     3 -> drop = (drop + dy).coerceAtLeast(0f)
@@ -626,7 +645,7 @@ class PhotoView(ctx: Context, private val count: Int) : View(ctx) {
         }
         // It carries on at the thumb's speed rather than stopping and starting again.
         val s = Motion.settle(0f)
-        s.snap(swipe, vx / (width + 16 * d).coerceAtLeast(1f))
+        s.snap(swipe, vx / step.coerceAtLeast(1f))
         s.to(go.toFloat())
         run = Motion.run(this, s, { k -> swipe = k; invalidate() }, {
             if (go != 0) {
@@ -673,7 +692,7 @@ class PhotoView(ctx: Context, private val count: Int) : View(ctx) {
         val dk = (drop / (height * 0.6f)).coerceIn(0f, 1f)
         for (j in at - 1..at + 1) {
             if (j < 0 || j >= count) continue
-            val off = (j - at + swipe) * width + (j - at) * 16 * d
+            val off = (j - at + swipe) * step
             if (off <= -width - 16 * d || off >= width + 16 * d) continue
             c.save()
             c.translate(off, 0f)

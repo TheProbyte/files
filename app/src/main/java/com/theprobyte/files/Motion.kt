@@ -278,3 +278,9 @@ object Motion {
         for (i in 0 until count) v.postDelayed({ Buzz.buzz(v, Buzz.Kind.SOFT) }, i * gap)
     }
 }
+
+/** Words that follow a swipe between photos or videos. */
+object Swipes {
+    /** How much the words show [u] of the way to the next one: gone from 0.4 to 0.6 of the way, where they change. */
+    fun fade(u: Float): Float = (if (u < 0.5f) 1f - u / 0.4f else (u - 0.6f) / 0.4f).coerceIn(0f, 1f)
+}
