@@ -92,7 +92,8 @@ object Motion {
         val page = generateSequence(v.parent) { it.parent }.firstOrNull { it is Page } as? View
         val frame: (Float) -> Unit = { k ->
             val c = k.coerceIn(0f, 1f)
-            v.alpha = c
+            // Going quickly, it's gone before the spring's last stretch (no faint outline under what comes in).
+            v.alpha = if (!on && quick) ((c - 0.15f) / 0.85f).coerceAtLeast(0f) else c
             v.translationY = lift * d * (1f - c) * (if (on) 1f else 0.7f)
             if (grow > 0f) { val sc = 1f - grow * (1f - c); v.scaleX = sc; v.scaleY = sc }
             page?.invalidate()
