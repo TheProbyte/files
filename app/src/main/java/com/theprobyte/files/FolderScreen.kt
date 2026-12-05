@@ -86,7 +86,7 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
         list.showWhere = kind != null
         list.onOpen = { it, r -> if (picking) toggle(it) else open(it, r) }
         list.onHold = { it, r, _, _ -> Buzz.buzz(list, Buzz.Kind.LONG); if (picking) { toggle(it); null } else holdMenu(it, r) }
-        page.scroll.viewTreeObserver.addOnScrollChangedListener { list.scrolled() }
+        page.scroll.onScrolled { list.scrolled() }
         load(cascade = true)
         dock(animate = false)
     }

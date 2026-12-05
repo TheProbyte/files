@@ -125,7 +125,7 @@ class Page(ctx: Context, bottomAlign: Boolean = true) : FrameLayout(ctx) {
         dock.isClickable = true
         addView(dock, LayoutParams(Ui.MATCH, Ui.WRAP, Gravity.BOTTOM))
         // The frost is redrawn as the content moves under it.
-        scroll.viewTreeObserver.addOnScrollChangedListener { if (frosted) invalidate() }
+        scroll.onScrolled { if (frosted) invalidate() }
     }
 
     // ---- The frosted dock ----
@@ -263,6 +263,9 @@ class Page(ctx: Context, bottomAlign: Boolean = true) : FrameLayout(ctx) {
  * an end bounces a little. [onPull] hears how far past the top it's pulled, and when it's let go.
  */
 open class SpringScroll(ctx: Context) : ScrollView(ctx) {
+    /** Told each time it scrolls (its own, so they go with it: the window's would outlive the screen). */
+    private val heard = ArrayList<() -> Unit>()
+    fun onScrolled(f: () -> Unit) { heard.add(f) }
     private val d = resources.displayMetrics.density
     private val slop = android.view.ViewConfiguration.get(ctx).scaledTouchSlop
     private var downX = 0f
@@ -405,6 +408,7 @@ open class SpringScroll(ctx: Context) : ScrollView(ctx) {
     // A fling that reaches an end bounces off it a little, as fast as it was going.
     override fun onScrollChanged(l: Int, t: Int, oldl: Int, oldt: Int) {
         super.onScrollChanged(l, t, oldl, oldt)
+        for (f in heard) f()
         val now = System.nanoTime()
         val dt = (now - lastT) / 1e9f
         if (dt in 0.001f..0.1f) flingV = (t - lastScroll) / dt

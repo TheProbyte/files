@@ -130,6 +130,7 @@ class PreviewScreen(host: MainActivity, private val items: List<Item>, start: In
     /** Photo [i] and the ones either side, decoded in the background; the rest let go. */
     private fun load(i: Int) {
         val pv = photos ?: return
+        if (photoPool.isShutdown) return
         val px = (max(resources.displayMetrics.widthPixels, resources.displayMetrics.heightPixels) * 1.25f).toInt().coerceAtMost(3600)
         pv.keepOnly(i - 1..i + 1)
         loading.retainAll(i - 1..i + 1)
@@ -187,11 +188,12 @@ class PreviewScreen(host: MainActivity, private val items: List<Item>, start: In
             }
             col.post { near() }
         }
-        page.scroll.viewTreeObserver.addOnScrollChangedListener { near() }
+        page.scroll.onScrolled { near() }
     }
 
     /** Pages within a screen of what's showing are drawn; those 3 screens away are let go. */
     private fun near() {
+        if (!isAttachedToWindow) return
         val doc = pdf ?: return
         val h = page.scroll.height
         if (h == 0) return
@@ -336,6 +338,7 @@ class PdfDoc(private val file: File) {
     }
 
     fun render(i: Int, w: Int, done: (Bitmap?) -> Unit) {
+        if (closed) return
         pool.execute {
             if (closed) return@execute
             val b = try {
@@ -352,6 +355,7 @@ class PdfDoc(private val file: File) {
     }
 
     fun close() {
+        if (closed) return
         closed = true
         pool.execute {
             try { renderer?.close() } catch (e: Exception) {}

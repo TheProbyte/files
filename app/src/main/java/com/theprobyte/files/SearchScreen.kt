@@ -86,7 +86,7 @@ class SearchScreen(host: MainActivity, val within: File, val kind: Kind?, from: 
         list.subOf = { it -> sub(it) }
         list.onOpen = { it, r -> open(it, r) }
         list.onHold = { it, r, _, _ -> Buzz.buzz(list, Buzz.Kind.LONG); holdMenu(it, r) }
-        page.scroll.viewTreeObserver.addOnScrollChangedListener { list.scrolled() }
+        page.scroll.onScrolled { list.scrolled() }
 
         field.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}

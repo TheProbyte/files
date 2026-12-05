@@ -55,7 +55,7 @@ class TrashScreen(host: MainActivity, from: RectF?) : GrowScreen(host, KEY, from
         list.subOf = { it -> byPath[it.path]?.let { e -> "${Folders.nameOf(File(e.from).parentFile ?: File(e.from))} · ${left(e)}" } ?: "" }
         list.onOpen = { it, r -> byPath[it.path]?.let { e -> entryMenu(e, r) } }
         list.onHold = { it, r, _, _ -> Buzz.buzz(list, Buzz.Kind.LONG); byPath[it.path]?.let { e -> entryMenu(e, r) } }
-        page.scroll.viewTreeObserver.addOnScrollChangedListener { list.scrolled() }
+        page.scroll.onScrolled { list.scrolled() }
         load(cascade = true)
     }
 

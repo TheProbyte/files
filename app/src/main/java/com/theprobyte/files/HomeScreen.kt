@@ -119,7 +119,7 @@ class HomeScreen(host: MainActivity) : Screen(host), Opener {
         row.addView(searchButton, FrameLayout.LayoutParams(Ui.WRAP, Ui.WRAP, Gravity.END or Gravity.CENTER_VERTICAL))
         page.dock.addView(row, Ui.lp())
         Hold.attach(menuButton) { _, _ -> Buzz.buzz(menuButton, Buzz.Kind.LONG); openMenu() }
-        page.scroll.viewTreeObserver.addOnScrollChangedListener { downList.scrolled() }
+        page.scroll.onScrolled { downList.scrolled() }
         // Opened low: if it's taller than the screen, what's nearest the thumb shows first.
         page.scroll.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
             if (firstLayout && page.scroll.height > 0) { firstLayout = false; page.scroll.post { page.scroll.fullScroll(View.FOCUS_DOWN) } }
