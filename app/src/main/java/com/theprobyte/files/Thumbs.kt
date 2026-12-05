@@ -29,7 +29,9 @@ object Thumbs {
     /** Files that have no picture to show (or failed): asked once, not again until they change. */
     private val none = HashSet<String>()
     private val asked = HashSet<String>()
-    private val waiting = HashMap<String, MutableList<(Bitmap?) -> Unit>>()
+    /** Who's waiting for each picture (and for whom: a folder's list, so leaving it lets only its own go). */
+    private val waiting = HashMap<String, MutableList<Pair<Any?, (Bitmap?) -> Unit>>>()
+    private val tasks = HashMap<String, Runnable>()
 
     // Last in, first out: the rows the screen has just reached are made first.
     private val pool = ThreadPoolExecutor(2, 2, 30, TimeUnit.SECONDS, object : LinkedBlockingDeque<Runnable>() {
@@ -46,33 +48,42 @@ object Thumbs {
     private fun key(it: Item, px: Int) = "${it.path}|${it.modified}|${it.size}|$px"
 
     /** The picture if it's ready; else null, and [ready] hears once it is (on the main thread). */
-    fun get(it: Item, px: Int, ready: (Bitmap?) -> Unit): Bitmap? {
+    fun get(it: Item, px: Int, owner: Any? = null, ready: (Bitmap?) -> Unit): Bitmap? {
         if (!can(it)) return null
         val k = key(it, px)
         cache.get(k)?.let { b -> return b }
         if (k in none) return null
-        waiting.getOrPut(k) { ArrayList() }.add(ready)
+        waiting.getOrPut(k) { ArrayList() }.add(owner to ready)
         if (!asked.add(k)) return null
         val item = it
-        pool.execute {
+        val task = Runnable {
             val b = try { make(item, px) } catch (e: Throwable) { null }
             main.post {
                 asked.remove(k)
+                tasks.remove(k)
                 if (b != null) cache.put(k, b) else none.add(k)
-                waiting.remove(k)?.forEach { f -> f(b) }
+                waiting.remove(k)?.forEach { (_, f) -> f(b) }
             }
         }
+        tasks[k] = task
+        pool.execute(task)
         return null
     }
 
     /** Whether [it] is known to have no picture (so its glyph stays). */
     fun missing(it: Item, px: Int) = key(it, px) in none
 
-    /** Forgets what was asked for and not yet started (a folder was left). */
-    fun drop() {
-        pool.queue.clear()
-        asked.clear()
-        waiting.clear()
+    /** A folder was left: forgets what its list asked for and nobody else wants, if it isn't started yet. */
+    fun drop(owner: Any) {
+        for (k in waiting.keys.toList()) {
+            val w = waiting[k] ?: continue
+            w.removeAll { it.first === owner }
+            if (w.isNotEmpty()) continue
+            val t = tasks[k]
+            if (t != null && pool.queue.remove(t)) {
+                tasks.remove(k); asked.remove(k); waiting.remove(k)
+            }
+        }
     }
 
     private fun make(it: Item, px: Int): Bitmap? {

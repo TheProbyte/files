@@ -389,7 +389,7 @@ class FileList(ctx: Context) : View(ctx) {
 
     /** A file's tile: its picture when it has one, else its kind's glyph in a well of its colour. */
     private fun drawTile(c: Canvas, it: Item, r: RectF, rad: Float, alpha: Float) {
-        val bmp: Bitmap? = if (Thumbs.can(it)) Thumbs.get(it, thumbPx) { b -> if (b != null) redrawItem(it.path) } else null
+        val bmp: Bitmap? = if (Thumbs.can(it)) Thumbs.get(it, thumbPx, this) { b -> if (b != null) redrawItem(it.path) } else null
         if (bmp != null) {
             c.save()
             clipPath.reset()
