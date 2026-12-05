@@ -106,7 +106,8 @@ object Jobs {
                     true
                 }
             } catch (e: Moves.Partly) {
-                failed = if (e.cause is Moves.Stopped) "Stopped" else "Couldn't finish: the phone may be full"
+                val where = Folders.rootOf(into)?.let { r -> if (r.path == Folders.root.path) "the phone" else Folders.nameOf(r) } ?: "the phone"
+                failed = if (e.cause is Moves.Stopped) "Stopped" else "Couldn't finish: $where may be full"
                 e.done
             }
             main.post {
@@ -114,7 +115,9 @@ object Jobs {
                 prefs.partsIn = prefs.partsIn - into.path
                 val made = result.made
                 when {
-                    failed != null -> a.undo.note(if (made.isEmpty()) failed!! else "$failed (${made.size} of $n done)", 4000L)
+                    failed != null && made.isEmpty() -> a.undo.note(failed!!, 4000L)
+                    // What did finish can still be undone.
+                    failed != null -> a.undo.show("$failed (${made.size} of $n done)", forMs = 8000L) { undo(a, made, move, after) }
                     made.isEmpty() -> a.undo.note(if (move) "Already there" else "Nothing to copy", 2500L)
                     else -> {
                         val where = Folders.nameOf(into)
@@ -195,7 +198,8 @@ object Jobs {
         pool.execute {
             for ((from, to) in made.asReversed()) {
                 if (move) {
-                    if (!to.renameTo(from)) try { Moves.run(listOf(to), from.parentFile!!, move = true) { true } } catch (e: Exception) {}
+                    // Something new took its old name meanwhile: it goes back beside it, with a number, never over it.
+                    if (from.exists() || !to.renameTo(from)) try { Moves.run(listOf(to), from.parentFile!!, move = true) { true } } catch (e: Exception) {}
                 } else to.deleteRecursively()
             }
             main.post { a.undo.note(if (move) "Moved back" else "Copies taken away"); after() }

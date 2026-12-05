@@ -314,7 +314,12 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
                 else -> {
                     movedPin(was, to)
                     load(cascade = false)
-                    host.undo.show("Renamed to $name") { if (to.renameTo(was)) movedPin(to, was); load(cascade = false) }
+                    host.undo.show("Renamed to $name") {
+                        // Never over something new that took the old name meanwhile.
+                        if (was.exists()) host.note("Something new is called ${was.name} now, so it stays $name")
+                        else if (to.renameTo(was)) movedPin(to, was)
+                        load(cascade = false)
+                    }
                     null
                 }
             }
