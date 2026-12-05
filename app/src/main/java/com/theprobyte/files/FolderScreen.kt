@@ -672,11 +672,13 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
     fun demoNewFolder() { newFolder() }
     fun demoOpen(name: String) {
         val it = items.firstOrNull { i -> i.name == name } ?: return
-        list.spotOf(it.path)?.let { r -> open(it, r) }
+        val r = list.spotOf(it.path)
+        if (r != null) open(it, r) else if (!it.dir) Preview.open(host, it, null, items)
     }
     fun demoTap(name: String) {
         val it = items.firstOrNull { i -> i.name == name } ?: return
-        list.spotOf(it.path)?.let { r -> open(it, r) }
+        val r = list.spotOf(it.path)
+        if (r != null) open(it, r) else if (!it.dir) Preview.open(host, it, null, items)
     }
     fun demoUnzip(name: String) { Jobs.unzip(host, File(dir, name)) { load(cascade = false) } }
     fun demoSearch(q: String) {
