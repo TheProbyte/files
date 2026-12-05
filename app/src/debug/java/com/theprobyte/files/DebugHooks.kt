@@ -163,13 +163,15 @@ object DebugHooks {
         val now = System.currentTimeMillis()
         val day = 86_400_000L
         val mb = 1_000_000L
-        fun app(label: String, app: Long, data: Long, used: Double, installed: Double) =
-            AppInfo("demo.${label.lowercase().replace(' ', '.')}", label, app * mb, data * mb, data * mb / 5,
+        // Each borrows an icon from one of the emulator's own apps, so marks show (the last ones have none: letters).
+        fun app(label: String, pkg: String?, app: Long, data: Long, used: Double, installed: Double) =
+            AppInfo(pkg ?: "demo.${label.lowercase().replace(' ', '.')}", label, app * mb, data * mb, data * mb / 5,
                 if (used < 0) 0L else now - (used * day).toLong(), now - (installed * day).toLong())
         return listOf(
-            app("Trail Run", 182, 2410, 0.2, 400.0), app("Pocket Chess", 96, 38, 3.0, 220.0), app("Photo Lab", 240, 1320, 130.0, 500.0),
-            app("Language Club", 156, 890, 1.0, 90.0), app("Old Racing Game", 1830, 420, -1.0, 900.0), app("Weather", 44, 61, 0.5, 700.0),
-            app("Budget", 38, 12, 9.0, 300.0), app("Podcasts", 72, 3100, 2.0, 650.0), app("Recipes", 64, 210, 210.0, 420.0),
-            app("Night Sky", 118, 95, 46.0, 380.0))
+            app("Trail Run", "com.android.camera2", 182, 2410, 0.2, 400.0), app("Pocket Chess", "com.android.deskclock", 96, 38, 3.0, 220.0),
+            app("Photo Lab", "com.android.gallery3d", 240, 1320, 130.0, 500.0), app("Language Club", "com.android.contacts", 156, 890, 1.0, 90.0),
+            app("Old Racing Game", "com.android.dialer", 1830, 420, -1.0, 900.0), app("Weather", "com.android.calendar", 44, 61, 0.5, 700.0),
+            app("Budget", "com.android.settings", 38, 12, 9.0, 300.0), app("Podcasts", "com.android.documentsui", 72, 3100, 2.0, 650.0),
+            app("Recipes", null, 64, 210, 210.0, 420.0), app("Night Sky", null, 118, 95, 46.0, 380.0))
     }
 }

@@ -162,16 +162,6 @@ pinch_run() {
   "$A" pull /sdcard/pinch.mp4 "$OUT/pinch.mp4" || true
 }
 measure pinch pinch_run
-# Tidy up's held button: what's going thrown into the bin, recorded.
-toss_run() {
-  "$A" shell am start -n $P/.MainActivity --es shot tidy_toss > /dev/null
-  sleep 3
-  "$A" shell screenrecord --time-limit 7 --bit-rate 12000000 /sdcard/toss.mp4 &
-  local rec=$!
-  wait $rec || true
-  "$A" pull /sdcard/toss.mp4 "$OUT/toss.mp4" || true
-}
-measure toss toss_run
 # One by one with a real finger: a card swiped to the trash, the next kept, recorded.
 swipe_run() {
   "$A" shell am start -n $P/.MainActivity --es shot tidy_one > /dev/null
@@ -186,6 +176,16 @@ swipe_run() {
   "$A" pull /sdcard/swipe.mp4 "$OUT/swipe.mp4" || true
 }
 measure one_by_one swipe_run
+# Tidy up's held button: what's going thrown into the bin, recorded (last: it really moves them).
+toss_run() {
+  "$A" shell am start -n $P/.MainActivity --es shot tidy_toss > /dev/null
+  sleep 3
+  "$A" shell screenrecord --time-limit 7 --bit-rate 12000000 /sdcard/toss.mp4 &
+  local rec=$!
+  wait $rec || true
+  "$A" pull /sdcard/toss.mp4 "$OUT/toss.mp4" || true
+}
+measure toss toss_run
 for k in window_animation_scale transition_animation_scale animator_duration_scale; do "$A" shell settings put global "$k" 0; done
 cat "$OUT/frames.txt"
 
