@@ -164,6 +164,15 @@ class FileList(ctx: Context) : View(ctx) {
         // A press on the old list is let go: its row may be another file now, or gone.
         removeCallbacks(holdFire)
         pressed = -1
+        // The same list changed (something went, or came): rows that stay glide to where they are now,
+        // new ones fade in. Only for a list of a few hundred, and the same layout.
+        morphFrom = null
+        if (!cascade && Motion.on && grid == this.grid && items.isNotEmpty() && list.isNotEmpty() && list.size <= 400 && items.size <= 400 && isShown) {
+            val old = HashMap<String, Int>(items.size)
+            for ((i, it) in items.withIndex()) old[it.path] = i
+            val from = IntArray(list.size) { old[list[it].path] ?: -1 }
+            if (from.withIndex().any { (i, f) -> f != i }) { morphFrom = from; morphAt = clock.nowMs }
+        }
         items = list
         this.grid = grid
         index.clear()
@@ -296,6 +305,11 @@ class FileList(ctx: Context) : View(ctx) {
     private var still = false
     private val clock = Motion.Clock()
     private var cascadeAt = 0L
+    // Where each row was before the list last changed (-1: new), and when it changed.
+    private var morphFrom: IntArray? = null
+    private var morphAt = 0L
+    private val morphNow = RectF()
+    private val morphWas = RectF()
 
     private fun redrawAll() {
         blockOk.fill(false)
@@ -394,6 +408,30 @@ class FileList(ctx: Context) : View(ctx) {
             return
         }
         cascadeAt = 0L
+        val mf = morphFrom
+        if (mf != null) {
+            val t = ((clock.nowMs - morphAt) / 320f).coerceIn(0f, 1f)
+            if (t < 1f && mf.size == items.size) {
+                val k = 1f - (1f - t) * (1f - t) * (1f - t)
+                val now = morphNow
+                val was = morphWas
+                for (i in items.indices) {
+                    cellRect(i, now)
+                    val f = mf[i]
+                    if (f >= 0) cellRect(f, was) else was.set(now)
+                    val y = was.top + (now.top - was.top) * k
+                    if (y > clip.bottom || y + lineH < clip.top) continue
+                    c.save()
+                    c.translate(was.left + (now.left - was.left) * k - now.left, y - now.top)
+                    drawItem(c, i, if (f >= 0) 1f else k, pressed = false)
+                    c.restore()
+                }
+                drawGlow(c)
+                postInvalidateOnAnimation()
+                return
+            }
+            morphFrom = null
+        }
         if (c.isHardwareAccelerated && blocks.isNotEmpty()) {
             var b = firstLine / BLOCK
             while (b < blocks.size && b * BLOCK * lineH < clip.bottom) { c.drawRenderNode(block(b)); b++ }
