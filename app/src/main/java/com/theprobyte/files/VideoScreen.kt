@@ -175,15 +175,15 @@ class VideoScreen(host: MainActivity, list: List<Item>, start: Int, from: RectF?
     private fun reveal() {
         if (revealed || !rendering || framesIn < 2) return
         revealed = true
-        val mp = player
         poster.animate().cancel()
         poster.alpha = 1f
         texture.animate().cancel()
         if (Motion.on) {
             texture.alpha = 0f
-            texture.animate().setStartDelay(0).alpha(1f).setDuration(340L).setInterpolator(android.view.animation.DecelerateInterpolator(1.6f))
-                .withEndAction { if (rendering && player === mp) poster.visibility = View.INVISIBLE }.start()
-        } else { texture.alpha = 1f; poster.visibility = View.INVISIBLE }
+            texture.animate().setStartDelay(0).alpha(1f).setDuration(340L).setInterpolator(android.view.animation.DecelerateInterpolator(1.6f)).start()
+        } else texture.alpha = 1f
+        // The first picture stays under the video: a frame the video's surface misses (one went by empty, just
+        // as the picture was put away) shows it, nearly the same, rather than nothing.
     }
 
     /** The name, where it is, and what it is ("2 of 5 · 0:42 · 48.2 MB · yesterday"), for [i] (the one showing unless said). */
