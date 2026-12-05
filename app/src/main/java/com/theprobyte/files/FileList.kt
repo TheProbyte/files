@@ -764,8 +764,8 @@ class FileList(ctx: Context) : View(ctx) {
                 val k = kFor(span / span0)
                 if (k != pinchK) {
                     // A tick as it passes the point where letting go would keep it.
-                    if ((pinchK < KEEP) != (k < KEEP)) Buzz.buzz(this, Buzz.Kind.TICK)
                     pinchK = k
+                    moveAbove(k)
                     invalidate()
                 }
                 return true
@@ -799,13 +799,17 @@ class FileList(ctx: Context) : View(ctx) {
         var shift = now - then
         // Where the page will be scrolled to then (not past either end), so the last frame is the list as it'll be.
         val sv = port as? ScrollView
-        val child = sv?.getChildAt(0)
-        if (sv != null && child != null) {
-            val otherH = asOther { lines * lineH }
+        val child = sv?.getChildAt(0) as? android.view.ViewGroup
+        val inner = child?.getChildAt(0)
+        if (sv != null && child != null && inner != null) {
+            val grow = asOther { lines * lineH } - height
             val room = sv.height - sv.paddingTop - sv.paddingBottom
-            val most = (child.height + (otherH - height) - room).coerceAtLeast(0)
+            val was = inner.height + child.paddingTop + child.paddingBottom
+            val most = (was + grow - room).coerceAtLeast(0)
             val want = (sv.scrollY - shift).toInt().coerceIn(0, most)
-            shift = (sv.scrollY - want).toFloat()
+            // A short page sits low (its words just above the list): it settles lower or higher as the list changes height.
+            val low = if (bottomHeld(child)) (room - was - grow).coerceAtLeast(0) - (room - was).coerceAtLeast(0) else 0
+            shift = (sv.scrollY - want + low).toFloat()
             altScroll = want
         } else altScroll = -1
         altShift = shift
@@ -815,6 +819,16 @@ class FileList(ctx: Context) : View(ctx) {
         // What's drawn past the list's own bottom (the other layout can be taller) isn't cut off.
         (parent as? android.view.ViewGroup)?.let { clippedBefore = it.clipChildren; it.clipChildren = false }
         invalidate()
+    }
+
+    private fun bottomHeld(v: android.view.ViewGroup) = v is android.widget.LinearLayout && (v.gravity and android.view.Gravity.VERTICAL_GRAVITY_MASK) == android.view.Gravity.BOTTOM
+
+    /** What sits above the list (its folder's name) goes where it will be, as the pinch goes, so it never jumps. */
+    private fun moveAbove(k: Float) {
+        val p = parent as? android.view.ViewGroup ?: return
+        val e = k * k * (3f - 2f * k)
+        val y = if (pinchOn) altShift * e else 0f
+        for (i in 0 until p.indexOfChild(this)) p.getChildAt(i).translationY = y
     }
 
     private fun drawPinch(c: Canvas) {
@@ -866,7 +880,7 @@ class FileList(ctx: Context) : View(ctx) {
         pinchRun?.cancel()
         val s = Motion.settle(pinchK)
         s.to(to)
-        pinchRun = Motion.run(this, s, { v -> pinchK = v.coerceIn(0f, 1f); invalidate() }) {
+        pinchRun = Motion.run(this, s, { v -> pinchK = v.coerceIn(0f, 1f); moveAbove(pinchK); invalidate() }) {
             pinchRun = null
             if (to >= 1f) commitPinch() else endPinch()
         }
@@ -875,6 +889,7 @@ class FileList(ctx: Context) : View(ctx) {
     private fun endPinch() {
         pinchOn = false
         pinchK = 0f
+        moveAbove(0f)
         curNode?.discardDisplayList(); altNode?.discardDisplayList()
         (parent as? android.view.ViewGroup)?.clipChildren = clippedBefore
         redrawAll()
@@ -888,7 +903,6 @@ class FileList(ctx: Context) : View(ctx) {
         val sv = port as? ScrollView
         val scroll = altScroll
         endPinch()
-        Buzz.buzz(this, Buzz.Kind.SOFT)
         onPinch?.invoke(!grid)
         viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
             override fun onPreDraw(): Boolean {
