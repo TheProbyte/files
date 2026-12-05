@@ -33,9 +33,10 @@ class SearchScreen(host: MainActivity, val within: File, val kind: Kind?, from: 
         imeOptions = EditorInfo.IME_ACTION_SEARCH or EditorInfo.IME_FLAG_NO_FULLSCREEN or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
     }
     private val clear = GlyphTap(context, Glyphs.G.CLOSE) { field.setText("") }
-    private var names: List<Item>? = null
+    private var names: Names.Index? = null
+    private var walkedAt = 0L
     private var shownFor: String? = null
-    private var gen = 0
+    @Volatile private var gen = 0
     private val later = Runnable { look() }
     private var menu: MenuPop? = null
     private var anchor: View? = null
@@ -114,18 +115,21 @@ class SearchScreen(host: MainActivity, val within: File, val kind: Kind?, from: 
         val k = kind
         val showHidden = prefs.showHidden
         if (k != null) {
-            Library.refresh(context) { s -> names = s.shelf(k).items; look() }
+            Library.refresh(context) { s -> val items = s.shelf(k).items; pool.execute { val ix = Names.Index(items); post { names = ix; look() } } }
             return
         }
         val me = this
+        walkedAt = android.os.SystemClock.uptimeMillis()
         pool.execute {
             val got = Names.walk(within, showHidden, Folders.rootOf(within) ?: Folders.root) { !me.isAttachedToWindow && me.shownFor != null }
-            post { names = got; look() }
+            val ix = Names.Index(got)
+            post { names = ix; look() }
         }
     }
 
     override fun landed() { if (!quiet) host.showKeyboard(field) }
-    override fun shownAgain() { readNames() }
+    // Back from something opened: names are read again only if it's been a while (what's gone is left out anyway).
+    override fun shownAgain() { if (android.os.SystemClock.uptimeMillis() - walkedAt > 30_000) readNames() else look() }
 
     /** Before anything's typed: what changed in the last 30 days here (from home's Recent). */
     private fun lately() {
@@ -144,7 +148,8 @@ class SearchScreen(host: MainActivity, val within: File, val kind: Kind?, from: 
         if (all == null) { meta.text = "Looking through the phone…"; return }
         val g = ++gen
         pool.execute {
-            val found = Names.find(all, q)
+            // Typing on, a search already overtaken by a newer one stops where it is.
+            val found = Names.find(all, q) { g != gen }?.filter { it.file.exists() } ?: return@execute
             post {
                 if (g != gen || field.text.toString() != q) return@post
                 shownFor = q

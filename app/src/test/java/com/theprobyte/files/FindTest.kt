@@ -50,4 +50,23 @@ class FindTest {
         assertEquals(listOf("Taxes 2025", "Return 2025.pdf"), Names.find(items, "2025").map { it.name })
         assertTrue(Names.find(items, "  ").isEmpty())
     }
+
+    /** The quick way through every name ranks each one as the careful way does. */
+    @Test fun quickRankAgreesWithMatch() {
+        val names = listOf("Café receipts.pdf", "Boarding pass LIS-AMS.pdf", "Budget.csv", "Old budget 2024.csv", "Lease.pdf",
+            "Leaflet.pdf", "Taxes 2025", "ÉTÉ photos", "über-notes.md", "IMG_20261030_093344.jpg")
+        val queries = listOf("cafe", "pass boarding", "bording", "budget", "lase", "taxez", "ete", "uber", "2026", "img 0933", "budget.csv")
+        val tmpList = ArrayList<IntArray>()
+        for (n in names) for (q in queries) {
+            val slow = Search.match(n, q)?.let { Search.rank(it) }
+            val quick = Search.rankOf(Search.fold(n), Search.words(q), Search.fold(q.trim()), tmpList)
+            assertEquals("$n / $q", slow, quick)
+        }
+    }
+
+    @Test fun aNewerSearchStopsAnOlderOne() {
+        val items = (1..10_000).map { Item(File("/p/file $it.txt"), "file $it.txt", false, 1L, it.toLong(), Kind.DOC) }
+        assertEquals(null, Names.find(Names.Index(items), "file") { true })
+        assertEquals(300, Names.find(Names.Index(items), "file")!!.size)
+    }
 }

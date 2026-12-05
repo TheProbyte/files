@@ -15,6 +15,8 @@ import java.text.Normalizer
 object Search {
     /** Lower case with accents taken off, so "cafe" finds "Café". */
     fun fold(s: String): String {
+        // Most names are plain letters: lower case is all they need.
+        if (s.all { it.code < 128 }) return s.lowercase()
         val n = Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD)
         val sb = StringBuilder(n.length)
         for (c in n) if (Character.getType(c) != Character.NON_SPACING_MARK.toInt()) sb.append(c)
@@ -22,7 +24,8 @@ object Search {
     }
 
     /** The words of a query, folded, in order. */
-    fun words(query: String): List<String> = fold(query).split(Regex("[\\s,]+")).filter { it.isNotEmpty() }
+    fun words(query: String): List<String> = fold(query).split(SPLIT).filter { it.isNotEmpty() }
+    private val SPLIT = Regex("[\\s,]+")
 
     /** Only words this long are found with a letter wrong, missing or extra. */
     const val FORGIVE = 5
@@ -57,6 +60,32 @@ object Search {
         lit.sortBy { it[0] }
         val whole = fold(query.trim()) == f.folded || fold(query.trim()) == fold(name.substringBeforeLast('.'))
         return Match(lit, fuzzy, starts, whole)
+    }
+
+    /**
+     * [rank] of a name already folded ([f]) for words already folded ([ws]; [whole] is the query folded
+     * whole), or null if a word isn't in it. The quick way, for going through every name on the phone.
+     */
+    fun rankOf(f: String, ws: List<String>, whole: String, tmp: MutableList<IntArray>): Int? {
+        var fuzzy = 0
+        var starts = false
+        for ((k, w) in ws.withIndex()) {
+            var i = f.indexOf(w)
+            if (i < 0) {
+                tmp.clear()
+                near(f, w, tmp)
+                if (tmp.isEmpty()) return null
+                fuzzy++
+                if (k == 0) starts = tmp.any { it[0] == 0 || !f[it[0] - 1].isLetterOrDigit() }
+            } else if (k == 0) {
+                while (i >= 0 && !starts) {
+                    starts = i == 0 || !f[i - 1].isLetterOrDigit()
+                    i = f.indexOf(w, i + 1)
+                }
+            }
+        }
+        val exact = whole == f || whole == f.substringBeforeLast('.')
+        return (if (exact) 0 else 10) + (if (starts) 0 else 5) + fuzzy * 20
     }
 
     /** Better matches first: the name itself, then names starting with it, then the rest; a forgiven letter last. */
@@ -188,12 +217,25 @@ object Names {
      * The best [most] of [items] for [query]: the name itself first, then names starting with it, then the
      * rest, a forgiven letter last; among equals folders first, then the newest.
      */
-    fun find(items: List<Item>, query: String, most: Int = 300): List<Item> {
-        if (Search.words(query).isEmpty()) return emptyList()
+    fun find(items: List<Item>, query: String, most: Int = 300): List<Item> = find(Index(items), query, most)!!
+
+    /** Names folded once, so each letter typed looks through them quickly. */
+    class Index(val items: List<Item>) {
+        val folded = Array(items.size) { Search.fold(items[it].name) }
+    }
+
+    /** As above, over an [Index]; null if [stop] says a newer search came along first. */
+    fun find(index: Index, query: String, most: Int = 300, stop: () -> Boolean = { false }): List<Item>? {
+        val ws = Search.words(query)
+        if (ws.isEmpty()) return emptyList()
+        val whole = Search.fold(query.trim())
+        val tmp = ArrayList<IntArray>()
         val hits = ArrayList<Pair<Item, Int>>()
-        for (it in items) {
-            val m = Search.match(it.name, query) ?: continue
-            hits.add(it to Search.rank(m))
+        val items = index.items
+        for (i in items.indices) {
+            if (i and 4095 == 0 && stop()) return null
+            val r = Search.rankOf(index.folded[i], ws, whole, tmp) ?: continue
+            hits.add(items[i] to r)
         }
         hits.sortWith(compareBy<Pair<Item, Int>> { it.second }.thenBy { if (it.first.dir) 0 else 1 }.thenByDescending { it.first.modified })
         return hits.take(most).map { it.first }
