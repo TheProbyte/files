@@ -1,72 +1,222 @@
 package com.theprobyte.files
 
 import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.Rect
+import android.graphics.RectF
+import android.text.TextPaint
+import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
+import java.io.File
 
 /**
- * Home, laid out like Notes' board: the title low, so what you reach for is in thumb reach; how much room
- * the phone has; and the dock (the menu on the left).
+ * Home, laid out like Notes' board, low: reading at the top (how full the phone is), then what you reach
+ * for, nearest the thumb last: kinds of files, pinned folders, what's new, and the newest downloads just
+ * above the dock. The dock: the menu, the big Phone button (every folder), and search.
  */
 @SuppressLint("ViewConstructor")
 class HomeScreen(host: MainActivity) : Screen(host), Opener {
     private val d = resources.displayMetrics.density
+    private val prefs = CrateApp.prefs(context)
     private val page = Page(context, bottomAlign = true)
     private val title = Ui.title(context, "Crate", 40f)
     private val sub = Ui.text(context, "", 14f, Fonts.body, Retro.DIM).apply { fontFeatureSettings = "tnum" }
-    private val roomCard = RoomCard(context)
-    private val menuButton = RoundButton(context, Glyphs.G.MENU) { openMenu() }.apply { size = 56 }
+    private val ring = RingView(context).apply { stroke = 4.5f; color = Retro.TEAL }
+    private val ringFill = Motion.text(0f)
+    private var ringRun: Motion.Runner? = null
+    private val kindTiles = LinkedHashMap<Kind, KindTile>()
+    private val pinLabel = Ui.label(context, "Pinned")
+    private val pinRow = Ui.hbox(context)
+    private val pinScroll = HorizontalScrollView(context)
+    private val pinChips = LinkedHashMap<String, Chip>()
+    private val recentLabel = Ui.label(context, "Recent")
+    private val recentRow = Ui.hbox(context)
+    private val recentScroll = HorizontalScrollView(context)
+    private val recentTiles = LinkedHashMap<String, RecentTile>()
+    private val downHead = Ui.hbox(context)
+    private val downCount = Ui.text(context, "", 13f, Fonts.body, Retro.DIM).apply { fontFeatureSettings = "tnum" }
+    private val downList = FileList(context)
+    private val menuButton = RoundButton(context, Glyphs.G.MENU) { openMenu() }
     private val phoneButton = RoundButton(context, Glyphs.G.PHONE, filled = true) { openPhone() }.apply { size = 64; contentDescription = "All files" }
+    private val searchButton = RoundButton(context, Glyphs.G.SEARCH) { host.note("Search comes in a later build") }
     private var menu: MenuPop? = null
+    private var lifted: String? = null
+    private var firstLayout = true
 
     override val way: Way get() = Way.FADE
 
     init {
         addView(page, LayoutParams(Ui.MATCH, Ui.MATCH))
         val col = page.content
-        col.setPadding((14 * d).toInt(), (30 * d).toInt(), (14 * d).toInt(), (12 * d).toInt())
-        val head = Ui.vbox(context)
+        col.setPadding((14 * d).toInt(), (30 * d).toInt(), (14 * d).toInt(), (4 * d).toInt())
+
+        // Reading: the name, and how much room is left, with a ring that fills as the phone does.
+        val head = Ui.hbox(context)
+        head.gravity = Gravity.CENTER_VERTICAL
         head.setPadding((8 * d).toInt(), 0, (8 * d).toInt(), (18 * d).toInt())
-        head.addView(title, Ui.lp())
-        head.addView(sub, Ui.lp(top = (2 * d).toInt()))
+        val words = Ui.vbox(context)
+        words.addView(title, Ui.lp())
+        words.addView(sub, Ui.lp(top = (2 * d).toInt()))
+        head.addView(words, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
+        head.addView(ring, LinearLayout.LayoutParams((46 * d).toInt(), (46 * d).toInt()))
         col.addView(head, Ui.lp())
-        col.addView(roomCard, Ui.lp())
+
+        // Kinds: 4 across.
+        val kinds = listOf(Kind.PHOTO, Kind.VIDEO, Kind.AUDIO, Kind.DOC, Kind.APK, Kind.ARCHIVE, Kind.OTHER)
+        for (line in kinds.chunked(4)) {
+            val row = Ui.hbox(context)
+            for (k in line) {
+                val t = KindTile(context, k) { openKind(k) }
+                kindTiles[k] = t
+                row.addView(t, LinearLayout.LayoutParams(0, (86 * d).toInt(), 1f).apply { leftMargin = (4 * d).toInt(); rightMargin = (4 * d).toInt() })
+            }
+            repeat(4 - line.size) { row.addView(View(context), LinearLayout.LayoutParams(0, 1, 1f).apply { leftMargin = (4 * d).toInt(); rightMargin = (4 * d).toInt() }) }
+            col.addView(row, Ui.lp(bottom = (8 * d).toInt()))
+        }
+
+        // Pinned folders, as chips you can scroll across.
+        pinLabel.setPadding((8 * d).toInt(), 0, 0, 0)
+        col.addView(pinLabel, Ui.lp(top = (12 * d).toInt(), bottom = (8 * d).toInt()))
+        pinScroll.isHorizontalScrollBarEnabled = false
+        pinScroll.overScrollMode = View.OVER_SCROLL_NEVER
+        pinScroll.clipToPadding = false
+        pinRow.setPadding((4 * d).toInt(), 0, (4 * d).toInt(), 0)
+        pinScroll.addView(pinRow)
+        col.addView(pinScroll, Ui.lp())
+
+        // What's new, any kind, newest first.
+        recentLabel.setPadding((8 * d).toInt(), 0, 0, 0)
+        col.addView(recentLabel, Ui.lp(top = (18 * d).toInt(), bottom = (8 * d).toInt()))
+        recentScroll.isHorizontalScrollBarEnabled = false
+        recentScroll.overScrollMode = View.OVER_SCROLL_NEVER
+        recentScroll.clipToPadding = false
+        recentScroll.addView(recentRow)
+        col.addView(recentScroll, Ui.lp())
+
+        // Downloads, nearest the thumb: the newest 3, and the folder itself from its heading.
+        downHead.gravity = Gravity.CENTER_VERTICAL
+        downHead.setPadding((8 * d).toInt(), (6 * d).toInt(), (8 * d).toInt(), (6 * d).toInt())
+        downHead.addView(Ui.label(context, "Downloads"), LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
+        downHead.addView(downCount)
+        Ui.pressable(downHead, 0.97f)
+        downHead.setOnClickListener { Buzz.buzz(it, Buzz.Kind.TICK); openFolder(downloads, Ui.rectIn(downHead, this)) }
+        col.addView(downHead, Ui.lp(top = (14 * d).toInt(), bottom = (2 * d).toInt()))
+        downList.frame = this
+        downList.onOpen = { it, r -> if (it.dir) openFolder(it.file, r) else Outside.open(host, it.file) }
+        col.addView(downList, Ui.lp())
 
         val row = FrameLayout(context)
         row.minimumHeight = (66 * d).toInt()
         row.addView(menuButton, FrameLayout.LayoutParams(Ui.WRAP, Ui.WRAP, Gravity.START or Gravity.CENTER_VERTICAL))
         row.addView(phoneButton, FrameLayout.LayoutParams(Ui.WRAP, Ui.WRAP, Gravity.CENTER))
+        row.addView(searchButton, FrameLayout.LayoutParams(Ui.WRAP, Ui.WRAP, Gravity.END or Gravity.CENTER_VERTICAL))
         page.dock.addView(row, Ui.lp())
         Hold.attach(menuButton) { _, _ -> Buzz.buzz(menuButton, Buzz.Kind.LONG); openMenu() }
+        page.scroll.viewTreeObserver.addOnScrollChangedListener { downList.scrolled() }
+        // Opened low: if it's taller than the screen, what's nearest the thumb shows first.
+        page.scroll.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            if (firstLayout && page.scroll.height > 0) { firstLayout = false; page.scroll.post { page.scroll.fullScroll(View.FOCUS_DOWN) } }
+        }
+        Library.last?.let { show(it) }
         refresh()
-        Motion.enter(listOf(head, roomCard), step = 50L)
+        Motion.enter(listOf(head) + col.let { c -> (1 until c.childCount).map { c.getChildAt(it) } }, step = 30L)
     }
+
+    private val downloads get() = File(Folders.root, Places.DOWNLOADS)
 
     override fun onShown() = refresh()
-
-    /** Everything on the phone: the Phone folder grows out of its button. */
-    private fun openPhone() {
-        host.push(FolderScreen(host, Folders.root, spotOf(PHONE)))
-    }
-
-    // The Phone folder grows out of (and back into) its button.
-    override fun spotOf(key: String): android.graphics.RectF? {
-        if (key != PHONE || !phoneButton.isShown) return null
-        return Ui.rectIn(phoneButton, this)
-    }
-    override fun drawSpot(key: String, c: android.graphics.Canvas): Boolean {
-        if (key != PHONE) return false
-        phoneButton.draw(c)
-        return true
-    }
-    override fun lift(key: String?) { phoneButton.alpha = if (key == PHONE) 0f else 1f }
 
     private fun refresh() {
         val r = Room.now()
         sub.text = "${Sizes.words(r.free)} free of ${Sizes.words(r.total)}"
-        roomCard.show(r)
+        ring.color = if (r.usedK > 0.9f) Retro.BRICK else Retro.TEAL
+        ringFill.to(r.usedK)
+        ringRun?.cancel()
+        if (!Motion.on) { ringFill.snap(r.usedK); ring.progress = r.usedK } else ringRun = Motion.run(ring, ringFill, { k -> ring.progress = k })
+        pins()
+        Library.refresh(context) { if (isAttachedToWindow) show(it) }
+        Folders.list(downloads, false, Order.NEWEST) { l ->
+            if (!isAttachedToWindow) return@list
+            val files = l.items.filter { !it.dir }
+            downCount.text = when (files.size) { 0 -> "Empty"; 1 -> "1 file"; else -> "${files.size} files" }
+            downList.set(files.take(3), grid = false)
+            downList.visibility = if (files.isEmpty()) View.GONE else View.VISIBLE
+        }
+    }
+
+    /** The kinds' counts and what's new, from Android's index of the phone. */
+    private fun show(s: Library.Snapshot) {
+        for ((k, t) in kindTiles) t.set(s.shelf(k).count)
+        val keep = s.recent.take(14)
+        if (keep.map { it.path } != recentTiles.keys.toList()) {
+            recentRow.removeAllViews()
+            recentTiles.clear()
+            for (it in keep) {
+                val t = RecentTile(context, it) { v -> Outside.open(host, it.file) }
+                recentTiles[it.path] = t
+                recentRow.addView(t, LinearLayout.LayoutParams((84 * d).toInt(), Ui.WRAP))
+            }
+        }
+        val none = keep.isEmpty()
+        recentLabel.visibility = if (none) View.GONE else View.VISIBLE
+        recentScroll.visibility = if (none) View.GONE else View.VISIBLE
+    }
+
+    private fun pins() {
+        val paths = prefs.pinned.filter { File(it).isDirectory }
+        if (paths != pinChips.keys.toList()) {
+            pinRow.removeAllViews()
+            pinChips.clear()
+            for (p in paths) {
+                val f = File(p)
+                val c = Chip(context, Folders.nameOf(f), Glyphs.G.FOLDER, Retro.MUSTARD) { v -> openFolder(f, Ui.rectIn(v, this)) }
+                pinChips[p] = c
+                pinRow.addView(c, LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP).apply { rightMargin = (8 * d).toInt() })
+            }
+        }
+        val none = paths.isEmpty()
+        pinLabel.visibility = if (none) View.GONE else View.VISIBLE
+        pinScroll.visibility = if (none) View.GONE else View.VISIBLE
+    }
+
+    // ---- Opening things: each grows out of what was tapped ----
+
+    private fun openPhone() = host.push(FolderScreen(host, Folders.root, spotOf(PHONE)))
+
+    private fun openFolder(f: File, r: RectF) = host.push(FolderScreen(host, f, r))
+
+    private fun openKind(k: Kind) = host.push(FolderScreen(host, Folders.root, kindTiles[k]?.let { Ui.rectIn(it, this) }, kind = k))
+
+    /** What on home a screen grew out of: the Phone button, a kind, a pinned folder, Downloads, or a download. */
+    private fun viewFor(key: String): View? = when {
+        key == PHONE -> phoneButton
+        key.startsWith(KIND) -> kindTiles[Kind.valueOf(key.removePrefix(KIND))]
+        key == downloads.path -> downHead
+        else -> pinChips[key]
+    }
+
+    override fun spotOf(key: String): RectF? {
+        val v = viewFor(key) ?: return downList.spotOf(key)
+        if (!v.isShown) return null
+        return Ui.rectIn(v, this)
+    }
+    override fun drawSpot(key: String, c: Canvas): Boolean {
+        val v = viewFor(key) ?: return downList.drawRowOf(key, c)
+        v.draw(c)
+        return true
+    }
+    override fun lift(key: String?) {
+        lifted?.let { viewFor(it)?.alpha = 1f }
+        lifted = key
+        downList.lifted = key
+        key?.let { viewFor(it)?.alpha = 0f }
     }
 
     /** The menu: Settings for now, as a round button across the top. */
@@ -90,43 +240,95 @@ class HomeScreen(host: MainActivity) : Screen(host), Opener {
     // For screenshots (debug builds only).
     fun demoMenu() { openMenu() }
     fun demoPhone() { openPhone() }
+    fun demoKind(k: Kind) { openKind(k) }
 
     companion object {
         val PHONE: String get() = Folders.root.path
+        const val KIND = "kind:"
     }
 }
 
-/** How full the phone is: a ring that fills to it, what's free in big type, and what's used under it. */
+/** Where things usually are on a phone. */
+object Places {
+    const val DOWNLOADS = "Download"
+}
+
+/** A kind of file on home: its glyph in a well of its colour, its name, and how many there are. */
 @SuppressLint("ViewConstructor")
-class RoomCard(ctx: android.content.Context) : LinearLayout(ctx) {
+class KindTile(ctx: Context, private val kind: Kind, onTap: () -> Unit) : View(ctx), Lit {
     private val d = resources.displayMetrics.density
-    private val ring = RingView(ctx).apply { stroke = 5f; color = Retro.TEAL }
-    private val big = Ui.text(ctx, "", 26f, Fonts.display, Retro.INK).apply { fontFeatureSettings = "tnum" }
-    private val small = Ui.text(ctx, "", 13.5f, Fonts.body, Retro.DIM).apply { fontFeatureSettings = "tnum" }
-    private val fill = Motion.text(0f)
-    private var run: Motion.Runner? = null
+    private val glass = Glass(22 * d, d)
+    override val touch get() = glass.touch
+    private val well = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val ink = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val name = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Fonts.bodyMedium; textSize = 12.5f * d; color = Retro.INK; textAlign = Paint.Align.CENTER }
+    private val num = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Fonts.body; textSize = 11.5f * d; color = Retro.DIM; textAlign = Paint.Align.CENTER; fontFeatureSettings = "tnum" }
+    private var count = -1
+    private val label = when (kind) { Kind.DOC -> "Docs"; Kind.OTHER -> "Other"; else -> kind.many }
 
     init {
-        orientation = HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        background = Glass(24 * d, d)
-        setPadding((16 * d).toInt(), (16 * d).toInt(), (16 * d).toInt(), (16 * d).toInt())
-        addView(ring, LayoutParams((58 * d).toInt(), (58 * d).toInt()))
-        val words = Ui.vbox(ctx)
-        words.addView(Ui.label(ctx, "Phone storage"))
-        words.addView(big, Ui.lp(top = (2 * d).toInt()))
-        words.addView(small)
-        addView(words, LayoutParams(0, Ui.WRAP, 1f).apply { leftMargin = (16 * d).toInt() })
+        background = glass
+        Ui.pressable(this, 0.94f)
+        setOnClickListener { Buzz.buzz(it, Buzz.Kind.TICK); onTap() }
+        contentDescription = kind.many
     }
 
-    fun show(r: Room) {
-        big.text = "${Sizes.words(r.free)} free"
-        small.text = "${Sizes.words(r.used)} used of ${Sizes.words(r.total)}"
-        // Nearly full, the ring turns brick.
-        ring.color = if (r.usedK > 0.9f) Retro.BRICK else Retro.TEAL
-        fill.to(r.usedK)
-        run?.cancel()
-        if (!Motion.on) { fill.snap(r.usedK); ring.progress = r.usedK; return }
-        run = Motion.run(ring, fill, { k -> ring.progress = k })
+    fun set(n: Int) { if (n != count) { count = n; invalidate() } }
+
+    override fun onDraw(c: Canvas) {
+        val cx = width / 2f
+        val gy = 26 * d
+        well.color = Retro.withAlpha(kind.color, 0.16f)
+        c.drawCircle(cx, gy, 17 * d, well)
+        ink.color = kind.color
+        ink.strokeWidth = 1.8f * d
+        Glyphs.draw(c, kind.glyph, cx, gy, 19 * d, ink)
+        c.drawText(label, cx, height - 24 * d, name)
+        c.drawText(if (count < 0) " " else count.toString(), cx, height - 9 * d, num)
+    }
+}
+
+/** A recent file: its picture (or its kind's glyph) and its name under it. */
+@SuppressLint("ViewConstructor")
+class RecentTile(ctx: Context, private val item: Item, onTap: (View) -> Unit) : View(ctx) {
+    private val d = resources.displayMetrics.density
+    private val well = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val ink = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val pic = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val name = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Fonts.body; textSize = 11.5f * d; color = Retro.withAlpha(Retro.INK, 0.86f); textAlign = Paint.Align.CENTER }
+    private val r = RectF()
+    private val src = Rect()
+    private val clip = Path()
+    private var shown: CharSequence? = null
+
+    init {
+        Ui.pressable(this, 0.92f)
+        setOnClickListener { Buzz.buzz(it, Buzz.Kind.TICK); onTap(it) }
+        contentDescription = item.name
+    }
+
+    override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(MeasureSpec.getSize(w), (96 * d).toInt())
+
+    override fun onDraw(c: Canvas) {
+        val s = 68 * d
+        r.set((width - s) / 2f, 2 * d, (width + s) / 2f, 2 * d + s)
+        val px = (s * 1.25f).toInt()
+        val b = Thumbs.get(item, px) { if (it != null) invalidate() }
+        if (b != null) {
+            c.save()
+            clip.reset(); clip.addRoundRect(r, 16 * d, 16 * d, Path.Direction.CW)
+            c.clipPath(clip)
+            src.set(0, 0, b.width, b.height)
+            c.drawBitmap(b, src, r, pic)
+            c.restore()
+        } else {
+            well.color = Retro.withAlpha(item.kind.color, 0.15f)
+            c.drawRoundRect(r, 16 * d, 16 * d, well)
+            ink.color = item.kind.color
+            ink.strokeWidth = 1.8f * d
+            Glyphs.draw(c, item.kind.glyph, r.centerX(), r.centerY(), 30 * d, ink)
+        }
+        val t = shown ?: TextUtils.ellipsize(item.name, name, width - 8 * d, TextUtils.TruncateAt.MIDDLE).also { shown = it }
+        c.drawText(t, 0, t.length, width / 2f, r.bottom + 18 * d, name)
     }
 }

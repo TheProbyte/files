@@ -28,6 +28,9 @@ class FileList(ctx: Context) : View(ctx) {
     private var items: List<Item> = emptyList()
     private val index = HashMap<String, Int>()
 
+    /** Files from all over the phone (a kind, from home): each line says which folder it's in. */
+    var showWhere = false
+
     /** 3 across, or lines. */
     var grid = false
         private set
@@ -314,7 +317,8 @@ class FileList(ctx: Context) : View(ctx) {
         val n = it.count
         val many = when { n < 0 -> ""; n == 0 -> "Empty"; n == 1 -> "1 item"; else -> "$n items" }
         if (grid) many else listOf(many, Ago.say(it.modified)).filter { s -> s.isNotEmpty() }.joinToString(" · ")
-    } else if (grid) Sizes.words(it.size) else "${Sizes.words(it.size)} · ${Ago.say(it.modified)}"
+    } else if (grid) Sizes.words(it.size)
+    else "${Sizes.words(it.size)} · ${if (showWhere) Folders.nameOf(it.file.parentFile ?: it.file) else Ago.say(it.modified)}"
 
     private fun drawItem(c: Canvas, i: Int, alpha: Float, pressed: Boolean, force: Boolean = false) {
         val it = items[i]

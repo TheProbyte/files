@@ -16,10 +16,11 @@ import java.io.File
  * grid, sort, hidden files, pin) and a new folder.
  */
 @SuppressLint("ViewConstructor")
-class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null) : GrowScreen(host, dir.path, from), Opener {
+class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val kind: Kind? = null) :
+    GrowScreen(host, if (kind != null) HomeScreen.KIND + kind.name else dir.path, from), Opener {
     private val prefs = CrateApp.prefs(context)
     private val trail = Ui.text(context, "", 13f, Fonts.body, Retro.DIM).apply { isSingleLine = true; ellipsize = android.text.TextUtils.TruncateAt.START }
-    private val title = Ui.title(context, Folders.nameOf(dir), 34f).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.MIDDLE }
+    private val title = Ui.title(context, kind?.many ?: Folders.nameOf(dir), 34f).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.MIDDLE }
     private val meta = Ui.text(context, "", 13.5f, Fonts.body, Retro.DIM).apply { fontFeatureSettings = "tnum" }
     private val list = FileList(context)
     private val empty = Ui.vbox(context)
@@ -32,6 +33,8 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null) : Gro
     private var sheet: Sheet? = null
     private var items: List<Item> = emptyList()
     private var loaded = false
+    /** Photos and videos (all of them, from home) open as a grid until you say otherwise here. */
+    private var gridHere = if (kind == Kind.PHOTO || kind == Kind.VIDEO) true else prefs.grid
 
     init {
         val col = page.content
@@ -49,8 +52,8 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null) : Gro
         col.addView(empty, Ui.lp(top = (40 * d).toInt(), bottom = (40 * d).toInt()))
         col.addView(list, Ui.lp())
         val parents = Folders.trail(dir).dropLast(1)
-        trail.text = parents.joinToString("  ›  ") { Folders.nameOf(it) }
-        trail.visibility = if (parents.isEmpty()) View.GONE else View.VISIBLE
+        trail.text = if (kind != null) "Everywhere on the phone" else parents.joinToString("  ›  ") { Folders.nameOf(it) }
+        trail.visibility = if (parents.isEmpty() && kind == null) View.GONE else View.VISIBLE
 
         val row = FrameLayout(context)
         row.minimumHeight = (66 * d).toInt()
@@ -58,12 +61,13 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null) : Gro
         left.addView(backButton)
         left.addView(menuButton, android.widget.LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP).apply { leftMargin = (10 * d).toInt() })
         row.addView(left, FrameLayout.LayoutParams(Ui.WRAP, Ui.WRAP, Gravity.START or Gravity.CENTER_VERTICAL))
-        row.addView(newButton, FrameLayout.LayoutParams(Ui.WRAP, Ui.WRAP, Gravity.CENTER))
+        if (kind == null) row.addView(newButton, FrameLayout.LayoutParams(Ui.WRAP, Ui.WRAP, Gravity.CENTER))
         page.dock.addView(row, Ui.lp())
         Hold.attach(backButton) { _, _ -> Buzz.buzz(backButton, Buzz.Kind.LONG); openTrail() }
         Hold.attach(menuButton) { _, _ -> Buzz.buzz(menuButton, Buzz.Kind.LONG); openMenu() }
 
         list.frame = this
+        list.showWhere = kind != null
         list.onOpen = { it, r -> open(it, r) }
         list.onHold = { it, r, _, _ -> Buzz.buzz(list, Buzz.Kind.LONG); holdMenu(it, r) }
         page.scroll.viewTreeObserver.addOnScrollChangedListener { list.scrolled() }
@@ -73,11 +77,22 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null) : Gro
     // ---- What's in it ----
 
     private fun load(cascade: Boolean) {
-        Folders.list(dir, prefs.showHidden, prefs.sort) { l ->
-            if (!isAttachedToWindow && loaded) return@list
+        val k = kind
+        if (k != null) {
+            // A kind: every one on the phone, from Android's index (as it was a moment ago at once, then fresh).
+            Library.last?.let { if (!loaded) shown(Folders.Listing(Order.sort(it.shelf(k).items, prefs.sort), true, 0), cascade) }
+            Library.refresh(context) { s -> if (isAttachedToWindow || !loaded) shown(Folders.Listing(Order.sort(s.shelf(k).items, prefs.sort), true, 0), cascade && !loaded) }
+            return
+        }
+        Folders.list(dir, prefs.showHidden, prefs.sort) { l -> shown(l, cascade) }
+    }
+
+    private fun shown(l: Folders.Listing, cascade: Boolean) {
+        run {
+            if (!isAttachedToWindow && loaded) return
             loaded = true
             items = l.items
-            list.set(l.items, prefs.grid, cascade = cascade && l.items.isNotEmpty())
+            list.set(l.items, gridHere, cascade = cascade && l.items.isNotEmpty())
             val n = l.items.size
             val files = l.items.count { !it.dir }
             val size = l.items.filter { !it.dir }.sumOf { it.size }
@@ -93,8 +108,10 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null) : Gro
                 emptyWords.text = when {
                     !l.ok -> "Android keeps this folder to itself"
                     l.hidden > 0 -> "Only hidden files in here"
+                    kind != null -> "None on the phone"
                     else -> "Nothing in here yet"
                 }
+                emptyMark.glyph = kind?.glyph ?: Glyphs.G.FOLDER
                 emptyMark.breathe()
             }
         }
@@ -122,11 +139,13 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null) : Gro
     private fun openMenu(): MenuPop? {
         if (menu != null) return null
         val pinned = dir.path in prefs.pinned
-        val tiles = listOf(
-            if (prefs.grid) MenuPop.Row("Lines", Glyphs.G.ROWS, Retro.TEAL) { setGrid(false) }
+        val tiles = listOfNotNull(
+            if (gridHere) MenuPop.Row("Lines", Glyphs.G.ROWS, Retro.TEAL) { setGrid(false) }
             else MenuPop.Row("Grid", Glyphs.G.GRID, Retro.TEAL) { setGrid(true) },
-            MenuPop.Row(if (prefs.showHidden) "Hide hidden" else "Hidden", if (prefs.showHidden) Glyphs.G.HIDDEN else Glyphs.G.EYE, Retro.AVOCADO) { setHidden(!prefs.showHidden) },
-            MenuPop.Row(if (pinned) "Unpin" else "Pin", if (pinned) Glyphs.G.PIN_FILLED else Glyphs.G.PIN, Retro.MUSTARD) { pin(dir, !pinned) },
+            if (kind != null) null
+            else MenuPop.Row(if (prefs.showHidden) "Hide hidden" else "Hidden", if (prefs.showHidden) Glyphs.G.HIDDEN else Glyphs.G.EYE, Retro.AVOCADO) { setHidden(!prefs.showHidden) },
+            if (kind != null) null
+            else MenuPop.Row(if (pinned) "Unpin" else "Pin", if (pinned) Glyphs.G.PIN_FILLED else Glyphs.G.PIN, Retro.MUSTARD) { pin(dir, !pinned) },
             MenuPop.Row("Settings", Glyphs.G.GEAR, Retro.ORANGE) { host.push(SettingsScreen(host)) },
         )
         val rows = Order.NAMES.mapIndexed { i, n ->
@@ -149,14 +168,16 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null) : Gro
     }
 
     private fun setGrid(on: Boolean) {
-        prefs.grid = on
+        // Folders remember it for every folder; all the photos (or videos) only while they're open.
+        if (kind != Kind.PHOTO && kind != Kind.VIDEO) prefs.grid = on
+        gridHere = on
         list.set(items, on, cascade = true)
     }
 
     private fun setSort(by: Int) {
         if (by == prefs.sort) return
         prefs.sort = by
-        list.set(Order.sort(items, by), prefs.grid, cascade = true)
+        list.set(Order.sort(items, by), gridHere, cascade = true)
         items = Order.sort(items, by)
     }
 
@@ -197,7 +218,7 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null) : Gro
 
     private fun openTrail(): MenuPop? {
         if (menu != null) return null
-        val up = Folders.trail(dir).dropLast(1).asReversed()
+        val up = if (kind != null) emptyList() else Folders.trail(dir).dropLast(1).asReversed()
         if (up.isEmpty()) { host.pop(); return null }
         val rows = up.map { f ->
             MenuPop.Row(Folders.nameOf(f), if (f.path == Folders.root.path) Glyphs.G.PHONE else Glyphs.G.FOLDER, Retro.MUSTARD) { jumpTo(f) }
