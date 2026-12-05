@@ -112,18 +112,21 @@ class FileList(ctx: Context) : View(ctx) {
     /** Where [path]'s row starts, down from the list's top (null if it isn't here). */
     fun rowTop(path: String): Int? = index[path]?.let { (it / cols) * lineH }
 
-    /** Picks still popping are drawn again next frame; done ones are let go. */
+    /** Picks still popping, and pictures still fading in, are drawn again next frame; done ones are let go. */
     private fun stepPicks() {
-        if (pickAnim.isEmpty()) return
+        if (pickAnim.isEmpty() && thumbAt.isEmpty()) return
         val now = clock.nowMs
-        val it = pickAnim.entries.iterator()
-        while (it.hasNext()) {
-            val (p, at) = it.next()
-            redrawItemQuiet(p)
-            if (now - at > PICK_MS) it.remove()
+        for ((m, ms) in listOf(pickAnim to PICK_MS, thumbAt to 220f)) {
+            val it = m.entries.iterator()
+            while (it.hasNext()) {
+                val (p, at) = it.next()
+                redrawItemQuiet(p)
+                if (now - at > ms) it.remove()
+            }
         }
         postInvalidateOnAnimation()
     }
+    private val thumbAt = HashMap<String, Long>()
 
     private fun redrawItemQuiet(path: String) {
         val i = index[path] ?: return
@@ -167,7 +170,9 @@ class FileList(ctx: Context) : View(ctx) {
         // The same list changed (something went, or came): rows that stay glide to where they are now,
         // new ones fade in. Only for a list of a few hundred, and the same layout.
         morphFrom = null
-        if (!cascade && Motion.on && grid == this.grid && items.isNotEmpty() && list.isNotEmpty() && list.size <= 400 && items.size <= 400 && isShown) {
+        // Still rising in (a folder opened as it looked last time, and now as it is): it keeps rising.
+        val rising = cascadeAt > 0 && clock.nowMs - cascadeAt < 900
+        if (!cascade && !rising && Motion.on && grid == this.grid && items.isNotEmpty() && list.isNotEmpty() && list.size <= 400 && items.size <= 400 && isShown) {
             val old = HashMap<String, Int>(items.size)
             for ((i, it) in items.withIndex()) old[it.path] = i
             val from = IntArray(list.size) { old[list[it].path] ?: -1 }
@@ -182,7 +187,7 @@ class FileList(ctx: Context) : View(ctx) {
         for (n in blocks) n?.discardDisplayList()
         blocks = arrayOfNulls((lines + BLOCK - 1) / BLOCK)
         blockOk = BooleanArray(blocks.size)
-        cascadeAt = if (cascade && Motion.on) clock.nowMs else 0L
+        cascadeAt = if (cascade && Motion.on) clock.nowMs else if (rising) cascadeAt else 0L
         clock.rest()
         requestLayout()
         redrawAll()
@@ -510,8 +515,12 @@ class FileList(ctx: Context) : View(ctx) {
 
     /** A file's tile: its picture when it has one, else its kind's glyph in a well of its colour. */
     private fun drawTile(c: Canvas, it: Item, r: RectF, rad: Float, alpha: Float) {
-        val bmp: Bitmap? = if (Thumbs.can(it)) Thumbs.get(it, thumbPx, this) { b -> if (b != null) redrawItem(it.path) } else null
+        val bmp: Bitmap? = if (Thumbs.can(it)) Thumbs.get(it, thumbPx, this) { b -> if (b != null) { if (Motion.on) { thumbAt[it.path] = clock.nowMs; postInvalidateOnAnimation() }; redrawItem(it.path) } } else null
+        // A picture that's just arrived fades in over the kind's glyph, rather than popping in.
+        val fade = thumbAt[it.path]?.let { at -> ((clock.nowMs - at) / 220f).coerceIn(0f, 1f) } ?: 1f
+        if (bmp != null && fade < 1f) drawWell(c, it, r, rad, alpha * (1f - fade))
         if (bmp != null) {
+            val alpha = alpha * fade
             c.save()
             clipPath.reset()
             clipPath.addRoundRect(r, rad, rad, Path.Direction.CW)
@@ -534,6 +543,11 @@ class FileList(ctx: Context) : View(ctx) {
             }
             return
         }
+        drawWell(c, it, r, rad, alpha)
+    }
+
+    /** No picture (yet): the kind's glyph in a well of its colour. */
+    private fun drawWell(c: Canvas, it: Item, r: RectF, rad: Float, alpha: Float) {
         val col = it.kind.color
         wellPaint.color = Retro.withAlpha(col, 0.15f * alpha)
         c.drawRoundRect(r, rad, rad, wellPaint)
