@@ -78,11 +78,39 @@ object Order {
 object Folders {
     val root: File get() = Environment.getExternalStorageDirectory()
 
+    /** An SD card or USB drive plugged in, as Android names it ("SD card", "SanDisk USB drive"). */
+    class Drive(val dir: File, val name: String, val usb: Boolean)
+
+    /** The drives plugged in now (All files access reaches them as plain folders, as it does the phone's). */
+    @Volatile var drives: List<Drive> = emptyList()
+        private set
+
+    /** Reads which drives are plugged in again; true if that changed. */
+    fun findDrives(ctx: android.content.Context): Boolean {
+        val sm = ctx.getSystemService(android.os.storage.StorageManager::class.java) ?: return false
+        val now = sm.storageVolumes.filter { !it.isPrimary && it.state == Environment.MEDIA_MOUNTED }.mapNotNull { v ->
+            val dir = v.directory ?: return@mapNotNull null
+            val name = v.getDescription(ctx).ifBlank { "Drive" }
+            Drive(dir, name, name.contains("USB", ignoreCase = true))
+        }
+        val changed = now.map { it.dir.path } != drives.map { it.dir.path }
+        drives = now
+        return changed
+    }
+
+    /** The phone's storage, then every drive. */
+    val roots: List<File> get() = listOf(root) + drives.map { it.dir }
+
+    /** Which storage [f] is on (the phone's, or a drive's top folder), or null if none. */
+    fun rootOf(f: File): File? = roots.firstOrNull { f.path == it.path || f.path.startsWith(it.path + "/") }
+
+    fun driveAt(f: File): Drive? = drives.firstOrNull { it.dir.path == f.path }
+
     private val pool = Executors.newFixedThreadPool(2)
     private val main = Handler(Looper.getMainLooper())
 
     /** What a folder is called on screen: the phone's own storage is "Phone". */
-    fun nameOf(f: File): String = if (f.path == root.path) "Phone" else f.name
+    fun nameOf(f: File): String = if (f.path == root.path) "Phone" else driveAt(f)?.name ?: f.name
 
     /** Where [f] is, as you'd say it: "Phone › Download › Tickets". */
     fun trail(f: File): List<File> {
@@ -90,17 +118,16 @@ object Folders {
         var x: File? = f
         while (x != null) {
             out.add(0, x)
-            if (x.path == root.path) break
+            if (x.path == root.path || driveAt(x) != null) break
             x = x.parentFile
         }
         return out
     }
 
-    /** Whether [f] is inside the phone's storage (so Crate may show and change it). */
+    /** Whether [f] is inside the phone's storage or a drive's (so Crate may show and change it). */
     fun inside(f: File): Boolean {
-        val r = root.canonicalPath
         val p = try { f.canonicalPath } catch (e: Exception) { return false }
-        return p == r || p.startsWith("$r/")
+        return roots.any { r -> val c = try { r.canonicalPath } catch (e: Exception) { return@any false }; p == c || p.startsWith("$c/") }
     }
 
     class Listing(val items: List<Item>, val ok: Boolean, val hidden: Int)

@@ -76,8 +76,20 @@ class TrashCan(val root: File) {
     fun bytes(entries: List<Entry> = list()): Long = Moves.bytesOf(entries.map { it.file })
 }
 
-/** The phone's trash. */
+/**
+ * The trash: one can on each storage (the phone's, each drive's), so throwing something away never copies
+ * it from a drive onto the phone. Seen together, as one trash.
+ */
 object Trash {
     const val DIR = ".crate-trash"
-    val can: TrashCan get() = TrashCan(java.io.File(Folders.root, DIR))
+    /** The phone's own. */
+    val can: TrashCan get() = TrashCan(File(Folders.root, DIR))
+    private fun canFor(f: File) = TrashCan(File(Folders.rootOf(f) ?: Folders.root, DIR))
+    private val cans: List<TrashCan> get() = Folders.roots.map { TrashCan(File(it, DIR)) }
+
+    fun put(files: List<File>): List<TrashCan.Entry?> = files.map { f -> canFor(f).put(listOf(f)).first() }
+    fun list(): List<TrashCan.Entry> = cans.flatMap { it.list() }.sortedByDescending { it.at }
+    fun putBack(e: TrashCan.Entry): File? { val c = e.box.parentFile ?: return null; return TrashCan(c).putBack(e) }
+    fun forget(e: TrashCan.Entry) { val c = e.box.parentFile ?: return; TrashCan(c).forget(e) }
+    fun sweep() { for (c in cans) try { c.sweep() } catch (e: Exception) {} }
 }

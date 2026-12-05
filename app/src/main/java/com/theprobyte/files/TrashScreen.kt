@@ -62,7 +62,7 @@ class TrashScreen(host: MainActivity, from: RectF?) : GrowScreen(host, KEY, from
     private fun left(e: TrashCan.Entry): String = when (val n = e.daysLeft()) { 0 -> "goes today"; 1 -> "1 day left"; else -> "$n days left" }
 
     private fun load(cascade: Boolean) {
-        Jobs.inBackground({ Trash.can.list() }) { got ->
+        Jobs.inBackground({ Trash.list() }) { got ->
             entries = got
             byPath.clear()
             for (e in got) byPath[e.file.path] = e
@@ -100,26 +100,26 @@ class TrashScreen(host: MainActivity, from: RectF?) : GrowScreen(host, KEY, from
     }
 
     private fun putBack(es: List<TrashCan.Entry>) {
-        Jobs.inBackground({ es.mapNotNull { Trash.can.putBack(it) } }) { back ->
+        Jobs.inBackground({ es.mapNotNull { Trash.putBack(it) } }) { back ->
             load(cascade = false)
             if (back.isEmpty()) { host.note("Couldn't put it back"); return@inBackground }
             Buzz.buzz(this, Buzz.Kind.CONFIRM)
             val where = back.map { it.parentFile?.let { p -> Folders.nameOf(p) } ?: "" }.distinct().singleOrNull()
             host.undo.show(if (back.size == 1) "Back in ${where ?: "its folder"}" else "${back.size} put back") {
-                Jobs.inBackground({ Trash.can.put(back) }) { load(cascade = false) }
+                Jobs.inBackground({ Trash.put(back) }) { load(cascade = false) }
             }
         }
     }
 
     /** Gone for good: nothing to undo, so it's held first. */
     private fun forget(e: TrashCan.Entry) {
-        Jobs.inBackground({ Trash.can.forget(e) }) { load(cascade = false); host.note("Deleted for good") }
+        Jobs.inBackground({ Trash.forget(e) }) { load(cascade = false); host.note("Deleted for good") }
     }
 
     private fun emptyAll() {
         val all = entries
         if (all.isEmpty()) return
-        Jobs.inBackground({ all.forEach { Trash.can.forget(it) } }) {
+        Jobs.inBackground({ all.forEach { Trash.forget(it) } }) {
             load(cascade = false)
             host.note(if (all.size == 1) "1 item deleted for good" else "${all.size} items deleted for good")
         }

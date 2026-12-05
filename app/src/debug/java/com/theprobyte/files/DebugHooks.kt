@@ -76,6 +76,16 @@ object DebugHooks {
             "photo_next" -> { val f = folder("DCIM/Camera"); f.postDelayed({ f.demoTap("IMG_20261128_143022.jpg"); f.postDelayed({ (a.top() as? PreviewScreen)?.demoNext() }, 1500) }, 1200) }
             "pdf" -> { val f = folder("Download"); f.postDelayed({ f.demoTap("Lease 2026 signed.pdf") }, 1200) }
             "text" -> { val f = folder("Documents"); f.postDelayed({ f.demoTap("Budget.csv") }, 1200) }
+            "drive_home" -> { Folders.findDrives(a); Folders.drives.firstOrNull()?.let { MadeUp.onDrive(it.dir) }; home(a) }
+            "drive" -> {
+                Folders.findDrives(a)
+                val dr = Folders.drives.firstOrNull()
+                if (dr == null) a.note("No drive plugged in") else {
+                    MadeUp.onDrive(dr.dir)
+                    home(a)
+                    a.push(FolderScreen(a, dr.dir), slide = false)
+                }
+            }
             "picking_bin" -> { val f = folder("Download"); f.postDelayed({ f.demoPick("Holiday photos.zip", "pixel-factory-image.zip") }, 900) }
             "phone" -> { val h = home(a); h.postDelayed({ h.demoPhone() }, 500) }
             "downloads" -> folder("Download")

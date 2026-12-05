@@ -123,6 +123,7 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
             list.visibility = if (nothing) View.GONE else View.VISIBLE
             if (nothing) {
                 emptyWords.text = when {
+                    !l.ok && !dir.exists() -> "It's not here any more: was the drive taken out?"
                     !l.ok -> "Android keeps this folder to itself"
                     l.hidden > 0 -> "Only hidden files in here"
                     kind != null -> "None on the phone"
@@ -258,7 +259,7 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
         val up = if (kind != null) emptyList() else Folders.trail(dir).dropLast(1).asReversed()
         if (up.isEmpty()) { host.pop(); return null }
         val rows = up.map { f ->
-            MenuPop.Row(Folders.nameOf(f), if (f.path == Folders.root.path) Glyphs.G.PHONE else Glyphs.G.FOLDER, Retro.MUSTARD) { jumpTo(f) }
+            MenuPop.Row(Folders.nameOf(f), when { f.path == Folders.root.path -> Glyphs.G.PHONE; Folders.driveAt(f)?.usb == true -> Glyphs.G.USB; Folders.driveAt(f) != null -> Glyphs.G.SD; else -> Glyphs.G.FOLDER }, Retro.MUSTARD) { jumpTo(f) }
         } + MenuPop.Row("Home", Glyphs.G.CRATE, Retro.ORANGE, gap = true) { host.popTo { it is HomeScreen } }
         return showMenu(MenuPop(context, backButton, rows, { host.note(it) }, { closed() }))
     }

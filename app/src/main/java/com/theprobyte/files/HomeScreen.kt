@@ -133,6 +133,19 @@ class HomeScreen(host: MainActivity) : Screen(host), Opener {
 
     override fun onShown() = refresh()
 
+    // A drive plugged in or taken out while home shows: its chip comes or goes.
+    private val volumes = object : android.os.storage.StorageManager.StorageVolumeCallback() {
+        override fun onStateChanged(v: android.os.storage.StorageVolume) { post { if (Folders.findDrives(context)) pins() } }
+    }
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        context.getSystemService(android.os.storage.StorageManager::class.java)?.registerStorageVolumeCallback(context.mainExecutor, volumes)
+    }
+    override fun onDetachedFromWindow() {
+        context.getSystemService(android.os.storage.StorageManager::class.java)?.unregisterStorageVolumeCallback(volumes)
+        super.onDetachedFromWindow()
+    }
+
     private fun refresh() {
         val r = Room.now()
         sub.text = "${Sizes.words(r.free)} free of ${Sizes.words(r.total)}"
@@ -140,8 +153,9 @@ class HomeScreen(host: MainActivity) : Screen(host), Opener {
         ringFill.to(r.usedK)
         ringRun?.cancel()
         if (!Motion.on) { ringFill.snap(r.usedK); ring.progress = r.usedK } else ringRun = Motion.run(ring, ringFill, { k -> ring.progress = k })
+        Folders.findDrives(context)
         pins()
-        Jobs.inBackground({ Trash.can.list().size }) { n -> trashTile.set(n) }
+        Jobs.inBackground({ Trash.list().size }) { n -> trashTile.set(n) }
         Library.refresh(context) { if (isAttachedToWindow) show(it) }
         Folders.list(downloads, false, Order.NEWEST) { l ->
             if (!isAttachedToWindow) return@list
@@ -170,17 +184,27 @@ class HomeScreen(host: MainActivity) : Screen(host), Opener {
         recentScroll.visibility = if (none) View.GONE else View.VISIBLE
     }
 
+    /** Drives plugged in (first), then pinned folders, as chips in one row. */
     private fun pins() {
-        val paths = prefs.pinned.filter { File(it).isDirectory }
+        val drives = Folders.drives
+        val pinned = prefs.pinned.filter { File(it).isDirectory }
+        val paths = drives.map { it.dir.path } + pinned.filter { p -> drives.none { it.dir.path == p } }
         if (paths != pinChips.keys.toList()) {
             pinRow.removeAllViews()
             pinChips.clear()
             for (p in paths) {
                 val f = File(p)
-                val c = Chip(context, Folders.nameOf(f), Glyphs.G.FOLDER, Retro.MUSTARD) { v -> openFolder(f, Ui.rectIn(v, this)) }
+                val drive = Folders.driveAt(f)
+                val glyph = when { drive == null -> Glyphs.G.FOLDER; drive.usb -> Glyphs.G.USB; else -> Glyphs.G.SD }
+                val c = Chip(context, Folders.nameOf(f), glyph, if (drive != null) Retro.TEAL else Retro.MUSTARD) { v -> openFolder(f, Ui.rectIn(v, this)) }
                 pinChips[p] = c
                 pinRow.addView(c, LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP).apply { rightMargin = (8 * d).toInt() })
             }
+        }
+        pinLabel.text = when {
+            drives.isEmpty() -> "Pinned"
+            pinned.isEmpty() -> if (drives.size == 1) "Drive" else "Drives"
+            else -> "Drives and pinned"
         }
         val none = paths.isEmpty()
         pinLabel.visibility = if (none) View.GONE else View.VISIBLE

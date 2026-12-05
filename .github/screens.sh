@@ -88,6 +88,14 @@ fi
 for s in welcome home menu photos documents phone downloads camera_grid folder_menu file_menu trail new_folder empty nested picking carrying copied zip_menu unzipped search search_results search_none folder_search photo photo_next pdf text trash trash_menu settings settings_search settings_look settings_feel settings_updates settings_help wall wall_look; do
   shot "$s"
 done
+# An SD card plugged in (the emulator's virtual one): its chip on home, and its folder.
+"$A" shell sm set-virtual-disk true || true
+sleep 8
+disk=$("$A" shell sm list-disks | tr -d '\r' | head -1)
+echo "disk: $disk"
+if [ -n "$disk" ]; then "$A" shell sm partition "$disk" public || true; sleep 10; fi
+"$A" shell sm list-volumes all || true
+for s in drive_home drive; do shot "$s" 6; done
 for s in ${EXTRA_SHOTS:-}; do shot "$s"; done
 
 # How smooth it is: frame times while things move, at normal animation speed.

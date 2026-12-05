@@ -65,6 +65,7 @@ class SearchScreen(host: MainActivity, val within: File, val kind: Kind?, from: 
         where.text = when {
             kind != null -> "Every one on the phone"
             within == Folders.root -> "Everywhere on the phone"
+            Folders.driveAt(within) != null -> "Everywhere on ${Folders.nameOf(within)}"
             else -> "In ${Folders.nameOf(within)} and the folders in it"
         }
 
@@ -118,7 +119,7 @@ class SearchScreen(host: MainActivity, val within: File, val kind: Kind?, from: 
         }
         val me = this
         pool.execute {
-            val got = Names.walk(within, showHidden, Folders.root) { !me.isAttachedToWindow && me.shownFor != null }
+            val got = Names.walk(within, showHidden, Folders.rootOf(within) ?: Folders.root) { !me.isAttachedToWindow && me.shownFor != null }
             post { names = got; look() }
         }
     }

@@ -49,13 +49,13 @@ object Jobs {
 
     /** Throws [files] away (into Crate's trash), with Undo to put them back. */
     fun trash(a: MainActivity, files: List<File>, after: () -> Unit) {
-        inBackground({ Trash.can.put(files).filterNotNull() }) { gone ->
+        inBackground({ Trash.put(files).filterNotNull() }) { gone ->
             after()
             if (gone.isEmpty()) { a.note("Couldn't move that to the trash"); return@inBackground }
             Buzz.buzz(a.window.decorView, Buzz.Kind.CONFIRM)
             val what = if (gone.size == 1) gone[0].name.let { if (it.length > 24) "1 item" else it } else "${gone.size} items"
             a.undo.show("$what moved to the trash") {
-                inBackground({ gone.mapNotNull { Trash.can.putBack(it) } }) { after() }
+                inBackground({ gone.mapNotNull { Trash.putBack(it) } }) { after() }
             }
         }
     }
@@ -66,7 +66,7 @@ object Jobs {
         val dirs = p.partsIn
         pool.execute {
             for (d in dirs) Moves.sweep(File(d))
-            try { Trash.can.sweep() } catch (e: Exception) {}
+            try { Trash.sweep() } catch (e: Exception) {}
         }
         p.partsIn = emptyList()
     }

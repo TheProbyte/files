@@ -42,6 +42,17 @@ object MadeUp {
         Trash.can.put(listOf(c), now - 26 * DAY)
     }
 
+    /** A few things on a plugged-in drive (an SD card from a camera, say), laid out once. */
+    fun onDrive(dir: File) {
+        if (File(dir, "DCIM").exists()) return
+        try {
+            val cam = dir(dir, "DCIM/100CANON")
+            for (i in 0 until 5) photo(File(cam, "IMG_${4120 + i}.JPG"), 60 + i, 40.0 + i)
+            pdf(File(dir, "Camera manual.pdf"), "Camera manual", listOf("Chapter 1: getting started"), 400.0)
+            dir(dir, "Backups 2024")
+        } catch (e: Exception) { android.util.Log.w("MadeUp", "Couldn't lay out the drive", e) }
+    }
+
     private fun make(ctx: Context, root: File) {
         val dl = dir(root, "Download")
         pdf(File(dl, "Boarding pass LIS-AMS.pdf"), "Boarding pass", listOf("Lisbon to Amsterdam", "Seat 14A · Gate 32", "Boards 07:40"), 0.3)
