@@ -1,0 +1,146 @@
+package com.theprobyte.files
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.pdf.PdfRenderer
+import android.media.ThumbnailUtils
+import android.os.Handler
+import android.os.Looper
+import android.os.ParcelFileDescriptor
+import android.util.LruCache
+import android.util.Size
+import java.io.File
+import java.util.concurrent.LinkedBlockingDeque
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
+
+/**
+ * Small pictures of files: a photo, a video's frame, an album's cover, an app's icon, a PDF's first page.
+ * Made in the background (newest asked first, so what's on screen now comes before what scrolled past),
+ * kept in memory only, and never written anywhere.
+ */
+object Thumbs {
+    private val main = Handler(Looper.getMainLooper())
+    private val cache = object : LruCache<String, Bitmap>((Runtime.getRuntime().maxMemory() / 8).toInt()) {
+        override fun sizeOf(key: String, value: Bitmap) = value.allocationByteCount
+    }
+    /** Files that have no picture to show (or failed): asked once, not again until they change. */
+    private val none = HashSet<String>()
+    private val asked = HashSet<String>()
+    private val waiting = HashMap<String, MutableList<(Bitmap?) -> Unit>>()
+
+    // Last in, first out: the rows the screen has just reached are made first.
+    private val pool = ThreadPoolExecutor(2, 2, 30, TimeUnit.SECONDS, object : LinkedBlockingDeque<Runnable>() {
+        override fun offer(e: Runnable) = offerFirst(e)
+    }).apply { allowCoreThreadTimeOut(true) }
+
+    /** Whether a file of this kind can have a picture. */
+    fun can(it: Item): Boolean = !it.dir && when (it.kind) {
+        Kind.PHOTO, Kind.VIDEO, Kind.AUDIO, Kind.APK -> true
+        Kind.DOC -> Kind.ext(it.name) == "pdf"
+        else -> false
+    }
+
+    private fun key(it: Item, px: Int) = "${it.path}|${it.modified}|${it.size}|$px"
+
+    /** The picture if it's ready; else null, and [ready] hears once it is (on the main thread). */
+    fun get(it: Item, px: Int, ready: (Bitmap?) -> Unit): Bitmap? {
+        if (!can(it)) return null
+        val k = key(it, px)
+        cache.get(k)?.let { b -> return b }
+        if (k in none) return null
+        waiting.getOrPut(k) { ArrayList() }.add(ready)
+        if (!asked.add(k)) return null
+        val item = it
+        pool.execute {
+            val b = try { make(item, px) } catch (e: Throwable) { null }
+            main.post {
+                asked.remove(k)
+                if (b != null) cache.put(k, b) else none.add(k)
+                waiting.remove(k)?.forEach { f -> f(b) }
+            }
+        }
+        return null
+    }
+
+    /** Whether [it] is known to have no picture (so its glyph stays). */
+    fun missing(it: Item, px: Int) = key(it, px) in none
+
+    /** Forgets what was asked for and not yet started (a folder was left). */
+    fun drop() {
+        pool.queue.clear()
+        asked.clear()
+        waiting.clear()
+    }
+
+    private fun make(it: Item, px: Int): Bitmap? {
+        val f = it.file
+        val sz = Size(px, px)
+        return when (it.kind) {
+            Kind.PHOTO -> photo(f, px)
+            Kind.VIDEO -> ThumbnailUtils.createVideoThumbnail(f, sz, null)
+            Kind.AUDIO -> ThumbnailUtils.createAudioThumbnail(f, sz, null)
+            Kind.APK -> app(f, px)
+            Kind.DOC -> pdf(f, px)
+            else -> null
+        }?.let { crop(it, px) }
+    }
+
+    private fun photo(f: File, px: Int): Bitmap? {
+        val ext = Kind.ext(f.name)
+        if (ext == "svg") return null
+        return try { ThumbnailUtils.createImageThumbnail(f, Size(px, px), null) } catch (e: Exception) {
+            // Some files Android's own way can't read: decoded small by hand.
+            val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(f.path, o)
+            if (o.outWidth <= 0) return null
+            var s = 1
+            while (o.outWidth / (s * 2) >= px && o.outHeight / (s * 2) >= px) s *= 2
+            BitmapFactory.decodeFile(f.path, BitmapFactory.Options().apply { inSampleSize = s })
+        }
+    }
+
+    /** An app file's own icon, as the phone would draw it once installed. */
+    private fun app(f: File, px: Int): Bitmap? {
+        val pm = CrateApp.instance.packageManager
+        val info = pm.getPackageArchiveInfo(f.path, 0) ?: return null
+        val ai = info.applicationInfo ?: return null
+        ai.sourceDir = f.path
+        ai.publicSourceDir = f.path
+        val dr = ai.loadIcon(pm) ?: return null
+        val b = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
+        dr.setBounds(0, 0, px, px)
+        dr.draw(Canvas(b))
+        return b
+    }
+
+    /** A PDF's first page, on white like paper. */
+    private fun pdf(f: File, px: Int): Bitmap? {
+        ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
+            PdfRenderer(fd).use { r ->
+                if (r.pageCount == 0) return null
+                r.openPage(0).use { p ->
+                    val s = px * 2f / maxOf(p.width, p.height)
+                    val b = Bitmap.createBitmap((p.width * s).toInt().coerceAtLeast(1), (p.height * s).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+                    b.eraseColor(Color.WHITE)
+                    p.render(b, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                    return b
+                }
+            }
+        }
+    }
+
+    /** Square, from the middle (a PDF from the top, where its title is), no bigger than asked. */
+    private fun crop(b: Bitmap, px: Int): Bitmap {
+        if (b.width == px && b.height == px) return b
+        val s = minOf(b.width, b.height)
+        val x = (b.width - s) / 2
+        val y = if (b.height > b.width) 0 else (b.height - s) / 2
+        val sq = Bitmap.createBitmap(b, x, y, s, s)
+        val out = if (s > px) Bitmap.createScaledBitmap(sq, px, px, true) else sq
+        if (out !== b && b !== sq) b.recycle()
+        return out
+    }
+}

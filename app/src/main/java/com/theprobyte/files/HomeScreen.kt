@@ -11,13 +11,14 @@ import android.widget.LinearLayout
  * the phone has; and the dock (the menu on the left).
  */
 @SuppressLint("ViewConstructor")
-class HomeScreen(host: MainActivity) : Screen(host) {
+class HomeScreen(host: MainActivity) : Screen(host), Opener {
     private val d = resources.displayMetrics.density
     private val page = Page(context, bottomAlign = true)
     private val title = Ui.title(context, "Crate", 40f)
     private val sub = Ui.text(context, "", 14f, Fonts.body, Retro.DIM).apply { fontFeatureSettings = "tnum" }
     private val roomCard = RoomCard(context)
     private val menuButton = RoundButton(context, Glyphs.G.MENU) { openMenu() }.apply { size = 56 }
+    private val phoneButton = RoundButton(context, Glyphs.G.PHONE, filled = true) { openPhone() }.apply { size = 64; contentDescription = "All files" }
     private var menu: MenuPop? = null
 
     override val way: Way get() = Way.FADE
@@ -35,7 +36,8 @@ class HomeScreen(host: MainActivity) : Screen(host) {
 
         val row = FrameLayout(context)
         row.minimumHeight = (66 * d).toInt()
-        row.addView(menuButton, FrameLayout.LayoutParams(Ui.WRAP, Ui.WRAP, Gravity.CENTER))
+        row.addView(menuButton, FrameLayout.LayoutParams(Ui.WRAP, Ui.WRAP, Gravity.START or Gravity.CENTER_VERTICAL))
+        row.addView(phoneButton, FrameLayout.LayoutParams(Ui.WRAP, Ui.WRAP, Gravity.CENTER))
         page.dock.addView(row, Ui.lp())
         Hold.attach(menuButton) { _, _ -> Buzz.buzz(menuButton, Buzz.Kind.LONG); openMenu() }
         refresh()
@@ -43,6 +45,23 @@ class HomeScreen(host: MainActivity) : Screen(host) {
     }
 
     override fun onShown() = refresh()
+
+    /** Everything on the phone: the Phone folder grows out of its button. */
+    private fun openPhone() {
+        host.push(FolderScreen(host, Folders.root, spotOf(PHONE)))
+    }
+
+    // The Phone folder grows out of (and back into) its button.
+    override fun spotOf(key: String): android.graphics.RectF? {
+        if (key != PHONE || !phoneButton.isShown) return null
+        return Ui.rectIn(phoneButton, this)
+    }
+    override fun drawSpot(key: String, c: android.graphics.Canvas): Boolean {
+        if (key != PHONE) return false
+        phoneButton.draw(c)
+        return true
+    }
+    override fun lift(key: String?) { phoneButton.alpha = if (key == PHONE) 0f else 1f }
 
     private fun refresh() {
         val r = Room.now()
@@ -70,6 +89,11 @@ class HomeScreen(host: MainActivity) : Screen(host) {
 
     // For screenshots (debug builds only).
     fun demoMenu() { openMenu() }
+    fun demoPhone() { openPhone() }
+
+    companion object {
+        val PHONE: String get() = Folders.root.path
+    }
 }
 
 /** How full the phone is: a ring that fills to it, what's free in big type, and what's used under it. */

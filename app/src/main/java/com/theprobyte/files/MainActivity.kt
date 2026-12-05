@@ -350,6 +350,8 @@ open class MainActivity : Activity() {
             s.under = below
             stack.add(s)
             stage.addView(s, FrameLayout.LayoutParams(Ui.MATCH, Ui.MATCH)); fit(s)
+            // Folders in folders: only the one just behind stays drawn (frosted); the rest wait out of sight.
+            for (i in 0 until stack.size - 2) stack[i].visibility = View.INVISIBLE
             hideKeyboard()
             s.onShown()
             return
@@ -387,6 +389,8 @@ open class MainActivity : Activity() {
             // there (or after a moment regardless, so it can never be left stuck on top).
             still(below)
             below.visibility = View.VISIBLE
+            // A glass screen under it again has its own screen behind it in view.
+            if (below.glass && stack.size >= 2) stack[stack.size - 2].visibility = View.VISIBLE
             var gone = false
             val remove = { if (!gone) { gone = true; stage.removeView(top); Motion.frost(below, 0f) } }
             top.leave(remove)
@@ -412,10 +416,16 @@ open class MainActivity : Activity() {
             val top = stack.removeAt(stack.size - 1)
             still(top)
             stage.removeView(top)
+            // Gone at once, not shrunk back: the row it grew out of shows again.
+            if (top.glass) (top.under as? Opener)?.lift(null)
             top.onLeaving()
         }
-        stack.last().let { still(it); it.visibility = View.VISIBLE; put(it, Pose()); it.onShown() }
+        stack.last().let { still(it); it.visibility = View.VISIBLE; it.scaleX = 1f; it.scaleY = 1f; put(it, Pose()); it.onShown() }
+        if (stack.last().glass && stack.size >= 2) stack[stack.size - 2].visibility = View.VISIBLE
     }
+
+    /** Whether a screen that passes [test] is open somewhere in the stack. */
+    fun has(test: (Screen) -> Boolean) = stack.any(test)
 
     fun top(): Screen? = stack.lastOrNull()
 

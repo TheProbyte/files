@@ -8,6 +8,8 @@
     <!-- All files access: Crate's whole job is your files (asked for kindly, on first open). -->
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Tapping an app file (.apk) hands it to Android's installer, which asks you before anything is installed. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <application
         android:name=".CrateApp"
@@ -31,5 +33,12 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- How another app reads a file Crate opens or shares with it: read only, one file, only that app. -->
+        <provider
+            android:name=".FileShare"
+            android:authorities="com.theprobyte.files.share"
+            android:exported="false"
+            android:grantUriPermissions="true" />
     </application>
 </manifest>

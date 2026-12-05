@@ -22,6 +22,7 @@ class CrateApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        instance = this
         prefsInstance = Prefs(this)
         Retro.pureBlack(prefsInstance.pureBlack)
         if (prefsInstance.wallColors) Retro.applyRing(WallPalette.read(this))
@@ -30,6 +31,9 @@ class CrateApp : Application() {
     }
 
     companion object {
+        /** The app itself, for work in the background that needs the phone's services (an app file's icon). */
+        lateinit var instance: CrateApp
+            private set
         fun debuggable(ctx: Context) = (ctx.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
         fun prefs(ctx: Context): Prefs = (ctx.applicationContext as CrateApp).prefsInstance
     }

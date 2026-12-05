@@ -1,0 +1,475 @@
+package com.theprobyte.files
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.Rect
+import android.graphics.RectF
+import android.text.TextPaint
+import android.text.TextUtils
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewConfiguration
+import android.widget.ScrollView
+import kotlin.math.hypot
+
+/**
+ * A folder's files, drawn on one canvas: as lines (a tile, the name, its size and age) or as a grid of
+ * 3 across (big tiles, the name under). Only the rows near the screen are drawn, into kept blocks of 8
+ * that are drawn again only when something on them changes (a picture arriving, a press), as in Vault's
+ * list, so a folder of 20 files scrolls the same as one of 5,000.
+ */
+@SuppressLint("ViewConstructor")
+class FileList(ctx: Context) : View(ctx) {
+    private val d = resources.displayMetrics.density
+    private var items: List<Item> = emptyList()
+    private val index = HashMap<String, Int>()
+
+    /** 3 across, or lines. */
+    var grid = false
+        private set
+    private val cols get() = if (grid) 3 else 1
+    private val rowH = (68 * d).toInt()
+    private val cellW get() = if (width > 0) width / 3 else 1
+    private val lineH get() = if (grid) cellW + (46 * d).toInt() else rowH
+    private val lines get() = (items.size + cols - 1) / cols
+    private val tileLine = (48 * d)
+    private val thumbPx get() = if (grid) (cellW - 12 * d).toInt().coerceIn(64, 512) else (tileLine * 1.5f).toInt()
+
+    private val namePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Fonts.body; color = Retro.INK }
+    private val subPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Fonts.body; color = Retro.DIM; fontFeatureSettings = "tnum" }
+    private val wellPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = d }
+    private val inkPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val picPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val pressPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val clipPath = Path()
+    private val rf = RectF()
+    private val src = Rect()
+    private val clip = Rect()
+
+    // The shortened name and second line of each file, worked out once (not on every frame while scrolling).
+    private var names = arrayOfNulls<CharSequence>(0)
+    private var subs = arrayOfNulls<CharSequence>(0)
+    private var cachedWidth = -1
+
+    /** Tapped: the file, and where its row is on the screen (for a folder to grow out of). */
+    var onOpen: (Item, RectF) -> Unit = { _, _ -> }
+    /** Held: the file, where its row is on the screen, and where the finger is. What opens follows the finger. */
+    var onHold: (Item, RectF, Float, Float) -> Held? = { _, _, _, _ -> null }
+
+    /** The file whose folder is open over its row: not drawn here while it is (the glass has it). */
+    var lifted: String? = null
+        set(v) { if (field != v) { val was = field; field = v; was?.let { redrawItem(it) }; v?.let { redrawItem(it) } } }
+
+    /** A new list ([cascade]: the rows rise in from the top down, the way it reads). */
+    fun set(list: List<Item>, grid: Boolean, cascade: Boolean = false) {
+        items = list
+        this.grid = grid
+        index.clear()
+        for ((i, it) in list.withIndex()) index[it.path] = i
+        names = arrayOfNulls(list.size)
+        subs = arrayOfNulls(list.size)
+        for (n in blocks) n?.discardDisplayList()
+        blocks = arrayOfNulls((lines + BLOCK - 1) / BLOCK)
+        blockOk = BooleanArray(blocks.size)
+        cascadeAt = if (cascade && Motion.on) clock.nowMs else 0L
+        clock.rest()
+        requestLayout()
+        redrawAll()
+    }
+
+    val size get() = items.size
+
+    // ---- Where things are ----
+
+    private fun cellRect(i: Int, out: RectF): RectF {
+        if (grid) {
+            val line = i / 3
+            val col = i % 3
+            out.set((col * cellW).toFloat(), (line * lineH).toFloat(), ((col + 1) * cellW).toFloat(), ((line + 1) * lineH).toFloat())
+        } else out.set(0f, (i * rowH).toFloat(), width.toFloat(), ((i + 1) * rowH).toFloat())
+        return out
+    }
+
+    /** Where [i]'s tile sits, in this view. */
+    private fun tileRect(i: Int, out: RectF): RectF {
+        cellRect(i, out)
+        if (grid) {
+            val p = 6 * d
+            out.set(out.left + p, out.top + p, out.right - p, out.top + p + (cellW - 2 * p))
+        } else {
+            val l = 6 * d
+            val t = out.top + (rowH - tileLine) / 2f
+            out.set(l, t, l + tileLine, t + tileLine)
+        }
+        return out
+    }
+
+    /** The screen the list is on: where rows are is said in its coordinates (as if it weren't scaled or moved). */
+    var frame: View? = null
+
+    /** Where row [i] is, in [frame]'s coordinates. */
+    private fun frameRect(i: Int): RectF {
+        val r = cellRect(i, RectF())
+        val f = frame ?: rootView
+        val at = Ui.rectIn(this, f)
+        val s = if (width > 0) at.width() / width else 1f
+        return RectF(at.left + r.left * s, at.top + r.top * s, at.left + r.right * s, at.top + r.bottom * s)
+    }
+
+    /** Where [path]'s row is on its screen, if it's in view; null if not. */
+    fun spotOf(path: String): RectF? {
+        val i = index[path] ?: return null
+        if (!isAttachedToWindow || !isShown) return null
+        val r = cellRect(i, RectF())
+        if (seen(vis) && (r.bottom < vis[0] || r.top > vis[1])) return null
+        return frameRect(i)
+    }
+
+    /** [path]'s row as it looks, drawn at 0,0 (a folder's glass carries it as it grows). */
+    fun drawRowOf(path: String, c: Canvas): Boolean {
+        val i = index[path] ?: return false
+        val r = cellRect(i, RectF())
+        c.save()
+        c.translate(-r.left, -r.top)
+        drawItem(c, i, 1f, pressed = false, force = true)
+        c.restore()
+        return true
+    }
+
+    fun rowSize(path: String): Pair<Int, Int>? {
+        val i = index[path] ?: return null
+        val r = cellRect(i, RectF())
+        return r.width().toInt() to r.height().toInt()
+    }
+
+    private fun indexAt(x: Float, y: Float): Int {
+        if (y < 0 || items.isEmpty()) return -1
+        val line = (y / lineH).toInt()
+        val i = if (grid) line * 3 + (x / cellW).toInt().coerceIn(0, 2) else line
+        return if (i in items.indices) i else -1
+    }
+
+    override fun onMeasure(w: Int, h: Int) {
+        val width = MeasureSpec.getSize(w)
+        val lh = if (grid) width / 3 + (46 * d).toInt() else rowH
+        setMeasuredDimension(width, lines * lh)
+    }
+
+    // ---- The part of the list the screen shows ----
+
+    private val vis = IntArray(2)
+    private val atWin = IntArray(2)
+    private val portWin = IntArray(2)
+    private var bandTop = 0
+    private var bandBottom = 0
+    private var port: View? = null
+
+    private fun seen(out: IntArray): Boolean {
+        val sv = port ?: (generateSequence(parent) { it.parent }.firstOrNull { it is ScrollView } as? View)?.also { port = it }
+            ?: return false
+        if (sv.height == 0 || !isAttachedToWindow) return false
+        getLocationInWindow(atWin)
+        sv.getLocationInWindow(portWin)
+        out[0] = portWin[1] - atWin[1]
+        out[1] = out[0] + sv.height
+        return true
+    }
+
+    /** The list moved: once the screen nears the edge of what's drawn, the rows around it are drawn. */
+    fun scrolled() {
+        if (!seen(vis)) return
+        val margin = (vis[1] - vis[0]) / 3
+        if ((vis[0] < bandTop + margin && bandTop > 0) || (vis[1] > bandBottom - margin && bandBottom < height)) {
+            keepBlocks = true
+            invalidate()
+            keepBlocks = false
+        }
+    }
+
+    // ---- Rows kept drawn, 8 lines at a time ----
+
+    private var blocks = arrayOfNulls<android.graphics.RenderNode>(0)
+    private var blockOk = BooleanArray(0)
+    private var keepBlocks = false
+    private var still = false
+    private val clock = Motion.Clock()
+    private var cascadeAt = 0L
+
+    private fun redrawAll() {
+        blockOk.fill(false)
+        keepBlocks = true
+        invalidate()
+        keepBlocks = false
+    }
+
+    private fun redrawIndex(i: Int) {
+        val b = (i / cols) / BLOCK
+        if (b in blockOk.indices) blockOk[b] = false
+        keepBlocks = true
+        invalidate()
+        keepBlocks = false
+    }
+
+    private fun redrawItem(path: String) { index[path]?.let { redrawIndex(it) } }
+
+    override fun invalidate() {
+        if (!keepBlocks) blockOk.fill(false)
+        super.invalidate()
+    }
+
+    private fun block(b: Int): android.graphics.RenderNode {
+        val node = blocks[b] ?: android.graphics.RenderNode("files").also { it.setClipToBounds(false); blocks[b] = it }
+        if (blockOk[b] && node.hasDisplayList()) return node
+        val fromLine = b * BLOCK
+        val toLine = minOf(lines, fromLine + BLOCK)
+        val top = fromLine * lineH
+        node.setPosition(0, top, width, toLine * lineH)
+        val rc = node.beginRecording()
+        try {
+            rc.translate(0f, -top.toFloat())
+            for (i in fromLine * cols until minOf(items.size, toLine * cols)) drawItem(rc, i, 1f, pressed = i == pressed)
+        } finally {
+            node.endRecording()
+        }
+        blockOk[b] = true
+        return node
+    }
+
+    /** Draws the blocks just beyond what's showing, one per idle moment, nearest first. */
+    private val ahead = android.os.MessageQueue.IdleHandler {
+        if (!still || width == 0 || !isAttachedToWindow || !isShown || items.isEmpty()) return@IdleHandler false
+        if (!seen(vis)) return@IdleHandler false
+        val h = vis[1] - vis[0]
+        val lo = ((vis[0] - 2 * h).coerceAtLeast(0) / lineH) / BLOCK
+        val hi = ((vis[1] + 2 * h).coerceAtMost(height - 1).coerceAtLeast(0) / lineH) / BLOCK
+        val mid = (((vis[0] + vis[1]) / 2).coerceAtLeast(0) / lineH) / BLOCK
+        for (k in 0..(hi - lo + 1)) {
+            for (b in intArrayOf(mid + k, mid - k)) {
+                if (b < lo || b > hi || b >= blocks.size || b < 0) continue
+                if (!blockOk[b]) { block(b); return@IdleHandler true }
+            }
+        }
+        false
+    }
+
+    override fun onDetachedFromWindow() {
+        super.onDetachedFromWindow()
+        android.os.Looper.myQueue().removeIdleHandler(ahead)
+        for (n in blocks) n?.discardDisplayList()
+        blockOk.fill(false)
+        removeCallbacks(holdFire)
+    }
+
+    override fun onDraw(c: Canvas) {
+        if (!c.getClipBounds(clip) || items.isEmpty()) return
+        // Only the rows near the screen are drawn (a screen's worth either side).
+        if (seen(vis)) {
+            val h = vis[1] - vis[0]
+            bandTop = (vis[0] - h).coerceAtLeast(0)
+            bandBottom = (vis[1] + h).coerceAtMost(height)
+            if (clip.top < bandTop) clip.top = bandTop
+            if (clip.bottom > bandBottom) clip.bottom = bandBottom
+        } else { bandTop = 0; bandBottom = height }
+        if (cachedWidth != width) { cachedWidth = width; names.fill(null); subs.fill(null); blockOk.fill(false) }
+        val firstLine = (clip.top / lineH).coerceAtLeast(0)
+        val since = clock.nowMs - cascadeAt
+        if (cascadeAt > 0 && since < 900) {
+            // Coming in: lines rise into place from the top down, one a moment after the other.
+            val showFirst = (maxOf(clip.top, vis[0]) / lineH).coerceAtLeast(firstLine)
+            var line = firstLine
+            while (line < lines && line * lineH < clip.bottom) {
+                val k = ((since - (line - showFirst).coerceAtLeast(0).coerceAtMost(12) * 26L) / 260f).coerceIn(0f, 1f)
+                val a = 1f - (1f - k) * (1f - k) * (1f - k)
+                c.save()
+                c.translate(0f, 18 * d * (1f - a))
+                for (i in line * cols until minOf(items.size, (line + 1) * cols)) drawItem(c, i, a, pressed = i == pressed)
+                c.restore()
+                line++
+            }
+            still = false
+            postInvalidateOnAnimation()
+            return
+        }
+        cascadeAt = 0L
+        if (c.isHardwareAccelerated && blocks.isNotEmpty()) {
+            var b = firstLine / BLOCK
+            while (b < blocks.size && b * BLOCK * lineH < clip.bottom) { c.drawRenderNode(block(b)); b++ }
+        } else {
+            var i = firstLine * cols
+            while (i < items.size && (i / cols) * lineH < clip.bottom) { drawItem(c, i, 1f, pressed = i == pressed); i++ }
+        }
+        still = true
+        android.os.Looper.myQueue().removeIdleHandler(ahead)
+        android.os.Looper.myQueue().addIdleHandler(ahead)
+    }
+
+    // ---- Drawing one file ----
+
+    private fun sub(it: Item): String = if (it.dir) {
+        val n = it.count
+        val many = when { n < 0 -> ""; n == 0 -> "Empty"; n == 1 -> "1 item"; else -> "$n items" }
+        if (grid) many else listOf(many, Ago.say(it.modified)).filter { s -> s.isNotEmpty() }.joinToString(" · ")
+    } else if (grid) Sizes.words(it.size) else "${Sizes.words(it.size)} · ${Ago.say(it.modified)}"
+
+    private fun drawItem(c: Canvas, i: Int, alpha: Float, pressed: Boolean, force: Boolean = false) {
+        val it = items[i]
+        if (!force && it.path == lifted) return
+        val a = (255 * alpha).toInt()
+        val cell = cellRect(i, RectF())
+        if (pressed) {
+            // A soft light under the thumb.
+            pressPaint.color = Retro.withAlpha(Retro.INK, 0.06f * alpha)
+            if (grid) { tileRect(i, rf); rf.inset(-3 * d, -3 * d); c.drawRoundRect(rf, 22 * d, 22 * d, pressPaint) }
+            else { rf.set(cell.left + 2 * d, cell.top + 2 * d, cell.right - 2 * d, cell.bottom - 2 * d); c.drawRoundRect(rf, 20 * d, 20 * d, pressPaint) }
+        }
+        val tile = tileRect(i, RectF())
+        drawTile(c, it, tile, if (grid) 18 * d else 14 * d, alpha)
+        namePaint.textSize = (if (grid) 13.5f else 16f) * d * resources.configuration.fontScale.coerceAtMost(1.3f)
+        subPaint.textSize = (if (grid) 11.5f else 13f) * d * resources.configuration.fontScale.coerceAtMost(1.3f)
+        namePaint.alpha = a
+        subPaint.alpha = (a * 0.92f).toInt()
+        if (grid) {
+            val w = cell.width() - 12 * d
+            val name = names[i] ?: TextUtils.ellipsize(it.name, namePaint, w, TextUtils.TruncateAt.MIDDLE).also { s -> names[i] = s }
+            val s = subs[i] ?: TextUtils.ellipsize(sub(it), subPaint, w, TextUtils.TruncateAt.END).also { s -> subs[i] = s }
+            namePaint.textAlign = Paint.Align.CENTER
+            subPaint.textAlign = Paint.Align.CENTER
+            val cx = cell.centerX()
+            c.drawText(name, 0, name.length, cx, tile.bottom + 20 * d, namePaint)
+            c.drawText(s, 0, s.length, cx, tile.bottom + 37 * d, subPaint)
+        } else {
+            val x = tile.right + 14 * d
+            val w = cell.right - x - 12 * d
+            val name = names[i] ?: TextUtils.ellipsize(it.name, namePaint, w, TextUtils.TruncateAt.MIDDLE).also { s -> names[i] = s }
+            val s = subs[i] ?: TextUtils.ellipsize(sub(it), subPaint, w, TextUtils.TruncateAt.END).also { s -> subs[i] = s }
+            namePaint.textAlign = Paint.Align.LEFT
+            subPaint.textAlign = Paint.Align.LEFT
+            val mid = cell.centerY()
+            c.drawText(name, 0, name.length, x, mid - 3 * d, namePaint)
+            c.drawText(s, 0, s.length, x, mid + 16 * d, subPaint)
+        }
+    }
+
+    /** A file's tile: its picture when it has one, else its kind's glyph in a well of its colour. */
+    private fun drawTile(c: Canvas, it: Item, r: RectF, rad: Float, alpha: Float) {
+        val bmp: Bitmap? = if (Thumbs.can(it)) Thumbs.get(it, thumbPx) { b -> if (b != null) redrawItem(it.path) } else null
+        if (bmp != null) {
+            c.save()
+            clipPath.reset()
+            clipPath.addRoundRect(r, rad, rad, Path.Direction.CW)
+            c.clipPath(clipPath)
+            src.set(0, 0, bmp.width, bmp.height)
+            picPaint.alpha = (255 * alpha).toInt()
+            c.drawBitmap(bmp, src, r, picPaint)
+            c.restore()
+            // A thin light at its edge, so a dark photo still reads as a tile.
+            rimPaint.color = Retro.withAlpha(Retro.INK, 0.1f * alpha)
+            c.drawRoundRect(r.left + d / 2, r.top + d / 2, r.right - d / 2, r.bottom - d / 2, rad, rad, rimPaint)
+            if (it.kind == Kind.VIDEO) {
+                // A small play mark over a video's frame.
+                val s = r.width() * 0.3f
+                wellPaint.color = Retro.withAlpha(0xFF000000.toInt(), 0.45f * alpha)
+                c.drawCircle(r.centerX(), r.centerY(), s / 2, wellPaint)
+                inkPaint.color = Retro.withAlpha(0xFFFFFFFF.toInt(), alpha)
+                inkPaint.strokeWidth = 1.6f * d
+                Glyphs.draw(c, Glyphs.G.PLAY, r.centerX() + s * 0.04f, r.centerY(), s * 0.6f, inkPaint)
+            }
+            return
+        }
+        val col = it.kind.color
+        wellPaint.color = Retro.withAlpha(col, 0.15f * alpha)
+        c.drawRoundRect(r, rad, rad, wellPaint)
+        rimPaint.color = Retro.withAlpha(col, 0.22f * alpha)
+        c.drawRoundRect(r.left + d / 2, r.top + d / 2, r.right - d / 2, r.bottom - d / 2, rad, rad, rimPaint)
+        inkPaint.color = Retro.withAlpha(col, alpha)
+        inkPaint.strokeWidth = (if (grid) 2.2f else 1.9f) * d
+        Glyphs.draw(c, it.kind.glyph, r.centerX(), r.centerY(), r.width() * (if (grid) 0.36f else 0.5f), inkPaint)
+        if (grid && !it.dir) {
+            // In the grid, a file with no picture says what it is: its ending, small, under the glyph.
+            val ext = Kind.ext(it.name).uppercase().take(5)
+            if (ext.isNotEmpty()) {
+                subPaint.textAlign = Paint.Align.CENTER
+                subPaint.textSize = 10.5f * d
+                val was = subPaint.color
+                subPaint.color = Retro.withAlpha(col, 0.85f * alpha)
+                subPaint.letterSpacing = 0.12f
+                c.drawText(ext, r.centerX(), r.bottom - 12 * d, subPaint)
+                subPaint.letterSpacing = 0f
+                subPaint.color = was
+            }
+        }
+    }
+
+    // ---- Touch: tap to open, hold for the menu (and slide onto a choice) ----
+
+    private val slop = ViewConfiguration.get(ctx).scaledTouchSlop
+    private var pressed = -1
+    private var downX = 0f
+    private var downY = 0f
+    private var lastX = 0f
+    private var lastY = 0f
+    private var held: Held? = null
+    private var fired = false
+
+    private val holdFire = Runnable {
+        val i = pressed
+        if (i !in items.indices) return@Runnable
+        fired = true
+        parent?.requestDisallowInterceptTouchEvent(true)
+        pressed = -1
+        redrawIndex(i)
+        held = onHold(items[i], frameRect(i), lastX, lastY)
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                val i = indexAt(e.x, e.y)
+                if (i < 0) return false
+                held = null; fired = false
+                downX = e.rawX; downY = e.rawY; lastX = e.rawX; lastY = e.rawY
+                pressed = i
+                redrawIndex(i)
+                postDelayed(holdFire, Motion.HOLD_MS)
+                return true
+            }
+            MotionEvent.ACTION_MOVE -> {
+                lastX = e.rawX; lastY = e.rawY
+                val h = held
+                if (h != null) h.track(e.rawX, e.rawY, false)
+                else if (!fired && pressed >= 0 && hypot(e.rawX - downX, e.rawY - downY) > slop) unpress()
+            }
+            MotionEvent.ACTION_UP -> {
+                removeCallbacks(holdFire)
+                val h = held
+                if (h != null) h.track(e.rawX, e.rawY, true)
+                else if (!fired && pressed >= 0) {
+                    val i = pressed
+                    unpress()
+                    Buzz.buzz(this, Buzz.Kind.TICK)
+                    onOpen(items[i], frameRect(i))
+                }
+                held = null
+            }
+            MotionEvent.ACTION_CANCEL -> { unpress(); held = null }
+        }
+        return true
+    }
+
+    private fun unpress() {
+        removeCallbacks(holdFire)
+        val i = pressed
+        pressed = -1
+        if (i >= 0) redrawIndex(i)
+    }
+
+    companion object {
+        const val BLOCK = 8
+    }
+}
