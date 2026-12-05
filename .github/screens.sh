@@ -92,7 +92,9 @@ done
 for s in apps apps_ask apps_menu; do shot "$s" 6; done
 # Tidy up: its cards, then reviews (copies as big pictures and as lines; chat media; old screenshots with one
 # changed to stay; a burst with every one set to go, said plainly; a copy held open full size).
-for s in tidy tidy_copies tidy_lines tidy_chat tidy_shots tidy_bursts tidy_look; do shot "$s" 7; done
+for s in tidy tidy_copies tidy_lines tidy_chat tidy_shots tidy_bursts tidy_look tidy_view; do shot "$s" 7; done
+# One by one: a card pulled towards the trash, and the end with everything decided.
+for s in tidy_swipe tidy_swipe_end; do shot "$s" 9; done
 # A video playing in Crate, then paused a little way in (its slider and times showing).
 shot video_playing 5
 shot video 8
@@ -170,6 +172,20 @@ toss_run() {
   "$A" pull /sdcard/toss.mp4 "$OUT/toss.mp4" || true
 }
 measure toss toss_run
+# One by one with a real finger: a card swiped to the trash, the next kept, recorded.
+swipe_run() {
+  "$A" shell am start -n $P/.MainActivity --es shot tidy_one > /dev/null
+  sleep 5
+  "$A" shell screenrecord --time-limit 6 --bit-rate 12000000 /sdcard/swipe.mp4 &
+  local rec=$!
+  sleep 1
+  "$A" shell input swipe 760 1100 160 1160 260
+  sleep 1.5
+  "$A" shell input swipe 300 1100 980 1060 260
+  wait $rec || true
+  "$A" pull /sdcard/swipe.mp4 "$OUT/swipe.mp4" || true
+}
+measure one_by_one swipe_run
 for k in window_animation_scale transition_animation_scale animator_duration_scale; do "$A" shell settings put global "$k" 0; done
 cat "$OUT/frames.txt"
 

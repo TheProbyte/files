@@ -105,7 +105,7 @@ object DebugHooks {
                 }, 1400) }, 600)
             }
             "tidy" -> { val h = home(a); h.postDelayed({ h.demoTidy() }, 600) }
-            "tidy_copies", "tidy_chat", "tidy_shots", "tidy_lines", "tidy_bursts", "tidy_look", "tidy_toss" -> {
+            "tidy_copies", "tidy_chat", "tidy_shots", "tidy_lines", "tidy_bursts", "tidy_look", "tidy_toss", "tidy_view", "tidy_swipe", "tidy_swipe_end", "tidy_one" -> {
                 val h = home(a)
                 h.postDelayed({ h.demoTidy(); h.postDelayed({
                     val ch = when (shot) {
@@ -121,6 +121,15 @@ object DebugHooks {
                             "tidy_bursts" -> r?.demoTrashAll()
                             "tidy_look" -> r?.demoLook(1)
                             "tidy_toss" -> r?.demoToss()
+                            "tidy_view" -> r?.demoView()
+                            "tidy_one" -> r?.demoOneByOne()
+                            "tidy_swipe", "tidy_swipe_end" -> {
+                                r?.demoOneByOne()
+                                h.postDelayed({
+                                    val sw = a.top() as? TidySwipe
+                                    if (shot == "tidy_swipe") sw?.demoDrag(-0.24f) else sw?.demoAll()
+                                }, 1400)
+                            }
                         }
                     }, 1600)
                 }, 1200) }, 600)
