@@ -23,7 +23,7 @@ object Carry {
 
     /** "Copy 3 here", "Move Lease.pdf here". */
     fun words(): String {
-        val what = if (files.size == 1) files[0].name.let { if (it.length > 18) "1 file" else it } else "${files.size}"
+        val what = if (files.size == 1) files[0].name.let { if (it.length > 18) Jobs.count(files) else it } else "${files.size}"
         return "${if (move) "Move" else "Copy"} $what here"
     }
 }
@@ -88,8 +88,19 @@ object Jobs {
     /** Says [msg] on the pill (or as soon as there is one). */
     private fun tell(msg: String) { trouble?.invoke(msg) ?: run { untold = msg } }
 
-    private fun say(n: Int, move: Boolean, done: Boolean): String {
-        val what = if (n == 1) "1 file" else "$n files"
+    /** "3 files", "1 folder", "4 items" (files and folders together). */
+    fun count(files: List<File>): String {
+        val n = files.size
+        val dirs = files.count { it.isDirectory }
+        return when {
+            dirs == 0 -> if (n == 1) "1 file" else "$n files"
+            dirs == n -> if (n == 1) "1 folder" else "$n folders"
+            else -> "$n items"
+        }
+    }
+
+    private fun say(files: List<File>, move: Boolean, done: Boolean): String {
+        val what = count(files)
         return if (done) "$what ${if (move) "moved" else "copied"}" else "${if (move) "Moving" else "Copying"} $what"
     }
 
@@ -100,7 +111,8 @@ object Jobs {
         prefs.partsIn = (prefs.partsIn + into.path).distinct()
         running++
         val n = files.size
-        a.undo.progress(say(n, move, false), 0f)
+        val doing = say(files, move, false)
+        a.undo.progress(doing, 0f)
         pool.execute {
             val total = Moves.bytesOf(files).coerceAtLeast(1L)
             var sent = 0L
@@ -114,7 +126,7 @@ object Jobs {
                     if (now - shownAt > 90) {
                         shownAt = now
                         val k = sent.toFloat() / total
-                        main.post { a.undo.progress("${say(n, move, false)} · ${(k * 100).toInt().coerceIn(0, 99)}%", k) }
+                        main.post { a.undo.progress("$doing · ${(k * 100).toInt().coerceIn(0, 99)}%", k) }
                     }
                     true
                 }
@@ -123,6 +135,7 @@ object Jobs {
                 failed = if (e.cause is Moves.Stopped) "Stopped" else "Couldn't finish: $where may be full"
                 e.done
             }
+            val did = say(result.made.map { it.second }, move, true)
             main.post {
                 running--
                 prefs.partsIn = prefs.partsIn - into.path
@@ -134,7 +147,7 @@ object Jobs {
                     made.isEmpty() -> a.undo.note(if (move) "Already there" else "Nothing to copy", 2500L)
                     else -> {
                         val where = Folders.nameOf(into)
-                        a.undo.show("${say(made.size, move, true)} to $where") { undo(a, made, move, after) }
+                        a.undo.show("$did to $where") { undo(a, made, move, after) }
                     }
                 }
                 Buzz.buzz(a.window.decorView, if (failed != null) Buzz.Kind.REJECT else Buzz.Kind.CONFIRM)
