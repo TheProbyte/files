@@ -147,7 +147,10 @@ class Page(ctx: Context, bottomAlign: Boolean = true) : FrameLayout(ctx) {
         var glass = android.graphics.RenderEffect.createBlurEffect(r, r, android.graphics.Shader.TileMode.CLAMP)
         // Liquid glass: each button bends the frost at its edges (see [LiquidGlass]).
         LiquidGlass.shader()?.let { sh ->
-            for (i in 0 until LiquidGlass.MAX) sh.setFloatUniform("rect$i", shapes[i * 4], shapes[i * 4 + 1], shapes[i * 4 + 2], shapes[i * 4 + 3])
+            for (i in 0 until LiquidGlass.MAX) {
+                sh.setFloatUniform("rect$i", shapes[i * 4], shapes[i * 4 + 1], shapes[i * 4 + 2], shapes[i * 4 + 3])
+                sh.setFloatUniform("w$i", shapes[LiquidGlass.MAX * 4 + i])
+            }
             sh.setFloatUniform("band", 11 * d)
             sh.setFloatUniform("bend", 16 * d)
             glass = android.graphics.RenderEffect.createChainEffect(android.graphics.RenderEffect.createRuntimeShaderEffect(sh, "content"), glass)
@@ -156,9 +159,10 @@ class Page(ctx: Context, bottomAlign: Boolean = true) : FrameLayout(ctx) {
         return android.graphics.RenderEffect.createBlendModeEffect(glass, mask, android.graphics.BlendMode.DST_IN)
     }
 
-    // Where the dock's glass buttons are, in the frost's own pixels (left, top, right, bottom each).
-    private val shapes = FloatArray(LiquidGlass.MAX * 4)
-    private val shapesWere = FloatArray(LiquidGlass.MAX * 4)
+    // Where the dock's glass buttons are, in the frost's own pixels (left, top, right, bottom each), then
+    // how much each shows (a row fading out bends the frost less and less, rather than stopping at once).
+    private val shapes = FloatArray(LiquidGlass.MAX * 5)
+    private val shapesWere = FloatArray(LiquidGlass.MAX * 5)
     private val at = android.graphics.Rect()
     private var found = 0
 
@@ -167,15 +171,17 @@ class Page(ctx: Context, bottomAlign: Boolean = true) : FrameLayout(ctx) {
         if (LiquidGlass.shader() == null) return false
         java.util.Arrays.fill(shapes, 0f)
         found = 0
-        look(dock, off)
+        look(dock, off, 1f)
         val moved = !shapes.contentEquals(shapesWere)
         if (moved) shapes.copyInto(shapesWere)
         return moved
     }
 
-    private fun look(v: View, off: Int) {
-        // A button fading away (the + under the opening search field) stops bending the frost.
-        if (found >= LiquidGlass.MAX || v.visibility != View.VISIBLE || v.alpha < 0.4f) return
+    private fun look(v: View, off: Int, seen: Float) {
+        // A button fading away (the + under the opening search field, a dock row giving way to another)
+        // bends the frost as much as it shows, so its glass fades with it.
+        val a = seen * v.alpha
+        if (found >= LiquidGlass.MAX || v.visibility != View.VISIBLE || a < 0.02f) return
         if ((v is Lit && v !is ViewGroup) || v.background is Lens) {
             if (v.width > 0 && v.height > 0) {
                 at.set(0, 0, v.width, v.height)
@@ -184,11 +190,13 @@ class Page(ctx: Context, bottomAlign: Boolean = true) : FrameLayout(ctx) {
                 shapes[found * 4 + 1] = (at.top + off).toFloat()
                 shapes[found * 4 + 2] = at.right.toFloat()
                 shapes[found * 4 + 3] = (at.bottom + off).toFloat()
+                // Quantised, so a fade asks for a new effect only when the difference shows.
+                shapes[LiquidGlass.MAX * 4 + found] = Math.round(a * 20f) / 20f
                 found++
             }
             return
         }
-        if (v is ViewGroup) for (i in 0 until v.childCount) look(v.getChildAt(i), off)
+        if (v is ViewGroup) for (i in 0 until v.childCount) look(v.getChildAt(i), off, a)
     }
 
     /** How much of the frost under the dock shows (a glass page fades it in and out with its dock). */
@@ -1248,6 +1256,12 @@ object LiquidGlass {
         uniform float4 rect3;
         uniform float4 rect4;
         uniform float4 rect5;
+        uniform float w0;
+        uniform float w1;
+        uniform float w2;
+        uniform float w3;
+        uniform float w4;
+        uniform float w5;
         uniform float band;
         uniform float bend;
 
@@ -1272,7 +1286,7 @@ object LiquidGlass {
         }
 
         half4 main(float2 p) {
-            float2 off = pull(p, rect0) + pull(p, rect1) + pull(p, rect2) + pull(p, rect3) + pull(p, rect4) + pull(p, rect5);
+            float2 off = pull(p, rect0) * w0 + pull(p, rect1) * w1 + pull(p, rect2) * w2 + pull(p, rect3) * w3 + pull(p, rect4) * w4 + pull(p, rect5) * w5;
             if (off.x == 0.0 && off.y == 0.0) return content.eval(p);
             half4 g = content.eval(p + off);
             half r = content.eval(p + off * 1.35).r;
