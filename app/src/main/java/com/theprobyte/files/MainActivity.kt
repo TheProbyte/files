@@ -108,6 +108,15 @@ abstract class Screen(val host: MainActivity) : FrameLayout(host) {
     /** True if the screen handled back itself (closing a sheet, say). */
     open fun onBack(): Boolean = false
 
+    /** Whether back would close something over this screen (or end something in it) rather than leave it. */
+    fun keepsBack(): Boolean {
+        for (i in 0 until childCount) when (val v = getChildAt(i)) { is MenuPop -> if (!v.closing) return true; is Sheet -> if (!v.closing) return true }
+        return busyWithBack()
+    }
+
+    /** Back ends something here first (picking files, say), so the screen shouldn't pull away. */
+    open fun busyWithBack(): Boolean = false
+
     /** Back closes a sheet or menu open over this screen first. True if there was one. */
     fun closeOverlay(): Boolean {
         for (i in childCount - 1 downTo 0) {
@@ -449,6 +458,8 @@ open class MainActivity : Activity() {
             if (stack.size <= 1) return
             val top = stack.last()
             val p = e.progress
+            // Back will only close a menu or end picking: the screen stays where it is.
+            if (top.keepsBack()) return
             if (top.glass) { top.backPull(p, e.swipeEdge == BackEvent.EDGE_LEFT); return }
             val d = resources.displayMetrics.density
             still(top)

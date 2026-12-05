@@ -474,6 +474,7 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
     }
 
     override fun onLeaving() { Thumbs.drop(list) }
+    override fun busyWithBack() = picking
 
     // For screenshots (debug builds only).
     fun demoPick(vararg names: String) {
