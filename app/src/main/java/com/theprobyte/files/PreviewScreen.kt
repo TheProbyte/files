@@ -42,7 +42,11 @@ object Preview {
     /** Opens [it]: shown here, grown out of [r], if Crate can; otherwise in another app. Photos among [all] can be swiped to. */
     fun open(host: MainActivity, it: Item, r: RectF?, all: List<Item>) {
         if (!can(it)) { Outside.open(host, it.file); return }
-        if (it.kind == Kind.VIDEO) { host.push(VideoScreen(host, it, r)); return }
+        if (it.kind == Kind.VIDEO) {
+            val videos = all.filter { v -> v.kind == Kind.VIDEO && !v.dir }.ifEmpty { listOf(it) }
+            host.push(VideoScreen(host, videos, videos.indexOfFirst { v -> v.path == it.path }.coerceAtLeast(0), r))
+            return
+        }
         val photos = if (it.kind == Kind.PHOTO) all.filter { p -> p.kind == Kind.PHOTO && can(p) }.ifEmpty { listOf(it) } else listOf(it)
         host.push(PreviewScreen(host, photos, photos.indexOfFirst { p -> p.path == it.path }.coerceAtLeast(0), r))
     }

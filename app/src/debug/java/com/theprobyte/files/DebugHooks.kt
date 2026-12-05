@@ -77,6 +77,7 @@ object DebugHooks {
             "photo" -> { val f = folder("DCIM/Camera"); f.postDelayed({ f.demoTap("IMG_20261030_093344.jpg") }, 1200) }
             "photo_more" -> { val f = folder("DCIM/Camera"); f.postDelayed({ f.demoTap("IMG_20261030_093344.jpg"); f.postDelayed({ (a.top() as? PreviewScreen)?.demoMore() }, 1500) }, 1200) }
             "video" -> { val f = folder("DCIM/Camera"); f.postDelayed({ f.demoTap("VID_20261126_173012.mp4"); f.postDelayed({ (a.top() as? VideoScreen)?.demoPaused(2400) }, 2600) }, 1200) }
+            "video_swipe" -> { val f = folder("DCIM/Camera"); f.postDelayed({ f.demoTap("VID_20261126_173012.mp4"); f.postDelayed({ (a.top() as? VideoScreen)?.demoSwipe(back = true) }, 2400) }, 1200) }
             "video_playing" -> { val f = folder("DCIM/Camera"); f.postDelayed({ f.demoTap("VID_20261126_173012.mp4") }, 1200) }
             "photo_next" -> { val f = folder("DCIM/Camera"); f.postDelayed({ f.demoTap("IMG_20261030_093344.jpg"); f.postDelayed({ (a.top() as? PreviewScreen)?.demoNext() }, 1500) }, 1200) }
             "pdf" -> { val f = folder("Download"); f.postDelayed({ f.demoTap("Lease 2026 signed.pdf") }, 1200) }

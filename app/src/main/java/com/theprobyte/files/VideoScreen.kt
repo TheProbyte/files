@@ -22,25 +22,37 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.Surface
 import android.view.TextureView
+import android.view.VelocityTracker
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import java.io.File
+import kotlin.math.abs
 import kotlin.math.min
 
 /**
- * A video played in Crate, grown out of its row: its picture shows until the first frame is there, then it
- * plays on its own. Tap the video to hide everything but it (and to bring it all back). The dock: back,
- * play and pause, the slider to drag through it with its times, and More (details, share, open with, its
- * folder, Move to trash held). Android's own player; one that can't be played here says so, and More opens it elsewhere.
+ * A video played in Crate, grown out of its row: its first frame shows until the video is there, then it
+ * plays on its own, the frame giving way to it. Swipe to the next or last video in the list (each grows back
+ * into its own row), drag down to put it back, tap to hide everything but the video (and to bring it all
+ * back). The dock: back, play and pause, the slider to drag through it with its times, and More (details,
+ * share, open with, its folder, Move to trash held). Android's own player; one that can't be played here says
+ * so, and its button opens it elsewhere.
  */
 @SuppressLint("ViewConstructor")
-class VideoScreen(host: MainActivity, start: Item, from: RectF?) : GrowScreen(host, start.path, from, bottomAlign = false) {
-    private var item = start
+class VideoScreen(host: MainActivity, list: List<Item>, start: Int, from: RectF?) : GrowScreen(host, list[start].path, from, bottomAlign = false) {
+    private val items = list.toMutableList()
+    private var at = start
+    private var item = items[at]
     private val main = Handler(Looper.getMainLooper())
     private val stage = Stage(context)
     private val texture = TextureView(context)
     private val poster = Poster(context)
+    // The videos either side, as their first frames, waiting beside it for a swipe.
+    private val before = Poster(context)
+    private val after = Poster(context)
+    private val frames = HashMap<Int, Bitmap>()
+    private val framer = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private val framing = HashSet<Int>()
     private val trail = Ui.text(context, "", 13f, Fonts.body, Retro.DIM).apply { isSingleLine = true; ellipsize = android.text.TextUtils.TruncateAt.START }
     private val title = Ui.title(context, "", 20f).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.MIDDLE }
     private val meta = Ui.text(context, "", 13.5f, Fonts.body, Retro.DIM).apply { fontFeatureSettings = "tnum" }
@@ -70,6 +82,11 @@ class VideoScreen(host: MainActivity, start: Item, from: RectF?) : GrowScreen(ho
     private var ticking = false
     private var dragging = false
 
+    // Swiping to the next video (a part of the width) and dragging down to put it back.
+    private var sw = 0f
+    private var drop = 0f
+    private var swiping: Motion.Runner? = null
+
     // Tapping the video hides the words and the dock; while it plays they go by themselves after a while.
     private val chromeK = Motion.text(1f)
     private var chromeRun: Motion.Runner? = null
@@ -89,12 +106,13 @@ class VideoScreen(host: MainActivity, start: Item, from: RectF?) : GrowScreen(ho
     init {
         page.scroll.visibility = View.GONE
         stage.setBackgroundColor(Retro.BG)
-        // The video's picture sits over it until its first frame is there (clear until then, not black).
+        // The video's first frame sits over it until the video is there (clear until then, not black).
         texture.isOpaque = false
+        stage.addView(before)
+        stage.addView(after)
         stage.addView(texture)
         stage.addView(poster)
         page.addView(stage, 1, LayoutParams(Ui.MATCH, Ui.MATCH))
-        stage.setOnClickListener { chrome(chromeK.target < 0.5f) }
 
         head.addView(trail, Ui.lp())
         head.addView(title, Ui.lp(top = (2 * d).toInt()))
@@ -130,13 +148,8 @@ class VideoScreen(host: MainActivity, start: Item, from: RectF?) : GrowScreen(ho
 
         scrub.onSeek = { k, final -> seek(k, final) }
         said()
-
-        // Its picture first (Android usually has it ready), so the page grows with it.
-        val f = item.file
-        Thread {
-            val b = Thumbs.frame(f, (resources.displayMetrics.widthPixels / 2).coerceAtLeast(360))
-            main.post { if (b != null && isAttachedToWindow && (!rendering || broken)) poster.show(b) }
-        }.start()
+        // Its first frame, and those of the videos either side, made in the background.
+        frameNear()
 
         texture.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
             override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, h: Int) { surface = Surface(st); make() }
@@ -146,11 +159,38 @@ class VideoScreen(host: MainActivity, start: Item, from: RectF?) : GrowScreen(ho
         }
     }
 
-    /** The name, where it is, and what it is ("0:42 · 48.2 MB · yesterday"). */
+    /** The name, where it is, and what it is ("2 of 5 · 0:42 · 48.2 MB · yesterday"). */
     private fun said() {
         trail.text = Folders.nameOf(item.file.parentFile ?: item.file)
         title.text = item.name
-        meta.text = listOfNotNull(if (lengthMs > 0) Playtime.say(lengthMs) else null, Sizes.words(item.size), Ago.say(item.modified)).joinToString(" · ")
+        val n = items.size
+        meta.text = listOfNotNull(if (n > 1) "${at + 1} of $n" else null, if (lengthMs > 0) Playtime.say(lengthMs) else null,
+            Sizes.words(item.size), Ago.say(item.modified)).joinToString(" · ")
+    }
+
+    /** First frames for this video and the ones either side; the rest let go. */
+    private fun frameNear() {
+        frames.keys.retainAll((at - 1..at + 1).toSet())
+        framing.retainAll((at - 1..at + 1).toSet())
+        val px = (resources.displayMetrics.widthPixels * 0.75f).toInt().coerceIn(360, 1080)
+        for (j in listOf(at, at + 1, at - 1)) {
+            if (j !in items.indices || frames.containsKey(j) || j in framing || framer.isShutdown) continue
+            framing.add(j)
+            val f = items[j].file
+            framer.execute {
+                val b = Thumbs.first(f, px)
+                main.post {
+                    framing.remove(j)
+                    if (b == null || !isAttachedToWindow && grown || kotlin.math.abs(j - at) > 1) return@post
+                    frames[j] = b
+                    when (j) {
+                        at -> if (!rendering || broken) poster.show(b, fade = true)
+                        at - 1 -> before.show(b, fade = false)
+                        at + 1 -> after.show(b, fade = false)
+                    }
+                }
+            }
+        }
     }
 
     private fun make() {
@@ -158,10 +198,12 @@ class VideoScreen(host: MainActivity, start: Item, from: RectF?) : GrowScreen(ho
         if (player != null || broken) return
         val mp = MediaPlayer()
         player = mp
+        val me = item
         mp.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MOVIE).build())
         mp.setSurface(s)
-        mp.setOnVideoSizeChangedListener { _, w, h -> if (w > 0 && h > 0) { vw = w; vh = h; stage.requestLayout() } }
+        mp.setOnVideoSizeChangedListener { _, w, h -> if (w > 0 && h > 0 && player === mp) { vw = w; vh = h; stage.requestLayout() } }
         mp.setOnPreparedListener { p ->
+            if (player !== mp) return@setOnPreparedListener
             ready = true
             lengthMs = p.duration.coerceAtLeast(0)
             total.text = Playtime.say(lengthMs)
@@ -170,20 +212,28 @@ class VideoScreen(host: MainActivity, start: Item, from: RectF?) : GrowScreen(ho
             if (wanted && grown) play() else showAt(0)
         }
         mp.setOnInfoListener { _, what, _ ->
-            // The first frame is drawn: the picture gives way to it.
-            if (what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) { rendering = true; poster.animate().cancel(); poster.animate().setStartDelay(0).alpha(0f).setDuration(140L).withEndAction { poster.visibility = View.INVISIBLE }.start() }
+            // The video is there: its first frame (the same picture) gives way to it, gently.
+            if (what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START && player === mp) {
+                rendering = true
+                if (poster.bw == 0 && Motion.on) { texture.alpha = 0f; texture.animate().setStartDelay(0).alpha(1f).setDuration(220L).start() }
+                else texture.alpha = 1f
+                poster.animate().cancel()
+                poster.animate().setStartDelay(0).alpha(0f).setDuration(260L).setInterpolator(android.view.animation.DecelerateInterpolator())
+                    .withEndAction { if (rendering) poster.visibility = View.INVISIBLE }.start()
+            }
             false
         }
         mp.setOnCompletionListener {
+            if (player !== mp) return@setOnCompletionListener
             playButton.glyph = Glyphs.G.PLAY; playButton.invalidate()
             ticking = false
             showAt(lengthMs)
             letGo()
             chrome(true)
         }
-        mp.setOnErrorListener { _, _, _ -> cant(); true }
+        mp.setOnErrorListener { _, _, _ -> if (player === mp) cant(); true }
         try {
-            mp.setDataSource(item.path)
+            mp.setDataSource(me.path)
             mp.prepareAsync()
         } catch (e: Exception) { cant() }
     }
@@ -192,10 +242,11 @@ class VideoScreen(host: MainActivity, start: Item, from: RectF?) : GrowScreen(ho
     private fun cant() {
         if (broken) return
         broken = true
-        release()
+        stopPlayer()
         poster.animate().cancel()
         poster.visibility = View.VISIBLE
         poster.alpha = 1f
+        texture.alpha = 0f
         playButton.glyph = Glyphs.G.OPEN; playButton.invalidate()
         playButton.contentDescription = "Open with"
         meta.text = "This one plays in another app: tap the button below"
@@ -204,6 +255,35 @@ class VideoScreen(host: MainActivity, start: Item, from: RectF?) : GrowScreen(ho
     override fun landed() {
         grown = true
         if (ready && wanted) play()
+    }
+
+    /** Swiped to video [i]: this one stops, its first frame (already beside) takes the screen, and it plays. */
+    private fun switchTo(i: Int) {
+        if (i !in items.indices || i == at) return
+        stopPlayer()
+        at = i
+        item = items[i]
+        rekey(item.path)
+        vw = 0; vh = 0; lengthMs = 0
+        ready = false; broken = false; rendering = false; wanted = true
+        // The old video's last frame mustn't show: the new one's first frame covers until it plays.
+        texture.alpha = 0f
+        poster.animate().cancel()
+        poster.visibility = View.VISIBLE
+        poster.alpha = 1f
+        poster.set(frames[i])
+        before.set(frames[i - 1])
+        after.set(frames[i + 1])
+        sw = 0f; place()
+        shownSec = -1
+        scrub.at = 0f
+        now.text = "0:00"
+        total.text = ""
+        playButton.glyph = Glyphs.G.PAUSE; playButton.contentDescription = "Pause"; playButton.invalidate()
+        Motion.retell(listOf(trail, title, meta)) { said() }
+        stage.requestLayout()
+        make()
+        frameNear()
     }
 
     private fun toggle() {
@@ -233,8 +313,7 @@ class VideoScreen(host: MainActivity, start: Item, from: RectF?) : GrowScreen(ho
         wanted = false
         val mp = player
         if (mp != null && ready && mp.isPlaying) mp.pause()
-        playButton.glyph = Glyphs.G.PLAY; playButton.invalidate()
-        playButton.contentDescription = "Play"
+        if (!broken) { playButton.glyph = Glyphs.G.PLAY; playButton.invalidate(); playButton.contentDescription = "Play" }
         ticking = false
         if (mp != null && ready) { read(); showAt(readPos) }
         letGo()
@@ -307,7 +386,8 @@ class VideoScreen(host: MainActivity, start: Item, from: RectF?) : GrowScreen(ho
         val f = item.file
         val rows = listOfNotNull(
             MenuPop.Row("Details", Glyphs.G.FILE) {
-                val s = DetailsSheet(host, item) { nf -> item = Item.of(nf); said(); rekey(nf.path) }
+                val i = at
+                val s = DetailsSheet(host, item) { nf -> if (i in items.indices) { items[i] = Item.of(nf); if (i == at) { item = items[i]; said(); rekey(nf.path) } } }
                 addView(s, LayoutParams(Ui.MATCH, Ui.MATCH)); s.open()
             },
             MenuPop.Row("Share", Glyphs.G.SHARE) { pause(); Outside.share(host, listOf(item.file)) },
@@ -329,17 +409,148 @@ class VideoScreen(host: MainActivity, start: Item, from: RectF?) : GrowScreen(ho
 
     override fun onAway() = pause()
 
-    private fun release() {
+    /** This video's player goes (the picture it drew stays on the screen's surface until the next one draws). */
+    private fun stopPlayer() {
         ticking = false
         main.removeCallbacks(hideSoon)
         letGo()
         player?.let { p -> player = null; ready = false; try { p.release() } catch (e: Exception) {} }
+    }
+
+    private fun release() {
+        stopPlayer()
         surface?.release(); surface = null
     }
 
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
         release()
+        framer.shutdownNow()
+    }
+
+    // ---- Swiping between videos, and dragging down to put it back ----
+
+    private val gap get() = 16 * d
+
+    /** Where the video and those either side are while swiping (and how far it's dragged down). */
+    private fun place() {
+        val w = stage.width + gap
+        val off = sw * w
+        val dk = (drop / (stage.height * 0.6f).coerceAtLeast(1f)).coerceIn(0f, 1f)
+        val sc = 1f - 0.25f * dk
+        for (v in listOf(texture, poster)) { v.translationX = off; v.translationY = drop; v.scaleX = sc; v.scaleY = sc }
+        before.translationX = off - w
+        after.translationX = off + w
+        before.visibility = if (at > 0 && sw > 0f) View.VISIBLE else View.INVISIBLE
+        after.visibility = if (at < items.size - 1 && sw < 0f) View.VISIBLE else View.INVISIBLE
+    }
+
+    /** Let go of a swipe: on to the next video if it went far or fast enough (carrying the thumb's speed), back otherwise. */
+    private fun settleSwipe(vx: Float) {
+        val go = when {
+            (sw < -0.22f || vx < -900) && at < items.size - 1 -> -1
+            (sw > 0.22f || vx > 900) && at > 0 -> 1
+            else -> 0
+        }
+        val s = Motion.settle(0f)
+        s.snap(sw, vx / (stage.width + gap).coerceAtLeast(1f))
+        s.to(go.toFloat())
+        swiping?.cancel()
+        swiping = Motion.run(this, s, { k -> sw = k; place() }, {
+            swiping = null
+            if (go != 0) { Buzz.buzz(stage, Buzz.Kind.TICK); switchTo(at - go) } else { sw = 0f; place() }
+        })
+    }
+
+    private fun settleDrop() {
+        val d0 = drop
+        val s = Motion.settle(0f)
+        s.to(1f)
+        swiping?.cancel()
+        swiping = Motion.run(this, s, { k -> drop = d0 * (1f - k); place() }, { swiping = null })
+    }
+
+    /** Where the video sits: as big as fits the screen, in the middle; its first frame just the same, and those either side beside it. */
+    private inner class Stage(ctx: Context) : FrameLayout(ctx) {
+        private val fit = RectF()
+        private val slop = android.view.ViewConfiguration.get(ctx).scaledTouchSlop
+        private var downX = 0f
+        private var downY = 0f
+        private var lastX = 0f
+        private var lastY = 0f
+        private var mode = 0 // 0 nothing yet, 2 swiping, 3 dropping, 4 nothing to do
+        private var tracker: VelocityTracker? = null
+
+        private fun fitIn(w: Float, h: Float, aw: Float, ah: Float) {
+            if (aw <= 0f || ah <= 0f) { fit.set(0f, 0f, w, h); return }
+            val s = min(w / aw, h / ah)
+            val fw = aw * s
+            val fh = ah * s
+            fit.set((w - fw) / 2, (h - fh) / 2, (w + fw) / 2, (h + fh) / 2)
+        }
+
+        private fun lay(v: View) {
+            v.measure(MeasureSpec.makeMeasureSpec(fit.width().toInt(), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(fit.height().toInt(), MeasureSpec.EXACTLY))
+            v.layout(fit.left.toInt(), fit.top.toInt(), fit.left.toInt() + fit.width().toInt(), fit.top.toInt() + fit.height().toInt())
+        }
+
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            val w = (r - l).toFloat()
+            val h = (b - t).toFloat()
+            fitIn(w, h, if (vw > 0) vw.toFloat() else poster.bw.toFloat(), if (vh > 0) vh.toFloat() else poster.bh.toFloat())
+            lay(texture); lay(poster)
+            for (p in listOf(before, after)) { fitIn(w, h, p.bw.toFloat(), p.bh.toFloat()); lay(p) }
+            place()
+        }
+
+        @SuppressLint("ClickableViewAccessibility")
+        override fun onTouchEvent(e: MotionEvent): Boolean {
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    swiping?.cancel(); swiping = null
+                    tracker?.recycle(); tracker = VelocityTracker.obtain(); tracker?.addMovement(e)
+                    downX = e.x; downY = e.y; lastX = e.x; lastY = e.y
+                    mode = 0
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    tracker?.addMovement(e)
+                    if (mode == 0 && (abs(e.x - downX) > slop || abs(e.y - downY) > slop)) {
+                        mode = when {
+                            abs(e.x - downX) > abs(e.y - downY) -> 2
+                            e.y > downY -> 3
+                            else -> 4
+                        }
+                        parent?.requestDisallowInterceptTouchEvent(true)
+                    }
+                    val dx = e.x - lastX
+                    when (mode) {
+                        2 -> {
+                            var s = sw + dx / (width + gap)
+                            // At the first or last video it gives like rubber.
+                            if ((at == 0 && s > 0f) || (at == items.size - 1 && s < 0f)) s = sw + dx / (width + gap) * 0.35f
+                            sw = s.coerceIn(-1f, 1f); place()
+                        }
+                        3 -> { drop = (drop + e.y - lastY).coerceAtLeast(0f); place() }
+                    }
+                    lastX = e.x; lastY = e.y
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    tracker?.addMovement(e)
+                    tracker?.computeCurrentVelocity(1000)
+                    val vx = tracker?.xVelocity ?: 0f
+                    val vy = tracker?.yVelocity ?: 0f
+                    tracker?.recycle(); tracker = null
+                    when {
+                        mode == 0 && e.actionMasked == MotionEvent.ACTION_UP -> chrome(chromeK.target < 0.5f)
+                        mode == 2 -> settleSwipe(vx)
+                        mode == 3 -> if (drop > 110 * d || vy > 1600) { Buzz.buzz(this, Buzz.Kind.SOFT); host.pop() } else settleDrop()
+                        sw != 0f -> settleSwipe(0f)
+                    }
+                    mode = 0
+                }
+            }
+            return true
+        }
     }
 
     // For screenshots (debug builds only).
@@ -349,43 +560,29 @@ class VideoScreen(host: MainActivity, start: Item, from: RectF?) : GrowScreen(ho
         if (ready) { try { mp.seekTo(atMs.toLong(), MediaPlayer.SEEK_CLOSEST) } catch (e: Exception) {}; mp.pause(); read(); readPos = atMs; showAt(atMs) }
         pause()
     }
-
-    /** Where the video sits: as big as fits the screen, in the middle (and its picture just the same until it plays). */
-    private inner class Stage(ctx: Context) : FrameLayout(ctx) {
-        private val fit = RectF()
-        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-            val w = (r - l).toFloat()
-            val h = (b - t).toFloat()
-            val aw = if (vw > 0) vw.toFloat() else poster.bw.toFloat()
-            val ah = if (vh > 0) vh.toFloat() else poster.bh.toFloat()
-            if (aw <= 0f || ah <= 0f) fit.set(0f, 0f, w, h)
-            else {
-                val s = min(w / aw, h / ah)
-                val fw = aw * s
-                val fh = ah * s
-                fit.set((w - fw) / 2, (h - fh) / 2, (w + fw) / 2, (h + fh) / 2)
-            }
-            for (v in listOf(texture, poster)) {
-                v.measure(MeasureSpec.makeMeasureSpec(fit.width().toInt(), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(fit.height().toInt(), MeasureSpec.EXACTLY))
-                v.layout(fit.left.toInt(), fit.top.toInt(), fit.left.toInt() + fit.width().toInt(), fit.top.toInt() + fit.height().toInt())
-            }
-        }
+    fun demoSwipe(back: Boolean) {
+        if (back && at > 0) { sw = 0.01f; settleSwipe(2000f) } else if (!back && at < items.size - 1) { sw = -0.01f; settleSwipe(-2000f) }
     }
 
-    /** The video's picture, until its first frame is drawn. */
+    /** A video's first frame: over it until it plays, or beside it, waiting for a swipe. */
     private inner class Poster(ctx: Context) : View(ctx) {
         private var bmp: Bitmap? = null
         private val p = Paint(Paint.FILTER_BITMAP_FLAG)
         private val dst = RectF()
         val bw get() = bmp?.width ?: 0
         val bh get() = bmp?.height ?: 0
-        fun show(b: Bitmap) {
+        fun show(b: Bitmap, fade: Boolean) {
+            val first = bmp == null
             bmp = b
-            if (vw == 0) stage.requestLayout()
-            alpha = 0f
-            animate().setStartDelay(0).alpha(1f).setDuration(160L).start()
+            stage.requestLayout()
+            if (fade && first && Motion.on) {
+                alpha = 0f
+                animate().setStartDelay(0).alpha(1f).setDuration(160L).start()
+            }
             invalidate()
         }
+        /** Shown at once (or nothing, if it isn't made yet). */
+        fun set(b: Bitmap?) { bmp = b; invalidate() }
         override fun onDraw(c: Canvas) {
             val b = bmp ?: return
             dst.set(0f, 0f, width.toFloat(), height.toFloat())

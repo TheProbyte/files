@@ -137,6 +137,15 @@ object Thumbs {
         return try { indexed(f, sz) ?: ThumbnailUtils.createVideoThumbnail(f, sz, null) } catch (e: Exception) { null }
     }
 
+    /** A video's very first frame, up to [px] across (the picture it starts on, so it can give way to it unseen). Blocking. */
+    fun first(f: File, px: Int): Bitmap? {
+        val r = android.media.MediaMetadataRetriever()
+        return try {
+            r.setDataSource(f.path)
+            r.getScaledFrameAtTime(0L, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC, px, px)
+        } catch (e: Exception) { null } finally { try { r.release() } catch (e: Exception) {} } ?: frame(f, px)
+    }
+
     /** The picture Android's media index keeps for [f], if it's in the index. */
     private fun indexed(f: File, sz: Size): Bitmap? = try {
         val cr = CrateApp.instance.contentResolver

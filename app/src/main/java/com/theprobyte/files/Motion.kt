@@ -111,6 +111,24 @@ object Motion {
         }
     }
 
+    /**
+     * Words changing in place ([change] sets them): they dip out quickly and come back as the new ones, rather
+     * than popping. A change while one is under way just changes them.
+     */
+    fun retell(views: List<View>, change: () -> Unit) {
+        if (!on || views.none { it.isShown }) { change(); return }
+        for (v in views) v.animate().cancel()
+        val s = leave(1f)
+        s.to(0f)
+        val first = views[0]
+        run(first, s, { k -> for (v in views) v.alpha = k.coerceIn(0f, 1f) }) {
+            change()
+            val b = text(0f)
+            b.to(1f)
+            run(first, b, { k -> for (v in views) v.alpha = k.coerceIn(0f, 1f) })
+        }
+    }
+
     /** [v] shown or hidden at once, with what [show] remembers about it put right too (so the next show fades). */
     fun put(v: View, on: Boolean) {
         showing[v]?.let { q -> q.run?.cancel(); q.run = null; q.s.snap(if (on) 1f else 0f) }

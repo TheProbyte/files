@@ -95,6 +95,7 @@ for s in tidy tidy_copies tidy_chat tidy_shots; do shot "$s" 7; done
 # A video playing in Crate, then paused a little way in (its slider and times showing).
 shot video_playing 5
 shot video 8
+shot video_swipe 7
 # Home pulled down with a real swipe: everything lower, the kinds nearer the thumb.
 shot home 4 > /dev/null
 "$A" shell input swipe 540 520 540 1500 450
