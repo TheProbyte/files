@@ -16,6 +16,29 @@ class MovesTest {
     private fun file(dir: File, name: String, bytes: Int = 1000): File =
         File(dir, name).also { it.parentFile.mkdirs(); it.writeBytes(ByteArray(bytes) { i -> (i % 251).toByte() }) }
 
+    @Test fun aMoveAcrossDrivesKeepsWhatArrivedMeanwhile() {
+        val d = tmp.newFolder()
+        val src = File(d, "DCIM").also { it.mkdirs() }
+        file(src, "a.jpg"); file(src, "Camera/b.jpg"); file(src, "c.jpg", 500)
+        val copy = File(d, "copy")
+        Moves.copyWhole(src, copy) { true }
+        // While the copy was made, a new photo arrived and one grew.
+        file(src, "Camera/new.jpg")
+        file(src, "c.jpg", 900)
+        assertFalse(Moves.removeCopied(src, copy))
+        assertFalse(File(src, "a.jpg").exists())
+        assertFalse(File(src, "Camera/b.jpg").exists())
+        assertTrue(File(src, "Camera/new.jpg").exists())
+        assertTrue(File(src, "c.jpg").exists())
+        // With nothing new, it all goes.
+        val src2 = File(d, "Music").also { it.mkdirs() }
+        file(src2, "x.mp3"); file(src2, "y/z.mp3")
+        val copy2 = File(d, "copy2")
+        Moves.copyWhole(src2, copy2) { true }
+        assertTrue(Moves.removeCopied(src2, copy2))
+        assertFalse(src2.exists())
+    }
+
     @Test fun aFreeNameKeepsTheEnding() {
         val d = tmp.newFolder()
         assertEquals("Lease.pdf", Moves.freeName(d, "Lease.pdf"))

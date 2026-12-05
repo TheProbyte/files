@@ -77,12 +77,28 @@ object Moves {
                 throw Partly(Done(made, skipped), e)
             }
             if (move) {
-                // The copy is whole: only now does the original go.
-                if (!src.deleteRecursively()) skipped++
+                // The copy is whole: only now does the original go, and only what was copied (a photo the
+                // camera saved into the folder meanwhile stays where it is).
+                removeCopied(src, dest)
             }
             made.add(src to dest)
         }
         return Done(made, skipped)
+    }
+
+    /**
+     * Takes away from [src] only what [copy] holds a whole copy of: a file still the same size, a folder
+     * once it's empty. Anything that arrived or changed in [src] meanwhile stays. True if [src] is all gone.
+     */
+    fun removeCopied(src: File, copy: File): Boolean {
+        if (!src.isDirectory) return if (copy.isFile && copy.length() == src.length()) src.delete() else false
+        val kids = copy.listFiles() ?: return false
+        for (k in kids) {
+            val s = File(src, k.name)
+            if (s.exists()) removeCopied(s, k)
+        }
+        // Only an empty folder can go.
+        return src.delete()
     }
 
     /** Stopped or failed part way: [done] is what was finished before. */
