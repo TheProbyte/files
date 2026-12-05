@@ -46,7 +46,7 @@ class HomeScreen(host: MainActivity) : Screen(host), Opener {
     private val downList = FileList(context)
     private val menuButton = RoundButton(context, Glyphs.G.MENU) { openMenu() }
     private val phoneButton = RoundButton(context, Glyphs.G.PHONE, filled = true) { openPhone() }.apply { size = 64; contentDescription = "All files" }
-    private val searchButton = RoundButton(context, Glyphs.G.SEARCH) { host.note("Search comes in a later build") }
+    private val searchButton = RoundButton(context, Glyphs.G.SEARCH) { openSearch() }
     private var menu: MenuPop? = null
     private var lifted: String? = null
     private var firstLayout = true
@@ -193,6 +193,8 @@ class HomeScreen(host: MainActivity) : Screen(host), Opener {
 
     private fun openFolder(f: File, r: RectF) = host.push(FolderScreen(host, f, r))
 
+    private fun openSearch(): Unit = host.push(SearchScreen(host, Folders.root, null, Ui.rectIn(searchButton, this)))
+
     private fun openTrash(): Unit = host.push(TrashScreen(host, Ui.rectIn(trashTile, this)))
 
     private fun openKind(k: Kind) = host.push(FolderScreen(host, Folders.root, kindTiles[k]?.let { Ui.rectIn(it, this) }, kind = k))
@@ -201,6 +203,7 @@ class HomeScreen(host: MainActivity) : Screen(host), Opener {
     private fun viewFor(key: String): View? = when {
         key == PHONE -> phoneButton
         key == TrashScreen.KEY -> trashTile
+        key == SearchScreen.keyFor(Folders.root, null) -> searchButton
         key.startsWith(KIND) -> kindTiles[Kind.valueOf(key.removePrefix(KIND))]
         key == downloads.path -> downHead
         else -> pinChips[key]
@@ -246,6 +249,10 @@ class HomeScreen(host: MainActivity) : Screen(host), Opener {
     fun demoPhone() { openPhone() }
     fun demoKind(k: Kind) { openKind(k) }
     fun demoTrash() = openTrash()
+    fun demoSearch(q: String) {
+        openSearch()
+        (host.top() as? SearchScreen)?.let { s -> s.postDelayed({ s.demoSearch(q) }, 700) }
+    }
 
     companion object {
         val PHONE: String get() = Folders.root.path

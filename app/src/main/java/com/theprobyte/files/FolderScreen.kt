@@ -28,6 +28,7 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
     private val emptyWords = Ui.text(context, "", 15f, Fonts.body, Retro.DIM).apply { gravity = Gravity.CENTER }
     private val backButton = RoundButton(context, Glyphs.G.BACK) { host.pop() }
     private val menuButton = RoundButton(context, Glyphs.G.MENU) { openMenu() }
+    private val searchButton = RoundButton(context, Glyphs.G.SEARCH) { openSearch() }
     private val newButton = RoundButton(context, Glyphs.G.PLUS, filled = true) { newFolder() }.apply { size = 60 }
     private var menu: MenuPop? = null
     private var sheet: Sheet? = null
@@ -73,6 +74,7 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
         left.addView(menuButton, android.widget.LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP).apply { leftMargin = (10 * d).toInt() })
         row.addView(left, FrameLayout.LayoutParams(Ui.WRAP, Ui.WRAP, Gravity.START or Gravity.CENTER_VERTICAL))
         if (kind == null) row.addView(newButton, FrameLayout.LayoutParams(Ui.WRAP, Ui.WRAP, Gravity.CENTER))
+        row.addView(searchButton, FrameLayout.LayoutParams(Ui.WRAP, Ui.WRAP, Gravity.END or Gravity.CENTER_VERTICAL))
         page.dock.addView(dockStack, Ui.lp())
         dockStack.addView(row, FrameLayout.LayoutParams(Ui.MATCH, Ui.WRAP, Gravity.BOTTOM))
         buildPickRow()
@@ -147,9 +149,19 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
 
     // ---- Growing out of (and back into) a row ----
 
-    override fun spotOf(key: String): RectF? = list.spotOf(key)
-    override fun drawSpot(key: String, c: Canvas): Boolean = list.drawRowOf(key, c)
-    override fun lift(key: String?) { list.lifted = key }
+    // Search grows out of its circle; everything else out of its line.
+    private val searchKey = SearchScreen.keyFor(dir, kind)
+    override fun spotOf(key: String): RectF? =
+        if (key == searchKey) (if (searchButton.isShown) Ui.rectIn(searchButton, this) else null) else list.spotOf(key)
+    override fun drawSpot(key: String, c: Canvas): Boolean =
+        if (key == searchKey) { searchButton.draw(c); true } else list.drawRowOf(key, c)
+    override fun lift(key: String?) {
+        searchButton.alpha = if (key == searchKey) 0f else 1f
+        list.lifted = key
+    }
+
+    /** Search in this folder and the folders in it (or among this kind). */
+    private fun openSearch() { host.push(SearchScreen(host, dir, kind, Ui.rectIn(searchButton, this))) }
 
     // ---- The menu ----
 
@@ -461,6 +473,10 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
         list.spotOf(it.path)?.let { r -> open(it, r) }
     }
     fun demoUnzip(name: String) { Jobs.unzip(host, File(dir, name)) { load(cascade = false) } }
+    fun demoSearch(q: String) {
+        openSearch()
+        (host.top() as? SearchScreen)?.let { s -> s.postDelayed({ s.demoSearch(q) }, 700) }
+    }
     fun demoHold(name: String) {
         val it = items.firstOrNull { i -> i.name == name } ?: return
         list.spotOf(it.path)?.let { r -> holdMenu(it, r) }

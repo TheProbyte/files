@@ -68,6 +68,10 @@ object DebugHooks {
             "trash_menu" -> { MadeUp.trashSome(); home(a); val t = TrashScreen(a, null); a.push(t, slide = false); t.postDelayed({ t.demoMenu() }, 1000) }
             "zip_menu" -> { val f = folder("Download"); f.postDelayed({ f.demoTap("Holiday photos.zip") }, 1200) }
             "unzipped" -> { val f = folder("Download"); f.postDelayed({ f.demoUnzip("Holiday photos.zip") }, 900) }
+            "search" -> { val h = home(a); h.postDelayed({ h.demoSearch("") }, 600) }
+            "search_results" -> { val h = home(a); h.postDelayed({ h.demoSearch("2026") }, 600) }
+            "search_none" -> { val h = home(a); h.postDelayed({ h.demoSearch("passport") }, 600) }
+            "folder_search" -> { val f = folder("Documents"); f.postDelayed({ f.demoSearch("tax") }, 900) }
             "picking_bin" -> { val f = folder("Download"); f.postDelayed({ f.demoPick("Holiday photos.zip", "pixel-factory-image.zip") }, 900) }
             "phone" -> { val h = home(a); h.postDelayed({ h.demoPhone() }, 500) }
             "downloads" -> folder("Download")
