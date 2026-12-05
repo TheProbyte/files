@@ -181,7 +181,7 @@ open class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        Jobs.trouble = { msg -> undo.note(msg, 4000L) }
+        Jobs.trouble = sayTrouble
         // Colours are set again on every start (a redraw after picking new ones included).
         val prefs = CrateApp.prefs(this)
         Retro.pureBlack(prefs.pureBlack)
@@ -251,6 +251,14 @@ open class MainActivity : Activity() {
         super.onNewIntent(intent)
         setIntent(intent)
         DebugHooks.handle(this, intent)
+    }
+
+    private val sayTrouble: (String) -> Unit = { msg -> undo.note(msg, 4000L) }
+
+    override fun onDestroy() {
+        // A closed window can't say anything (and mustn't be held on to).
+        if (Jobs.trouble === sayTrouble) Jobs.trouble = null
+        super.onDestroy()
     }
 
     override fun onResume() {

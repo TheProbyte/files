@@ -145,7 +145,10 @@ object Moves {
     }
 
     /** Parts left by a copy that was stopped when the phone turned off: taken away. */
-    fun sweep(dir: File) {
-        dir.listFiles()?.forEach { if (it.name.startsWith(PART)) it.deleteRecursively() }
+    /** Clears half-made parts in [dir]; how many there were. */
+    fun sweep(dir: File): Int {
+        var n = 0
+        dir.listFiles()?.forEach { if (it.name.startsWith(PART)) { it.deleteRecursively(); n++ } }
+        return n
     }
 }
