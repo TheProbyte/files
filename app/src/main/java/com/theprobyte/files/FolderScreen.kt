@@ -550,11 +550,15 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
         val bytes = chosen.filter { !it.dir }.sumOf { it.size }
         val folders = chosen.count { it.dir }
         // "3 picked", and under it how big, how many folders, and a word if one is Android's own.
-        pickWords.text = if (picks.isEmpty()) "Pick some" else if (chosen.size == 1) chosen[0].name else "${picks.size} picked"
-        pickSub.text = if (picks.isEmpty()) "Tap rows, or hold one and slide" else listOfNotNull(
-            if (bytes > 0) Sizes.words(bytes) else null,
-            if (folders > 0) (if (folders == 1) "1 folder" else "$folders folders") else null,
-            if (folders > 0) Guard.note(chosen.filter { it.dir }.map { it.file }) else null).joinToString(" · ").ifEmpty { "Empty folder" }
+        pickWords.text = if (picks.isEmpty()) "Pick some" else "${picks.size} picked"
+        // Under it, short: a word if one of Android's own folders is picked, else how big.
+        val own = if (folders > 0) Guard.note(chosen.filter { it.dir }.map { it.file }) else null
+        pickSub.text = when {
+            picks.isEmpty() -> "Tap rows"
+            own != null -> own
+            bytes > 0 -> Sizes.words(bytes)
+            else -> if (folders == 1) "1 folder" else "$folders folders"
+        }
         dock()
     }
 
