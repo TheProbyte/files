@@ -41,15 +41,18 @@ object Jobs {
 
     /** [work] in the background, in order with every copy and move; [then] hears on the main thread. */
     fun <T> inBackground(work: () -> T, then: (T) -> Unit) {
+        // Something going wrong (a full phone, a drive taken out) is said on the pill, never a crash.
+        val why = if (Folders.drives.isEmpty()) "That couldn't be done: the phone may be full"
+            else "That couldn't be done: the phone may be full, or a drive was taken out"
         pool.execute {
-            // Something going wrong (a full phone, a drive taken out) is said on the pill, never a crash.
             val r = try { Result.success(work()) } catch (e: Exception) { Result.failure(e) }
-            main.post { r.fold(then) { trouble?.invoke("That couldn't be done: the phone may be full, or a drive was taken out") } }
+            main.post { r.fold(then) { tell(why) } }
         }
     }
 
     /** Where trouble in the background is said (the activity's pill). */
-    @Volatile var trouble: ((String) -> Unit)? = null
+    var trouble: ((String) -> Unit)? = null
+        set(v) { field = v; untold?.let { m -> if (v != null) { untold = null; main.postDelayed({ trouble?.invoke(m) }, 900) } } }
 
     /** Throws [files] away (into Crate's trash), with Undo to put them back. */
     fun trash(a: MainActivity, files: List<File>, after: () -> Unit) {
@@ -69,11 +72,21 @@ object Jobs {
         val p = CrateApp.prefs(ctx)
         val dirs = p.partsIn
         pool.execute {
-            for (d in dirs) Moves.sweep(File(d))
+            val cut = dirs.filter { d -> Moves.sweep(File(d)) > 0 }
             try { Trash.sweep() } catch (e: Exception) {}
+            // A copy cut short (the phone turned off) is said once, so nobody counts on it being there.
+            if (cut.isNotEmpty()) main.post {
+                tell(if (cut.size == 1) "Copying into ${Folders.nameOf(File(cut[0]))} was cut short last time. The half-made part was cleared"
+                    else "${cut.size} copies were cut short last time. The half-made parts were cleared")
+            }
         }
         p.partsIn = emptyList()
     }
+
+    private var untold: String? = null
+
+    /** Says [msg] on the pill (or as soon as there is one). */
+    private fun tell(msg: String) { trouble?.invoke(msg) ?: run { untold = msg } }
 
     private fun say(n: Int, move: Boolean, done: Boolean): String {
         val what = if (n == 1) "1 file" else "$n files"
