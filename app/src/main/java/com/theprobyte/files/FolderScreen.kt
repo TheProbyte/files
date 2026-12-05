@@ -101,6 +101,8 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
 
     /** Each look at the folder is numbered: one that lands after a newer one is dropped (it'd show the folder as it was). */
     private var looks = 0
+    /** The look at the folder on screen now. */
+    private var showing: Folders.Listing? = null
 
     private fun load(cascade: Boolean) {
         val g = ++looks
@@ -111,13 +113,22 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
             Library.refresh(context) { s -> if (g == looks && (isAttachedToWindow || !loaded)) shown(Folders.Listing(Order.sort(s.shelf(k).items, prefs.sort), true, 0), cascade && !loaded) }
             return
         }
-        Folders.list(dir, prefs.showHidden, prefs.sort) { l -> if (g == looks) shown(l, cascade) }
+        // As it looked last time at once (so it grows open already filled in), then as it is now.
+        val before = Folders.cached(dir, prefs.showHidden, prefs.sort)
+        if (before != null && !loaded) shown(before, cascade)
+        Folders.list(dir, prefs.showHidden, prefs.sort) { l ->
+            if (g != looks) return@list
+            val now = showing
+            if (!loaded || now == null || !Folders.same(now, l)) shown(l, cascade && before == null)
+            Folders.readAhead(l.items.filter { it.dir }.map { it.file }, prefs.showHidden, prefs.sort)
+        }
     }
 
     private fun shown(l: Folders.Listing, cascade: Boolean) {
         run {
             if (!isAttachedToWindow && loaded) return
             loaded = true
+            showing = l
             items = l.items
             list.set(l.items, gridHere, cascade = cascade && l.items.isNotEmpty())
             // Opened by holding a file somewhere else (home): it's picked here, and landed on.

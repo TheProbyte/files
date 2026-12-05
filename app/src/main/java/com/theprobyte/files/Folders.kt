@@ -14,8 +14,12 @@ class Item(val file: File, val name: String, val dir: Boolean, val size: Long, v
 
     companion object {
         fun of(f: File, showHidden: Boolean = false): Item {
-            val dir = f.isDirectory
-            val it = Item(f, f.name, dir, if (dir) 0L else f.length(), f.lastModified(), if (dir) Kind.FOLDER else Kind.of(f.name))
+            // One look at the disk for all three (not one each).
+            val a = try { java.nio.file.Files.readAttributes(f.toPath(), java.nio.file.attribute.BasicFileAttributes::class.java) } catch (e: Exception) { null }
+            val dir = a?.isDirectory ?: f.isDirectory
+            val size = if (dir) 0L else a?.size() ?: f.length()
+            val at = a?.lastModifiedTime()?.toMillis() ?: f.lastModified()
+            val it = Item(f, f.name, dir, size, at, if (dir) Kind.FOLDER else Kind.of(f.name))
             if (dir) it.count = f.list()?.count { showHidden || !it.startsWith(".") } ?: 0
             return it
         }
@@ -133,11 +137,43 @@ object Folders {
     class Listing(val items: List<Item>, val ok: Boolean, val hidden: Int)
 
     /** Lists [dir] (sorted [by]) away from the main thread; [done] hears on the main thread. */
+    // The last look at each folder, so opening it again shows it at once (then it's read afresh).
+    private val seen = android.util.LruCache<String, Listing>(64)
+    private fun keyOf(dir: File, showHidden: Boolean, by: Int) = "${dir.path}|$showHidden|$by"
+
+    /** How [dir] looked last time (main thread), or null. */
+    fun cached(dir: File, showHidden: Boolean, by: Int): Listing? = seen.get(keyOf(dir, showHidden, by))
+
     fun list(dir: File, showHidden: Boolean, by: Int, done: (Listing) -> Unit) {
         pool.execute {
             val l = listNow(dir, showHidden, by)
-            main.post { done(l) }
+            main.post { seen.put(keyOf(dir, showHidden, by), l); done(l) }
         }
+    }
+
+    // Folders likely to be opened next (the ones in the folder on screen) are read ahead, one at a time, quietly.
+    private val ahead = Executors.newSingleThreadExecutor { r -> Thread(r, "ahead").apply { priority = Thread.MIN_PRIORITY } }
+
+    /** Reads [dirs] ahead (at most 12), so they open already filled in. */
+    fun readAhead(dirs: List<File>, showHidden: Boolean, by: Int) {
+        val want = dirs.take(12).filter { cached(it, showHidden, by) == null }
+        if (want.isEmpty()) return
+        ahead.execute {
+            for (d in want) {
+                val l = listNow(d, showHidden, by)
+                main.post { if (seen.get(keyOf(d, showHidden, by)) == null) seen.put(keyOf(d, showHidden, by), l) }
+            }
+        }
+    }
+
+    /** Whether two looks at a folder show the same things (so the screen needn't change). */
+    fun same(a: Listing, b: Listing): Boolean {
+        if (a.items.size != b.items.size || a.hidden != b.hidden || a.ok != b.ok) return false
+        for (i in a.items.indices) {
+            val x = a.items[i]; val y = b.items[i]
+            if (x.path != y.path || x.size != y.size || x.modified != y.modified || x.count != y.count) return false
+        }
+        return true
     }
 
     fun listNow(dir: File, showHidden: Boolean, by: Int): Listing {
