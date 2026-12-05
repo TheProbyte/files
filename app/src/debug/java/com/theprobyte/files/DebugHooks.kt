@@ -105,12 +105,24 @@ object DebugHooks {
                 }, 1400) }, 600)
             }
             "tidy" -> { val h = home(a); h.postDelayed({ h.demoTidy() }, 600) }
-            "tidy_copies", "tidy_chat", "tidy_shots" -> {
+            "tidy_copies", "tidy_chat", "tidy_shots", "tidy_lines", "tidy_bursts", "tidy_look", "tidy_toss" -> {
                 val h = home(a)
                 h.postDelayed({ h.demoTidy(); h.postDelayed({
-                    val ch = when (shot) { "tidy_copies" -> Tidy.Chore.DUPLICATES; "tidy_chat" -> Tidy.Chore.CHAT; else -> Tidy.Chore.SCREENSHOTS }
+                    val ch = when (shot) {
+                        "tidy_chat" -> Tidy.Chore.CHAT; "tidy_shots" -> Tidy.Chore.SCREENSHOTS; "tidy_bursts" -> Tidy.Chore.BURSTS
+                        else -> Tidy.Chore.DUPLICATES
+                    }
                     (a.top() as? TidyScreen)?.demoOpen(ch)
-                    if (shot == "tidy_shots") h.postDelayed({ (a.top() as? TidyReview)?.demoToggle(1) }, 1600)
+                    h.postDelayed({
+                        val r = a.top() as? TidyReview
+                        when (shot) {
+                            "tidy_shots" -> r?.demoToggle(1)
+                            "tidy_lines" -> r?.demoLines()
+                            "tidy_bursts" -> r?.demoTrashAll()
+                            "tidy_look" -> r?.demoLook(1)
+                            "tidy_toss" -> r?.demoToss()
+                        }
+                    }, 1600)
                 }, 1200) }, 600)
             }
             "room" -> { val h = home(a); h.postDelayed({ h.demoRoom() }, 600) }

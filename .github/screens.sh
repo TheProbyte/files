@@ -90,8 +90,9 @@ for s in welcome home menu photos documents phone downloads camera_grid folder_m
 done
 # Room's apps (made up: the emulator has none of its own), with and without Usage access, and one's menu.
 for s in apps apps_ask apps_menu; do shot "$s" 6; done
-# Tidy up: its cards, then three reviews (copies; chat media; old screenshots with one changed to stay).
-for s in tidy tidy_copies tidy_chat tidy_shots; do shot "$s" 7; done
+# Tidy up: its cards, then reviews (copies as big pictures and as lines; chat media; old screenshots with one
+# changed to stay; a burst with every one set to go, said plainly; a copy held open full size).
+for s in tidy tidy_copies tidy_lines tidy_chat tidy_shots tidy_bursts tidy_look; do shot "$s" 7; done
 # A video playing in Crate, then paused a little way in (its slider and times showing).
 shot video_playing 5
 shot video 8
@@ -159,6 +160,16 @@ pinch_run() {
   "$A" pull /sdcard/pinch.mp4 "$OUT/pinch.mp4" || true
 }
 measure pinch pinch_run
+# Tidy up's held button: what's going thrown into the bin, recorded.
+toss_run() {
+  "$A" shell am start -n $P/.MainActivity --es shot tidy_toss > /dev/null
+  sleep 3
+  "$A" shell screenrecord --time-limit 7 --bit-rate 12000000 /sdcard/toss.mp4 &
+  local rec=$!
+  wait $rec || true
+  "$A" pull /sdcard/toss.mp4 "$OUT/toss.mp4" || true
+}
+measure toss toss_run
 for k in window_animation_scale transition_animation_scale animator_duration_scale; do "$A" shell settings put global "$k" 0; done
 cat "$OUT/frames.txt"
 
