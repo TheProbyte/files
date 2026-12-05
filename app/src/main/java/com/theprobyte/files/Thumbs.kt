@@ -18,8 +18,9 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Small pictures of files: a photo, a video's frame, an album's cover, an app's icon, a PDF's first page.
- * Made in the background (newest asked first, so what's on screen now comes before what scrolled past),
- * kept in memory only, and never written anywhere.
+ * Made in the background, what's on screen now first and top to bottom (each moment's asks in the order
+ * they came, the newest moment before older ones, rows drawn ahead off screen last), kept in memory only,
+ * and never written anywhere.
  */
 object Thumbs {
     private val main = Handler(Looper.getMainLooper())
@@ -33,10 +34,25 @@ object Thumbs {
     private val waiting = HashMap<String, MutableList<Pair<Any?, (Bitmap?) -> Unit>>>()
     private val tasks = HashMap<String, Runnable>()
 
-    // Last in, first out: the rows the screen has just reached are made first.
-    private val pool = ThreadPoolExecutor(2, 2, 30, TimeUnit.SECONDS, object : LinkedBlockingDeque<Runnable>() {
-        override fun offer(e: Runnable) = offerFirst(e)
-    }).apply { allowCoreThreadTimeOut(true) }
+    /** One picture to make: asked [later] (ahead of the screen) or now, in moment [batch], [seq]th. */
+    private class Job(val later: Boolean, val batch: Long, val seq: Long, val work: Runnable) : Runnable, Comparable<Job> {
+        override fun run() = work.run()
+        override fun compareTo(other: Job): Int = when {
+            later != other.later -> if (later) 1 else -1
+            batch != other.batch -> if (batch > other.batch) -1 else 1
+            else -> seq.compareTo(other.seq)
+        }
+    }
+    // Asks that come together (one frame's rows) are one moment, made in the order asked (top to bottom);
+    // a newer moment (scrolled on) comes before an older one.
+    private var batch = 0L
+    private var seq = 0L
+    private var lastAsk = 0L
+    @Suppress("UNCHECKED_CAST")
+    private val pool = ThreadPoolExecutor(2, 2, 30, TimeUnit.SECONDS,
+        java.util.concurrent.PriorityBlockingQueue<Runnable>() as java.util.concurrent.BlockingQueue<Runnable>).apply { allowCoreThreadTimeOut(true) }
+    /** The size each file's picture was last made at, so another size can stand in while one is made. */
+    private val madeAt = HashMap<String, Int>()
 
     /** Whether a file of this kind can have a picture. */
     fun can(it: Item): Boolean = !it.dir && when (it.kind) {
@@ -45,10 +61,20 @@ object Thumbs {
         else -> false
     }
 
-    private fun key(it: Item, px: Int) = "${it.path}|${it.modified}|${it.size}|$px"
+    private fun base(it: Item) = "${it.path}|${it.modified}|${it.size}"
+    private fun key(it: Item, px: Int) = "${base(it)}|$px"
 
-    /** The picture if it's ready; else null, and [ready] hears once it is (on the main thread). */
-    fun get(it: Item, px: Int, owner: Any? = null, ready: (Bitmap?) -> Unit): Bitmap? {
+    /** A picture of [it] already made at any size (to stand in, scaled, while the right one is made), or null. */
+    fun any(it: Item): Bitmap? {
+        val b = base(it)
+        return madeAt[b]?.let { px -> cache.get("$b|$px") }
+    }
+
+    /**
+     * The picture if it's ready; else null, and [ready] hears once it is (on the main thread). [later]: for
+     * rows drawn ahead of the screen, made after everything on it.
+     */
+    fun get(it: Item, px: Int, owner: Any? = null, later: Boolean = false, ready: (Bitmap?) -> Unit): Bitmap? {
         if (!can(it)) return null
         val k = key(it, px)
         cache.get(k)?.let { b -> return b }
@@ -61,12 +87,16 @@ object Thumbs {
             main.post {
                 asked.remove(k)
                 tasks.remove(k)
-                if (b != null) cache.put(k, b) else none.add(k)
+                if (b != null) { cache.put(k, b); madeAt[base(item)] = px } else none.add(k)
                 waiting.remove(k)?.forEach { (_, f) -> f(b) }
             }
         }
-        tasks[k] = task
-        pool.execute(task)
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now - lastAsk > 120) batch++
+        lastAsk = now
+        val job = Job(later, batch, seq++, task)
+        tasks[k] = job
+        pool.execute(job)
         return null
     }
 
@@ -91,13 +121,25 @@ object Thumbs {
         val sz = Size(px, px)
         return when (it.kind) {
             Kind.PHOTO -> photo(f, px)
-            Kind.VIDEO -> ThumbnailUtils.createVideoThumbnail(f, sz, null)
+            // Android usually has a video's picture made already (its media index keeps them): much quicker
+            // than reading a frame out of the video, which is the fallback.
+            Kind.VIDEO -> indexed(f, sz) ?: ThumbnailUtils.createVideoThumbnail(f, sz, null)
             Kind.AUDIO -> ThumbnailUtils.createAudioThumbnail(f, sz, null)
             Kind.APK -> app(f, px)
             Kind.DOC -> pdf(f, px)
             else -> null
         }?.let { crop(it, px) }
     }
+
+    /** The picture Android's media index keeps for [f], if it's in the index. */
+    private fun indexed(f: File, sz: Size): Bitmap? = try {
+        val cr = CrateApp.instance.contentResolver
+        val files = android.provider.MediaStore.Files.getContentUri("external")
+        cr.query(files, arrayOf(android.provider.MediaStore.MediaColumns._ID), "${android.provider.MediaStore.MediaColumns.DATA} = ?", arrayOf(f.path), null)?.use { c ->
+            if (!c.moveToFirst()) null
+            else cr.loadThumbnail(android.content.ContentUris.withAppendedId(android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI, c.getLong(0)), sz, null)
+        }
+    } catch (e: Exception) { null }
 
     private fun photo(f: File, px: Int): Bitmap? {
         val ext = Kind.ext(f.name)

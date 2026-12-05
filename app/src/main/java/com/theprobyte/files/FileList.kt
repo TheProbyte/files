@@ -132,6 +132,8 @@ class FileList(ctx: Context) : View(ctx) {
         postInvalidateOnAnimation()
     }
     private val thumbAt = HashMap<String, Long>()
+    /** Drawing rows ahead of the screen in an idle moment: their pictures are asked for after the screen's. */
+    private var drawingAhead = false
 
     private fun redrawItemQuiet(path: String) {
         val i = index[path] ?: return
@@ -373,7 +375,7 @@ class FileList(ctx: Context) : View(ctx) {
         for (k in 0..(hi - lo + 1)) {
             for (b in intArrayOf(mid + k, mid - k)) {
                 if (b < lo || b > hi || b >= blocks.size || b < 0) continue
-                if (!blockOk[b]) { block(b); return@IdleHandler true }
+                if (!blockOk[b]) { drawingAhead = true; try { block(b) } finally { drawingAhead = false }; return@IdleHandler true }
             }
         }
         false
@@ -534,20 +536,19 @@ class FileList(ctx: Context) : View(ctx) {
 
     /** A file's tile: its picture when it has one, else its kind's glyph in a well of its colour. */
     private fun drawTile(c: Canvas, it: Item, r: RectF, rad: Float, alpha: Float) {
-        val bmp: Bitmap? = if (Thumbs.can(it)) Thumbs.get(it, thumbPx, this) { b -> if (b != null) { altOk = false; if (Motion.on) { thumbAt[it.path] = clock.nowMs; postInvalidateOnAnimation() }; redrawItem(it.path) } } else null
-        // A picture that's just arrived fades in over the kind's glyph, rather than popping in.
+        var bmp: Bitmap? = if (Thumbs.can(it)) Thumbs.get(it, thumbPx, this, later = drawingAhead) { b -> if (b != null) { altOk = false; if (Motion.on) { thumbAt[it.path] = clock.nowMs; postInvalidateOnAnimation() }; redrawItem(it.path) } } else null
+        // A picture that's just arrived fades in over the kind's glyph (or over the same picture at another
+        // size, which stands in while this one is made: lines to the grid, say), rather than popping in.
         val fade = thumbAt[it.path]?.let { at -> ((clock.nowMs - at) / 220f).coerceIn(0f, 1f) } ?: 1f
-        if (bmp != null && fade < 1f) drawWell(c, it, r, rad, alpha * (1f - fade))
+        val stand = if (bmp == null || fade < 1f) Thumbs.any(it)?.takeIf { b -> b !== bmp } else null
+        if (bmp == null && stand != null) { bmp = stand }
+        else if (bmp != null && fade < 1f) {
+            if (stand != null) drawPic(c, it, stand, r, rad, alpha) else drawWell(c, it, r, rad, alpha * (1f - fade))
+        }
         if (bmp != null) {
+            val fade = if (bmp === stand) 1f else fade
             val alpha = alpha * fade
-            c.save()
-            clipPath.reset()
-            clipPath.addRoundRect(r, rad, rad, Path.Direction.CW)
-            c.clipPath(clipPath)
-            src.set(0, 0, bmp.width, bmp.height)
-            picPaint.alpha = (255 * alpha).toInt()
-            c.drawBitmap(bmp, src, r, picPaint)
-            c.restore()
+            drawPic(c, it, bmp, r, rad, alpha, rim = false)
             // A thin light at its edge, so a dark photo still reads as a tile.
             rimPaint.color = Retro.withAlpha(Retro.INK, 0.1f * alpha)
             c.drawRoundRect(r.left + d / 2, r.top + d / 2, r.right - d / 2, r.bottom - d / 2, rad, rad, rimPaint)
@@ -563,6 +564,22 @@ class FileList(ctx: Context) : View(ctx) {
             return
         }
         drawWell(c, it, r, rad, alpha)
+    }
+
+    /** [bmp] filling [r], rounded ([rim]: with the thin light at its edge). */
+    private fun drawPic(c: Canvas, it: Item, bmp: Bitmap, r: RectF, rad: Float, alpha: Float, rim: Boolean = true) {
+        c.save()
+        clipPath.reset()
+        clipPath.addRoundRect(r, rad, rad, Path.Direction.CW)
+        c.clipPath(clipPath)
+        src.set(0, 0, bmp.width, bmp.height)
+        picPaint.alpha = (255 * alpha).toInt()
+        c.drawBitmap(bmp, src, r, picPaint)
+        c.restore()
+        if (rim) {
+            rimPaint.color = Retro.withAlpha(Retro.INK, 0.1f * alpha)
+            c.drawRoundRect(r.left + d / 2, r.top + d / 2, r.right - d / 2, r.bottom - d / 2, rad, rad, rimPaint)
+        }
     }
 
     /** No picture (yet): the kind's glyph in a well of its colour. */
@@ -792,7 +809,8 @@ class FileList(ctx: Context) : View(ctx) {
             altScroll = want
         } else altScroll = -1
         altShift = shift
-        if (altNames.size != items.size) { altNames = arrayOfNulls(items.size); altSubs = arrayOfNulls(items.size); altDates = arrayOfNulls(items.size) }
+        // The other layout's words afresh: the last pinch's were for the other way round (and would pop on letting go).
+        altNames = arrayOfNulls(items.size); altSubs = arrayOfNulls(items.size); altDates = arrayOfNulls(items.size)
         altOk = false
         // What's drawn past the list's own bottom (the other layout can be taller) isn't cut off.
         (parent as? android.view.ViewGroup)?.let { clippedBefore = it.clipChildren; it.clipChildren = false }
