@@ -3,7 +3,8 @@
   Crate can see every file on the phone, so the internet is for one thing only: updates (Updater asks
   this repo's GitHub releases for a newer build and downloads it). It never sends a file anywhere.
 -->
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!-- All files access: Crate's whole job is your files (asked for kindly, on first open). -->
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
@@ -12,6 +13,12 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Tapping an app file (.apk) hands it to Android's installer, which asks you before anything is installed. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Room › Apps: the apps you installed and their sizes, read on the phone. Removing one goes to Android's
+         own uninstaller, which asks first. Usage access (what each app keeps, when it was last opened) is
+         Android's switch to turn on or not, asked for kindly in Apps. -->
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" tools:ignore="QueryAllPackagesPermission" />
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
 
     <application
         android:name=".CrateApp"

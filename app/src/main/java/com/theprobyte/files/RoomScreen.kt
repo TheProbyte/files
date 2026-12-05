@@ -12,7 +12,7 @@ import android.widget.LinearLayout
 
 /**
  * What takes room on the phone: a bar of it by kind (growing in as it opens), each kind's size and count
- * (tap one for all of them), and the biggest files, to make room quickly (hold one: Move to trash, held).
+ * (tap one for all of them; apps and Android: the apps, to keep or remove), and the biggest files, to make room quickly (hold one: Move to trash, held).
  * Grows out of home's ring, or the menu's Room tile.
  */
 @SuppressLint("ViewConstructor")
@@ -24,6 +24,7 @@ class RoomScreen(host: MainActivity, from: RectF?) : GrowScreen(host, KEY, from)
     private val bigLabel = Ui.label(context, "Biggest files")
     private val list = FileList(context)
     private val kindRows = HashMap<Kind, View>()
+    private var appsRow: View? = null
     private val menu = FileMenu(host, this, page)
     private var grown = false
 
@@ -78,6 +79,7 @@ class RoomScreen(host: MainActivity, from: RectF?) : GrowScreen(host, KEY, from)
 
         kinds.removeAllViews()
         kindRows.clear()
+        appsRow = null
         for (k in ORDER.sortedByDescending { s.shelf(it).bytes }) {
             val sh = s.shelf(k)
             if (sh.count == 0) continue
@@ -85,7 +87,11 @@ class RoomScreen(host: MainActivity, from: RectF?) : GrowScreen(host, KEY, from)
             kindRows[k] = v
             kinds.addView(v, Ui.lp())
         }
-        if (rest > 0) kinds.addView(kindRow(Retro.withAlpha(Retro.INK, 0.3f), "Apps and Android", null, Sizes.words(rest), null), Ui.lp())
+        if (rest > 0) {
+            val v = kindRow(Retro.withAlpha(Retro.INK, 0.3f), "Apps and Android", null, Sizes.words(rest)) { v -> host.push(AppsScreen(host, Ui.rectIn(v, this), rest)) }
+            appsRow = v
+            kinds.addView(v, Ui.lp())
+        }
         // Opening, the kinds rise in one after another as the bar fills.
         if (first) Motion.enter((0 until kinds.childCount).map { kinds.getChildAt(it) }, step = 40L)
 
@@ -122,22 +128,28 @@ class RoomScreen(host: MainActivity, from: RectF?) : GrowScreen(host, KEY, from)
     // ---- Growing out of (and back into) a line or a kind ----
 
     override fun spotOf(key: String): RectF? {
+        if (key == AppsScreen.KEY) return appsRow?.let { v -> if (v.isShown) Ui.rectIn(v, this) else null }
         val k = key.removePrefix(HomeScreen.KIND)
         val v = if (key.startsWith(HomeScreen.KIND)) kindRows[Kind.valueOf(k)] else null
         if (v != null) return if (v.isShown) Ui.rectIn(v, this) else null
         return list.spotOf(key)
     }
     override fun drawSpot(key: String, c: Canvas): Boolean {
+        if (key == AppsScreen.KEY) return appsRow?.let { v -> v.draw(c); true } ?: false
         val v = if (key.startsWith(HomeScreen.KIND)) kindRows[Kind.valueOf(key.removePrefix(HomeScreen.KIND))] else null
         if (v != null) { v.draw(c); return true }
         return list.drawRowOf(key, c)
     }
     override fun lift(key: String?) {
         for ((k, v) in kindRows) v.alpha = if (key == HomeScreen.KIND + k.name) 0f else 1f
+        appsRow?.alpha = if (key == AppsScreen.KEY) 0f else 1f
         list.lifted = key
     }
 
     override fun onBack(): Boolean = menu.back()
+
+    // For screenshots (debug builds only).
+    fun demoApps() { host.push(AppsScreen(host, appsRow?.let { Ui.rectIn(it, this) }, Room.now().used / 2)) }
 }
 
 /** A small round dot of colour (a kind's, beside its name). */

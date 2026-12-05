@@ -92,6 +92,17 @@ object DebugHooks {
                 }
             }
             "show_in" -> { val f = folder("DCIM/Camera"); f.focus = java.io.File(root, "DCIM/Camera/IMG_20261030_093344.jpg").path }
+            "apps", "apps_ask", "apps_menu" -> {
+                val h = home(a)
+                h.postDelayed({ h.demoRoom(); h.postDelayed({
+                    (a.top() as? RoomScreen)?.demoApps()
+                    h.postDelayed({
+                        val s = a.top() as? AppsScreen
+                        s?.demo(madeUpApps(), usage = shot != "apps_ask")
+                        if (shot == "apps_menu") h.postDelayed({ s?.demoMenu() }, 900)
+                    }, 200)
+                }, 1400) }, 600)
+            }
             "room" -> { val h = home(a); h.postDelayed({ h.demoRoom() }, 600) }
             "details" -> { val f = folder("DCIM/Camera"); f.postDelayed({ f.demoDetails("IMG_20261030_093344.jpg") }, 900) }
             "pick_more" -> { val f = folder("Download"); f.postDelayed({ f.demoPickMore("Lease 2026 signed.pdf") }, 900) }
@@ -114,5 +125,20 @@ object DebugHooks {
             "nested" -> { val f = folder(""); f.postDelayed({ f.demoOpen("Documents") }, 1200) }
             else -> a.note("No screen called $shot")
         }
+    }
+
+    /** Made-up apps for the Apps screen: what it would show for a phone with a few of your own. */
+    private fun madeUpApps(): List<AppInfo> {
+        val now = System.currentTimeMillis()
+        val day = 86_400_000L
+        val mb = 1_000_000L
+        fun app(label: String, app: Long, data: Long, used: Double, installed: Double) =
+            AppInfo("demo.${label.lowercase().replace(' ', '.')}", label, app * mb, data * mb, data * mb / 5,
+                if (used < 0) 0L else now - (used * day).toLong(), now - (installed * day).toLong())
+        return listOf(
+            app("Trail Run", 182, 2410, 0.2, 400.0), app("Pocket Chess", 96, 38, 3.0, 220.0), app("Photo Lab", 240, 1320, 130.0, 500.0),
+            app("Language Club", 156, 890, 1.0, 90.0), app("Old Racing Game", 1830, 420, -1.0, 900.0), app("Weather", 44, 61, 0.5, 700.0),
+            app("Budget", 38, 12, 9.0, 300.0), app("Podcasts", 72, 3100, 2.0, 650.0), app("Recipes", 64, 210, 210.0, 420.0),
+            app("Night Sky", 118, 95, 46.0, 380.0))
     }
 }

@@ -88,6 +88,8 @@ fi
 for s in welcome home menu photos documents phone downloads camera_grid folder_menu file_menu trail new_folder empty nested picking pick_more rename_many pick_own sort_flip dates pinch_half pinch_grid carrying copied zip_menu unzipped search search_results search_none folder_search photo photo_next photo_more pdf text trash trash_menu room details show_in settings settings_search settings_look settings_feel settings_updates settings_help wall wall_look; do
   shot "$s"
 done
+# Room's apps (made up: the emulator has none of its own), with and without Usage access, and one's menu.
+for s in apps apps_ask apps_menu; do shot "$s" 6; done
 # A video playing in Crate, then paused a little way in (its slider and times showing).
 shot video_playing 5
 shot video 8
