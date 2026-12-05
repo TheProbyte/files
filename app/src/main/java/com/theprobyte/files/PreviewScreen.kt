@@ -484,16 +484,22 @@ class PhotoView(ctx: Context, private val count: Int) : View(ctx) {
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
         parent?.requestDisallowInterceptTouchEvent(true)
+        // A new touch stops what's settling first, so a double tap's glide (started by this same touch) runs.
+        if (e.actionMasked == MotionEvent.ACTION_DOWN) run?.cancel()
         scaler.onTouchEvent(e)
         taps.onTouchEvent(e)
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                run?.cancel()
                 tracker?.recycle(); tracker = VelocityTracker.obtain()
                 downX = e.x; downY = e.y; lastX = e.x; lastY = e.y
                 mode = 0
             }
             MotionEvent.ACTION_POINTER_DOWN -> mode = 1
+            // One finger of a pinch lifts: carry on from the one still down, without a jump.
+            MotionEvent.ACTION_POINTER_UP -> {
+                val keep = if (e.actionIndex == 0) 1 else 0
+                lastX = e.getX(keep); lastY = e.getY(keep)
+            }
             MotionEvent.ACTION_MOVE -> {
                 tracker?.addMovement(e)
                 if (e.pointerCount > 1 || scaler.isInProgress) { lastX = e.x; lastY = e.y; return true }
