@@ -23,7 +23,21 @@ wake
 "$A" logcat -v time > "$OUT/live.txt" 2>&1 &
 
 # The emulator gone (it sometimes dies): say where, and stop rather than wait for it forever.
+# The emulator's own start-up can restart adb under us ("error: closed", "device offline"): reconnect first.
+revive() {
+  for i in 1 2 3 4 5 6; do
+    [ "$(timeout 15 "$A" get-state 2>/dev/null)" = "device" ] && return 0
+    timeout 20 "$A" reconnect offline > /dev/null 2>&1 || true
+    sleep 5
+    [ "$(timeout 15 "$A" get-state 2>/dev/null)" = "device" ] && return 0
+    timeout 20 "$A" kill-server > /dev/null 2>&1 || true
+    timeout 20 "$A" start-server > /dev/null 2>&1 || true
+    timeout 60 "$A" wait-for-device || true
+  done
+  return 1
+}
 alive() {
+  revive || true
   if [ "$(timeout 15 "$A" get-state 2>/dev/null)" != "device" ]; then
     echo "::error::The emulator stopped answering before $1."
     tail -60 "$OUT/live.txt"
@@ -49,6 +63,9 @@ crashes() {
 }
 
 # First open, before All files access is allowed: the welcome.
+sleep 10
+alive first_open
+"$A" logcat -v time >> "$OUT/live.txt" 2>&1 &
 "$A" shell appops set --uid $P MANAGE_EXTERNAL_STORAGE default || true
 "$A" shell am start -n $P/.MainActivity > /dev/null
 sleep 6
