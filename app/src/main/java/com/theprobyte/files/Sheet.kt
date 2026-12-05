@@ -905,8 +905,10 @@ class MenuPop(ctx: Context, private val anchor: View, rows: List<Row>, private v
             into.addView(line, LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP))
             if (!many) lines.add(line)
         }
-        else for (r in rows) {
-            if ((r.holdMs > 0 || r.gap) && into.childCount > 0) {
+        else for ((i, r) in rows.withIndex()) {
+            // Never a second rule straight under the tiles' own.
+            val underTiles = i == 0 && into === card && tiles.isNotEmpty()
+            if ((r.holdMs > 0 || r.gap) && into.childCount > 0 && !underTiles) {
                 val rule = View(ctx).apply { setBackgroundColor(Retro.withAlpha(Retro.INK, 0.08f)) }
                 into.addView(rule, LinearLayout.LayoutParams(Ui.MATCH, d.toInt().coerceAtLeast(1)).apply {
                     topMargin = (4 * d).toInt(); bottomMargin = (4 * d).toInt(); leftMargin = (14 * d).toInt(); rightMargin = (14 * d).toInt()
