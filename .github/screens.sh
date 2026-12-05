@@ -67,7 +67,8 @@ sleep 10
 alive first_open
 "$A" logcat -v time >> "$OUT/live.txt" 2>&1 &
 "$A" shell appops set --uid $P MANAGE_EXTERNAL_STORAGE default || true
-"$A" shell am start -n $P/.MainActivity > /dev/null
+# With a shot named, so the hooks switch to the plain fade the emulator's software graphics can draw.
+"$A" shell am start -n $P/.MainActivity --es shot first_open > /dev/null
 sleep 6
 timeout 30 "$A" exec-out screencap -p > "$OUT/first_open.png"
 echo "shot first_open"
@@ -75,7 +76,7 @@ echo "shot first_open"
 
 # Allowed, as if the switch on Android's page was turned on.
 "$A" shell appops set --uid $P MANAGE_EXTERNAL_STORAGE allow
-"$A" shell am start -n $P/.MainActivity > /dev/null
+"$A" shell am start -n $P/.MainActivity --es shot home > /dev/null
 sleep 6
 
 # Only the screens asked for (SHOTS="home menu"), each given the longest wait any needs.
@@ -84,7 +85,7 @@ if [ -n "${SHOTS:-}" ]; then
   crashes
   exit 0
 fi
-for s in welcome home menu settings settings_search settings_look settings_feel settings_updates settings_help wall wall_look; do
+for s in welcome home menu phone downloads camera_grid folder_menu file_menu trail new_folder empty nested settings settings_search settings_look settings_feel settings_updates settings_help wall wall_look; do
   shot "$s"
 done
 for s in ${EXTRA_SHOTS:-}; do shot "$s"; done
@@ -104,6 +105,15 @@ measure() {
 }
 open_settings() { "$A" shell am start -n $P/.MainActivity --es shot settings > /dev/null; sleep 3; }
 measure settings_open open_settings
+# A folder growing out of its row, over the Phone folder.
+open_folder() { "$A" shell am start -n $P/.MainActivity --es shot nested > /dev/null; sleep 4; }
+measure folder_open open_folder
+# Scrolling the camera's photos as a grid, pictures arriving.
+scroll_grid() {
+  "$A" shell am start -n $P/.MainActivity --es shot camera_grid > /dev/null; sleep 3
+  "$A" shell input swipe 540 1700 540 500 250; sleep 1; "$A" shell input swipe 540 500 540 1700 250; sleep 1
+}
+measure grid_scroll scroll_grid
 for k in window_animation_scale transition_animation_scale animator_duration_scale; do "$A" shell settings put global "$k" 0; done
 cat "$OUT/frames.txt"
 

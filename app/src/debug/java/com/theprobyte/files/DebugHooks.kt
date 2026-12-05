@@ -13,6 +13,7 @@ object DebugHooks {
         i.removeExtra("shot")
         // The CI emulator's software graphics stop dead on the eased many-step fade: a plain one for screenshots.
         Ease.simple = true
+        MadeUp.layOut(a)
         go(a, shot)
     }
 
@@ -32,7 +33,20 @@ object DebugHooks {
         if (wall) p.wallPhotoColors = intArrayOf(0xFF4F8FD6.toInt(), 0xFF5CC8B4.toInt(), 0xFFE9A35B.toInt(), 0xFFB9C96A.toInt(), 0xFFD9584A.toInt())
         Retro.applyRing(if (wall) p.wallPhotoColors else null)
         Smoothness.set(a, false)
+        // Folders as they first are: lines, by name, hidden files tucked away (the grid shot asks for its own).
+        p.grid = shot == "camera_grid"
+        p.sort = Order.NAME
+        p.showHidden = false
+        val root = Folders.root
+        fun folder(path: String): FolderScreen {
+            home(a)
+            val f = FolderScreen(a, if (path.isEmpty()) root else java.io.File(root, path))
+            a.push(f, slide = false)
+            return f
+        }
         when (shot) {
+            // The real first open: whatever Crate shows by itself (the welcome, before All files access).
+            "first_open" -> {}
             "welcome" -> { a.hideKeyboard(); a.replaceAll(WelcomeScreen(a)) }
             "home", "wall" -> home(a)
             "menu" -> { val h = home(a); h.postDelayed({ h.demoMenu() }, 600) }
@@ -42,6 +56,15 @@ object DebugHooks {
             "settings_feel" -> { home(a); a.push(SettingsScreen(a), slide = false); a.push(SettingsPageScreen(a, SettingsPage.FEEL), slide = false) }
             "settings_updates" -> { home(a); a.push(SettingsScreen(a), slide = false); a.push(SettingsPageScreen(a, SettingsPage.UPDATES), slide = false) }
             "settings_help" -> { home(a); a.push(SettingsScreen(a), slide = false); a.push(SettingsPageScreen(a, SettingsPage.HELP), slide = false) }
+            "phone" -> { val h = home(a); h.postDelayed({ h.demoPhone() }, 500) }
+            "downloads" -> folder("Download")
+            "camera_grid" -> folder("DCIM/Camera")
+            "folder_menu" -> { val f = folder("Download"); f.postDelayed({ f.demoMenu() }, 900) }
+            "file_menu" -> { val f = folder("Download"); f.postDelayed({ f.demoHold("Lease 2026 signed.pdf") }, 1200) }
+            "trail" -> { val f = folder("Documents/Taxes 2025"); f.postDelayed({ f.demoTrail() }, 900) }
+            "new_folder" -> { val f = folder("Documents"); f.postDelayed({ f.demoNewFolder() }, 900) }
+            "empty" -> folder("Documents/Notes export")
+            "nested" -> { val f = folder(""); f.postDelayed({ f.demoOpen("Documents") }, 1200) }
             else -> a.note("No screen called $shot")
         }
     }

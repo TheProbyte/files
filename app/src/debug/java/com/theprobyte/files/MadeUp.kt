@@ -1,0 +1,144 @@
+package com.theprobyte.files
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Shader
+import android.graphics.pdf.PdfDocument
+import java.io.File
+import java.io.FileOutputStream
+import java.io.RandomAccessFile
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+import kotlin.random.Random
+
+/**
+ * Debug builds only: made-up files on the emulator's storage for the screenshots, laid out once. Photos
+ * are drawn here (skies, seas, hills), PDFs written with Android's own PdfDocument, an app file is Crate
+ * itself, and big videos and songs are empty files of the right size (no picture, so they show their glyph).
+ */
+object MadeUp {
+    private const val DAY = 86_400_000L
+    private val now = System.currentTimeMillis()
+
+    fun layOut(ctx: Context) {
+        if (!Access.granted()) return
+        val root = Folders.root
+        if (File(root, "DCIM/Camera/IMG_20261128_143022.jpg").exists()) return
+        try { make(ctx, root) } catch (e: Exception) { android.util.Log.w("MadeUp", "Couldn't lay out made-up files", e) }
+    }
+
+    private fun make(ctx: Context, root: File) {
+        val dl = dir(root, "Download")
+        pdf(File(dl, "Boarding pass LIS-AMS.pdf"), "Boarding pass", listOf("Lisbon to Amsterdam", "Seat 14A · Gate 32", "Boards 07:40"), 0.3)
+        pdf(File(dl, "Lease 2026 signed.pdf"), "Lease agreement", listOf("Flat 3, 12 Harbour Lane", "From 1 January 2026", "Signed by both"), 2.0)
+        pdf(File(dl, "Concert tickets.pdf"), "Two tickets", listOf("The Paper Kites", "Row F · Seats 11 and 12"), 5.0)
+        File(ctx.applicationInfo.sourceDir).copyTo(File(dl, "Crate-0.1.9.apk"), overwrite = true).setLastModified(now - (1.2 * DAY).toLong())
+        photo(File(dl, "wallpaper-dunes.jpg"), 7, 0.8)
+        text(File(dl, "Recipe - lemon tart.txt"), "Lemon tart\n\n3 lemons, 150 g sugar, 3 eggs, 100 g butter.\n", 9.0)
+        sparse(File(dl, "pixel-factory-image.zip"), 2_480_000_000L, 21.0)
+        zip(File(dl, "Holiday photos.zip"), 12.0)
+
+        val cam = dir(root, "DCIM/Camera")
+        val stamps = listOf("20261128_143022", "20261128_142911", "20261127_191544", "20261124_083012", "20261121_181504",
+            "20261121_180233", "20261119_124411", "20261115_160937", "20261112_071856", "20261108_174520", "20261103_115802", "20261030_093344")
+        for ((i, s) in stamps.withIndex()) photo(File(cam, "IMG_$s.jpg"), i + 1, i * 2.3 + 0.1)
+        sparse(File(cam, "VID_20261121_181504.mp4"), 48_200_000L, 14.0)
+        dir(root, "DCIM/.thumbnails")
+
+        val shots = dir(root, "Pictures/Screenshots")
+        for (i in 1..4) photo(File(shots, "Screenshot_2026112${i}-10${i}215.png"), 40 + i, i * 3.0, png = true)
+
+        val docs = dir(root, "Documents")
+        pdf(File(docs, "CV - 2026.pdf"), "Curriculum vitae", listOf("Designer and builder", "Lisbon"), 30.0)
+        text(File(docs, "Budget.csv"), "Month,Rent,Food\nOctober,950,320\nNovember,950,298\n", 4.0)
+        text(File(docs, "Ideas.md"), "# Ideas\n\n- A file manager in Bloom's colours\n", 1.5)
+        val taxes = dir(root, "Documents/Taxes 2025")
+        pdf(File(taxes, "Return 2025.pdf"), "Tax return 2025", listOf("Filed 28 April"), 220.0)
+        pdf(File(taxes, "Receipts January to June.pdf"), "Receipts", listOf("January to June"), 160.0)
+        dir(root, "Documents/Notes export")
+
+        val music = dir(root, "Music")
+        sparse(File(music, "Night drive.mp3"), 7_240_000L, 40.0)
+        sparse(File(music, "Rain on the roof.flac"), 31_800_000L, 60.0)
+        sparse(File(music, "01 Morning light.m4a"), 5_100_000L, 90.0)
+        dir(root, "Music/Podcasts")
+        sparse(File(dir(root, "Movies"), "Lisbon trip.mp4"), 384_000_000L, 25.0)
+        for (d in listOf("Download", "DCIM/Camera", "Pictures/Screenshots", "Documents", "Music", "Movies")) File(root, d).setLastModified(now - DAY)
+    }
+
+    private fun dir(root: File, path: String) = File(root, path).also { it.mkdirs() }
+
+    private fun age(f: File, days: Double) = f.setLastModified(now - (days * DAY).toLong())
+
+    private fun text(f: File, s: String, days: Double) { f.writeText(s); age(f, days) }
+
+    private fun sparse(f: File, size: Long, days: Double) {
+        RandomAccessFile(f, "rw").use { it.setLength(size) }
+        age(f, days)
+    }
+
+    /** A made-up photo: a sky fading into a sea or hills, a sun, a few soft clouds. */
+    private fun photo(f: File, seed: Int, days: Double, png: Boolean = false) {
+        val r = Random(seed * 7919)
+        val w = 960
+        val h = if (png) 2000 else 720
+        val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(b)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        val skies = listOf(
+            intArrayOf(0xFF2B4C7E.toInt(), 0xFFF2A65A.toInt()), intArrayOf(0xFF6FA8DC.toInt(), 0xFFE8F1F8.toInt()),
+            intArrayOf(0xFF3D2C5E.toInt(), 0xFFE36C5A.toInt()), intArrayOf(0xFF8FC1D4.toInt(), 0xFFF6E3B4.toInt()),
+            intArrayOf(0xFF1E3A5F.toInt(), 0xFF7FB2C9.toInt()), intArrayOf(0xFFF4B183.toInt(), 0xFFFBE7C6.toInt()))
+        val sky = skies[seed % skies.size]
+        p.shader = LinearGradient(0f, 0f, 0f, h * 0.65f, sky[0], sky[1], Shader.TileMode.CLAMP)
+        c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), p)
+        p.shader = null
+        p.color = 0xFFFFF1C9.toInt()
+        c.drawCircle(w * (0.2f + r.nextFloat() * 0.6f), h * (0.25f + r.nextFloat() * 0.2f), 40f + r.nextFloat() * 50f, p)
+        p.color = 0x55FFFFFF
+        repeat(3) { c.drawOval(r.nextFloat() * w, r.nextFloat() * h * 0.4f, r.nextFloat() * w + 200f, r.nextFloat() * h * 0.4f + 60f, p) }
+        val ground = listOf(0xFF2F6E73.toInt(), 0xFF5F7F3A.toInt(), 0xFF8C5A3C.toInt(), 0xFF24506E.toInt())[r.nextInt(4)]
+        p.color = ground
+        val path = android.graphics.Path()
+        path.moveTo(0f, h * 0.62f)
+        var x = 0f
+        while (x <= w) { path.lineTo(x, h * (0.58f + r.nextFloat() * 0.08f)); x += w / 6f }
+        path.lineTo(w.toFloat(), h.toFloat()); path.lineTo(0f, h.toFloat()); path.close()
+        c.drawPath(path, p)
+        p.color = 0x33000000
+        c.drawRect(0f, h * 0.8f, w.toFloat(), h.toFloat(), p)
+        FileOutputStream(f).use { b.compress(if (png) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG, 82, it) }
+        b.recycle()
+        age(f, days)
+    }
+
+    /** A one-page PDF with a heading and a few lines, written by Android's PdfDocument. */
+    private fun pdf(f: File, title: String, lines: List<String>, days: Double) {
+        val doc = PdfDocument()
+        val page = doc.startPage(PdfDocument.PageInfo.Builder(595, 842, 1).create())
+        val c = page.canvas
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        p.color = 0xFF1F2A44.toInt()
+        c.drawRect(0f, 0f, 595f, 120f, p)
+        p.color = 0xFFFFFFFF.toInt(); p.textSize = 34f; p.isFakeBoldText = true
+        c.drawText(title, 48f, 78f, p)
+        p.color = 0xFF333333.toInt(); p.textSize = 18f; p.isFakeBoldText = false
+        for ((i, l) in lines.withIndex()) c.drawText(l, 48f, 190f + i * 34f, p)
+        p.color = 0xFFDDDDDD.toInt()
+        for (i in 0..10) c.drawRect(48f, 340f + i * 30f, 547f - (i % 3) * 90f, 350f + i * 30f, p)
+        doc.finishPage(page)
+        FileOutputStream(f).use { doc.writeTo(it) }
+        doc.close()
+        age(f, days)
+    }
+
+    private fun zip(f: File, days: Double) {
+        ZipOutputStream(FileOutputStream(f)).use { z ->
+            for (i in 1..3) { z.putNextEntry(ZipEntry("beach-$i.txt")); z.write("A day at the beach, part $i\n".repeat(200).toByteArray()); z.closeEntry() }
+        }
+        age(f, days)
+    }
+}
