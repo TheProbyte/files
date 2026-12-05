@@ -7,8 +7,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
-import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.net.Uri
 import android.os.Process
 import android.os.storage.StorageManager
@@ -23,12 +21,15 @@ class AppInfo(
     val app: Long,
     /** What it keeps (its cache counted in), or -1 if Android won't say without Usage access. */
     val data: Long,
+    /** What it keeps that it can make again (part of [data]). */
     val cache: Long,
     /** When it was last opened, 0 if not in the last year, or -1 if Android won't say. */
     val lastUsed: Long,
     val installed: Long,
 ) {
     val total get() = app + data.coerceAtLeast(0L)
+    /** What it keeps that isn't cache: sign-ins, downloads, settings, its own files. */
+    val kept get() = (data - cache).coerceAtLeast(0L)
 }
 
 /**
@@ -84,15 +85,19 @@ object Apps {
         um.queryAndAggregateUsageStats(now - 365 * DAY, now).mapValues { (_, u) -> u.lastTimeUsed.coerceAtLeast(0L) }
     } catch (e: Exception) { emptyMap() }
 
-    /** The app's icon as a small picture, made off the main thread. */
-    fun icon(ctx: Context, pkg: String, px: Int): Bitmap? = try {
-        val dr = ctx.packageManager.getApplicationIcon(pkg)
-        val b = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
-        val c = Canvas(b)
-        dr.setBounds(0, 0, px, px)
-        dr.draw(c)
-        b
-    } catch (e: Exception) { null }
+    /** The app's own icon, read off the main thread (its mark is made from it: [AppMarks]). */
+    fun icon(ctx: Context, pkg: String): android.graphics.drawable.Drawable? =
+        try { ctx.packageManager.getApplicationIcon(pkg) } catch (e: Exception) { null }
+
+    /**
+     * Android's own "clear every app's cache" (it asks first): open to Crate because it has All files
+     * access. Each app's cache is what it can make again; nothing it keeps, no sign-ins, goes.
+     */
+    fun clearCaches(a: MainActivity): Boolean = try {
+        @Suppress("DEPRECATION")
+        a.startActivityForResult(Intent(StorageManager.ACTION_CLEAR_APP_CACHE), 41)
+        true
+    } catch (e: Exception) { false }
 
     /** Whether [pkg] is still on the phone (after Android's uninstaller has been). */
     fun there(ctx: Context, pkg: String): Boolean = try {

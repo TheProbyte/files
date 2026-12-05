@@ -2,10 +2,8 @@ package com.theprobyte.files
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.RectF
 import android.os.Handler
 import android.os.Looper
@@ -18,22 +16,26 @@ import android.widget.LinearLayout
 import java.util.concurrent.Executors
 
 /**
- * The apps you installed, grown out of Room's "Apps and Android": each with its icon, how much room it
- * takes and (with Usage access) when you last opened it, biggest first, or least used, or A to Z. Tap one:
- * Open, App info, and Uninstall (held; Android's own uninstaller asks before anything goes). Android itself,
- * and the apps it comes with, can't be removed, and it says so.
+ * The apps you installed, grown out of Room's "Apps and Android". At the top, what all of them take, in
+ * three parts: the apps themselves, what they keep (sign-ins, downloads, settings) and their cache (what
+ * they can make again), with the dock's button to clear every app's cache through Android (it asks first).
+ * Then each app, as Vault draws apps (its mark on glass, in its own colour), with its size, a bar in those
+ * three parts and when you last opened it; biggest first, or least used, or A to Z. Tap one: Open, App info
+ * (where its own cache or storage is cleared), and Uninstall (held; Android's own uninstaller asks before
+ * anything goes). Android itself, and the apps it comes with, can't be removed, and it says so.
  */
 @SuppressLint("ViewConstructor")
 class AppsScreen(host: MainActivity, from: RectF?, private val rest: Long) : GrowScreen(host, KEY, from) {
     private val title = Ui.title(context, "Apps", 34f)
     private val meta = Ui.text(context, "", 13.5f, Fonts.body, Retro.DIM).apply { fontFeatureSettings = "tnum" }
     private val askBox = Ui.vbox(context)
+    private val partsBox = Ui.vbox(context)
     private val sortBox = FrameLayout(context)
     private val rows = Ui.vbox(context)
     private val android = Ui.vbox(context)
+    private val clearButton = Ui.button(context, "Clear caches", glyph = Glyphs.G.SPARKLE) { clearCaches() }.apply { glyphColor = Retro.TEAL }
     private val main = Handler(Looper.getMainLooper())
     private val pool = Executors.newSingleThreadExecutor()
-    private val icons = HashMap<String, Bitmap>()
     private var apps: List<AppInfo> = emptyList()
     private var allowed = Apps.usageAllowed(host)
     private var sort = 0
@@ -42,8 +44,17 @@ class AppsScreen(host: MainActivity, from: RectF?, private val rest: Long) : Gro
     private var anchor: View? = null
     // An app sent to Android's uninstaller: when Crate is back, it's looked for again.
     private var leaving: AppInfo? = null
+    // Sent to Android's "clear every app's cache": how much cache there was, to say what came back.
+    private var cacheBefore = -1L
+    private var demoing = false
 
-    companion object { const val KEY = "apps" }
+    companion object {
+        const val KEY = "apps"
+        /** The three parts, the same colours everywhere on the page. */
+        val APP get() = Retro.withAlpha(Retro.INK, 0.5f)
+        val KEPT get() = Retro.MUSTARD
+        val CACHE get() = Retro.TEAL
+    }
 
     init {
         val col = page.content
@@ -55,6 +66,7 @@ class AppsScreen(host: MainActivity, from: RectF?, private val rest: Long) : Gro
         head.addView(meta, Ui.lp(top = (4 * d).toInt()))
         col.addView(head, Ui.lp())
         col.addView(askBox, Ui.lp(bottom = (12 * d).toInt()))
+        col.addView(partsBox, Ui.lp(bottom = (14 * d).toInt()))
         col.addView(sortBox, Ui.lp(bottom = (8 * d).toInt()))
         col.addView(rows, Ui.lp())
         col.addView(android, Ui.lp(top = (14 * d).toInt()))
@@ -64,6 +76,8 @@ class AppsScreen(host: MainActivity, from: RectF?, private val rest: Long) : Gro
         row.gravity = Gravity.CENTER_VERTICAL
         row.minimumHeight = (66 * d).toInt()
         row.addView(RoundButton(context, Glyphs.G.BACK) { host.pop() })
+        row.addView(clearButton, LinearLayout.LayoutParams(0, (52 * d).toInt(), 1f).apply { leftMargin = (12 * d).toInt() })
+        clearButton.visibility = View.GONE
         page.dock.addView(row, Ui.lp())
 
         ask()
@@ -88,6 +102,36 @@ class AppsScreen(host: MainActivity, from: RectF?, private val rest: Long) : Gro
         askBox.addView(card, Ui.lp())
     }
 
+    /** What all the apps take, in three parts, and what each part means. */
+    private fun parts() {
+        partsBox.removeAllViews()
+        if (!allowed || apps.isEmpty()) { partsBox.visibility = View.GONE; return }
+        partsBox.visibility = View.VISIBLE
+        val tiles = Ui.hbox(context)
+        val app = apps.sumOf { it.app }
+        val kept = apps.sumOf { it.kept }
+        val cache = apps.sumOf { it.cache }
+        for ((i, p) in listOf(Triple("The apps", app, APP), Triple("What they keep", kept, KEPT), Triple("Cache", cache, CACHE)).withIndex()) {
+            val t = Ui.vbox(context)
+            t.background = Glass(18 * d, d, null, Glass.Depth.WELL)
+            t.setPadding((12 * d).toInt(), (11 * d).toInt(), (10 * d).toInt(), (11 * d).toInt())
+            val top = Ui.hbox(context)
+            top.gravity = Gravity.CENTER_VERTICAL
+            top.addView(Dot(context, p.third), LinearLayout.LayoutParams((8 * d).toInt(), (8 * d).toInt()).apply { rightMargin = (6 * d).toInt() })
+            top.addView(Ui.text(context, p.first, 12f, Fonts.body, Retro.DIM).apply { isSingleLine = true; ellipsize = TextUtils.TruncateAt.END })
+            t.addView(top, Ui.lp())
+            t.addView(Ui.text(context, Sizes.words(p.second), 17f, Fonts.bodyMedium).apply { fontFeatureSettings = "tnum"; isSingleLine = true }, Ui.lp(top = (5 * d).toInt()))
+            tiles.addView(t, LinearLayout.LayoutParams(0, Ui.WRAP, 1f).apply {
+                if (i > 0) leftMargin = (4 * d).toInt(); if (i < 2) rightMargin = (4 * d).toInt()
+            })
+        }
+        partsBox.addView(tiles, Ui.lp().apply { leftMargin = (4 * d).toInt(); rightMargin = (4 * d).toInt() })
+        partsBox.addView(Ui.text(context, "What an app keeps is its own: sign-ins, downloads, settings. Clearing it (in its App info) " +
+            "starts the app over. Cache is what it can make again, so clearing it is safe.", 13f, Fonts.body, Retro.DIM).apply {
+            setPadding((10 * d).toInt(), (10 * d).toInt(), (10 * d).toInt(), 0)
+        }, Ui.lp())
+    }
+
     private fun sorts() {
         sortBox.removeAllViews()
         val names = if (allowed) listOf("Biggest", "Least used", "A to Z") else listOf("Biggest", "A to Z")
@@ -99,7 +143,7 @@ class AppsScreen(host: MainActivity, from: RectF?, private val rest: Long) : Gro
         if (pool.isShutdown) return
         pool.execute {
             val list = Apps.read(context)
-            main.post { if (isAttachedToWindow || first) { apps = list; show(fade = first); first = false } }
+            main.post { if ((isAttachedToWindow || first) && !demoing) { apps = list; show(fade = first); first = false; afterClear() } }
         }
     }
 
@@ -112,25 +156,30 @@ class AppsScreen(host: MainActivity, from: RectF?, private val rest: Long) : Gro
         }
     }
 
-    /** How many, how much, and how many lie unopened. */
+    /** How many, how much, and how many lie unopened; the dock's button says how much cache there is. */
     private fun said() {
         val idle = apps.count { Apps.idle(it) }
         meta.text = listOfNotNull("${apps.size} apps · ${Sizes.words(apps.sumOf { it.total })}", if (idle > 0) "$idle not opened in 3 months" else null).joinToString(" · ")
+        val cache = apps.sumOf { it.cache }
+        val can = allowed && cache > 0L
+        clearButton.text = "Clear every app's cache · ${Sizes.words(cache)}"
+        if (can != clearButton.isShown) Motion.show(clearButton, can)
     }
 
     private fun show(fade: Boolean) {
         val total = apps.sumOf { it.total }
         said()
+        parts()
         rows.removeAllViews()
-        val px = (42 * d).toInt()
+        val biggest = apps.maxOfOrNull { it.total } ?: 1L
         for (a in ordered()) {
-            val r = AppRow(context, a, icons[a.pkg])
+            val r = AppRow(context, a, biggest)
             r.setOnClickListener { v -> Buzz.buzz(v, Buzz.Kind.TICK); menuFor(a, v) }
             Ui.pressable(r, 0.98f)
             rows.addView(r, Ui.lp())
-            if (icons[a.pkg] == null && !pool.isShutdown) pool.execute {
-                val b = Apps.icon(context, a.pkg, px)
-                main.post { if (b != null) { icons[a.pkg] = b; r.icon(b) } }
+            if (AppMarks.ready(a.pkg) == null && !pool.isShutdown) pool.execute {
+                val icon = Apps.icon(context, a.pkg)
+                main.post { if (isAttachedToWindow && icon != null) AppMarks.want(a.pkg, icon, r) }
             }
         }
         if (apps.isEmpty()) rows.addView(Ui.text(context, "No apps of your own on the phone, only Android's", 15f, Fonts.body, Retro.DIM).apply {
@@ -154,7 +203,20 @@ class AppsScreen(host: MainActivity, from: RectF?, private val rest: Long) : Gro
         android.addView(box, Ui.lp())
     }
 
-    /** Tapped app: Open and App info across the top, Uninstall under them, held. */
+    /** Android's "clear every app's cache": it asks first; back here, the list is read again and says what came back. */
+    private fun clearCaches() {
+        cacheBefore = apps.sumOf { it.cache }
+        if (!Apps.clearCaches(host)) { cacheBefore = -1L; host.note("Android didn't offer that here: each app's App info can clear its own") }
+    }
+
+    private fun afterClear() {
+        if (cacheBefore < 0L) return
+        val back = cacheBefore - apps.sumOf { it.cache }
+        cacheBefore = -1L
+        if (back > 0L) host.note("Caches cleared: ${Sizes.words(back)} back")
+    }
+
+    /** Tapped app: Open and App info across the top; under them its cache or storage, then Uninstall, held. */
     private fun menuFor(a: AppInfo, v: View) {
         if (menu != null) return
         val r = Ui.rectIn(v, this)
@@ -165,7 +227,12 @@ class AppsScreen(host: MainActivity, from: RectF?, private val rest: Long) : Gro
             MenuPop.Row("Open", Glyphs.G.OPEN, Retro.MUSTARD) { Apps.open(host, a.pkg) },
             MenuPop.Row("App info", Glyphs.G.GEAR, Retro.TEAL) { Apps.info(host, a.pkg) },
         )
-        val rowsM = listOf(
+        val rowsM = listOfNotNull(
+            // Only Android may clear another app's things: its App info page, at Storage and cache.
+            if (a.data > 0L) MenuPop.Row("Clear its cache or storage", Glyphs.G.SPARKLE, Retro.TEAL, detail = Sizes.words(a.data)) {
+                Apps.info(host, a.pkg)
+                host.note("On its page: Storage and cache. Clear cache is safe; Clear storage starts the app over")
+            } else null,
             MenuPop.Row("Uninstall", Glyphs.G.TRASH, Retro.BRICK, holdMs = 700L, detail = Sizes.words(a.total)) { leaving = a; Apps.uninstall(host, a.pkg) },
         )
         lateinit var m: MenuPop
@@ -178,21 +245,22 @@ class AppsScreen(host: MainActivity, from: RectF?, private val rest: Long) : Gro
     }
 
     override fun shownAgain() {
-        // Back from Android's uninstaller, or its Usage access page.
+        // Back from Android's uninstaller, its Usage access page, or clearing caches.
         val gone = leaving
         leaving = null
         if (gone != null && !Apps.there(context, gone.pkg)) {
             apps = apps.filter { it.pkg != gone.pkg }
-            icons.remove(gone.pkg)
             for (i in 0 until rows.childCount) {
                 val r = rows.getChildAt(i) as? AppRow ?: continue
                 if (r.app.pkg == gone.pkg) { Motion.fadeAway(rows, r); break }
             }
             said()
+            parts()
             host.note("${gone.label} is gone: ${Sizes.words(gone.total)} back")
         }
         val now = Apps.usageAllowed(context)
         if (now != allowed) { allowed = now; ask(); sorts(); load() }
+        else if (cacheBefore >= 0L) load()
     }
 
     override fun onBack(): Boolean {
@@ -203,77 +271,88 @@ class AppsScreen(host: MainActivity, from: RectF?, private val rest: Long) : Gro
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
         pool.shutdownNow()
-        icons.clear()
+        AppMarks.forget()
     }
 
     // For screenshots (debug builds only).
     fun demoMenu() { (rows.getChildAt(0) as? AppRow)?.let { menuFor(it.app, it) } }
     /** Made-up apps (the emulator has none of its own), as if read, with Usage access as [usage]. */
     fun demo(list: List<AppInfo>, usage: Boolean) {
-        pool.shutdownNow()
+        demoing = true
         allowed = usage
         apps = list.sortedByDescending { it.total }
         ask(); sorts(); show(fade = true)
     }
 
-    /** One app: its icon, name, when it was last opened (or what it is), and its size on the right. */
-    private class AppRow(ctx: Context, val app: AppInfo, private var bmp: Bitmap?) : View(ctx) {
+    /** A dot in one of the three parts' colours. */
+    private class Dot(ctx: Context, private val color: Int) : View(ctx) {
+        private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        override fun onDraw(c: Canvas) { p.color = color; c.drawCircle(width / 2f, height / 2f, minOf(width, height) / 2f, p) }
+    }
+
+    /**
+     * One app: its tile, name, what it keeps or when it was last opened, its size on the right, and under
+     * the words a bar as long as its share of the biggest, in the three parts.
+     */
+    private class AppRow(ctx: Context, val app: AppInfo, private val biggest: Long) : View(ctx) {
         private val d = resources.displayMetrics.density
-        private val name = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Fonts.body; textSize = 15.5f * d * resources.configuration.fontScale; color = Retro.INK }
-        private val sub = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Fonts.body; textSize = 12.5f * d * resources.configuration.fontScale; color = Retro.DIM; fontFeatureSettings = "tnum" }
-        private val size = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Fonts.bodyMedium; textSize = 15f * d * resources.configuration.fontScale; color = Retro.INK; fontFeatureSettings = "tnum" }
-        private val pic = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
-        private val well = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Retro.withAlpha(Retro.INK, 0.08f) }
-        private val clip = Path()
+        private val fs = resources.configuration.fontScale
+        private val name = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Fonts.body; textSize = 15.5f * d * fs; color = Retro.INK }
+        private val sub = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Fonts.body; textSize = 12.5f * d * fs; color = Retro.DIM; fontFeatureSettings = "tnum" }
+        private val size = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Fonts.bodyMedium; textSize = 15f * d * fs; color = Retro.INK; fontFeatureSettings = "tnum" }
+        private val bar = Paint(Paint.ANTI_ALIAS_FLAG)
         private val r = RectF()
+        private val seg = RectF()
+        private val clip = android.graphics.Path()
         private val subText: String
         private val idle = Apps.idle(app)
-        private var iconA = 1f
         private val sizeText = Sizes.words(app.total)
 
         init {
             val used = Apps.said(app)
-            val parts = if (app.data >= 0L) "app ${Sizes.words(app.app)}, data ${Sizes.words(app.data)}" else null
-            subText = listOfNotNull(used, parts).joinToString(" · ").ifEmpty { "Installed " + Ago.say(app.installed) }
+            val keeps = if (app.data >= 0L) {
+                if (app.cache > 0L) "keeps ${Sizes.words(app.kept)}, cache ${Sizes.words(app.cache)}" else "keeps ${Sizes.words(app.kept)}"
+            } else null
+            subText = listOfNotNull(keeps, used).joinToString(" · ").replaceFirstChar { it.uppercase() }.ifEmpty { "Installed " + Ago.say(app.installed) }
             if (idle) sub.color = Retro.MUSTARD
             contentDescription = "${app.label}, $sizeText. $subText"
         }
 
-        fun icon(b: Bitmap) {
-            bmp = b
-            iconA = 0f
-            animate().cancel()
-            val a = android.animation.ValueAnimator.ofFloat(0f, 1f)
-            a.duration = 160L
-            a.addUpdateListener { iconA = it.animatedValue as Float; invalidate() }
-            a.start()
-        }
-
-        override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(MeasureSpec.getSize(w), (64 * d).toInt())
+        override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(MeasureSpec.getSize(w), (74 * d).toInt())
 
         override fun onDraw(c: Canvas) {
             val pad = 12 * d
-            val s = 42 * d
+            val s = 48 * d
             val top = (height - s) / 2
             r.set(pad, top, pad + s, top + s)
-            clip.reset(); clip.addRoundRect(r, 12 * d, 12 * d, Path.Direction.CW)
-            c.drawPath(clip, well)
-            val b = bmp
-            if (b != null) {
-                pic.alpha = (255 * iconA).toInt()
-                c.save(); c.clipPath(clip); c.drawBitmap(b, null, r, pic); c.restore()
-            } else {
-                // No icon (yet): its first letter in the well.
-                val l = app.label.take(1).uppercase()
-                c.drawText(l, r.centerX() - size.measureText(l) / 2, r.centerY() + size.textSize * 0.35f, size)
-            }
+            AppTile.draw(c, r, app.pkg, app.label, d)
             val sw = size.measureText(sizeText)
             val x = r.right + 14 * d
             val right = width - pad
-            c.drawText(sizeText, right - sw, height / 2f + size.textSize * 0.35f, size)
-            val room = right - sw - 14 * d - x
-            c.drawText(TextUtils.ellipsize(app.label, name, room, TextUtils.TruncateAt.END).toString(), x, height / 2f - 4 * d, name)
-            c.drawText(TextUtils.ellipsize(subText, sub, room, TextUtils.TruncateAt.END).toString(), x, height / 2f + sub.textSize + 2 * d, sub)
+            val mid = height / 2f
+            c.drawText(sizeText, right - sw, mid - 7 * d, size)
+            val room = right - sw - 12 * d - x
+            c.drawText(TextUtils.ellipsize(app.label, name, room, TextUtils.TruncateAt.END).toString(), x, mid - 7 * d, name)
+            c.drawText(TextUtils.ellipsize(subText, sub, right - x, TextUtils.TruncateAt.END).toString(), x, mid + 11 * d, sub)
+            // Its share of the biggest app, in three parts: the app, what it keeps, its cache.
+            val by = mid + 20 * d
+            val full = right - x
+            val len = (full * app.total.toFloat() / biggest.coerceAtLeast(1L)).coerceAtLeast(4 * d)
+            seg.set(x, by, x + full, by + 4 * d)
+            bar.color = Retro.withAlpha(Retro.INK, 0.06f)
+            c.drawRoundRect(seg, 2 * d, 2 * d, bar)
+            clip.reset(); clip.addRoundRect(RectF(x, by, x + len, by + 4 * d), 2 * d, 2 * d, android.graphics.Path.Direction.CW)
+            c.save(); c.clipPath(clip)
+            val t = app.total.coerceAtLeast(1L).toFloat()
+            var at = x
+            for ((part, col) in listOf(app.app to APP, app.kept to KEPT, app.cache to CACHE)) {
+                if (part <= 0L) continue
+                val w = len * part / t
+                bar.color = col
+                c.drawRect(at, by, at + w, by + 4 * d, bar)
+                at += w
+            }
+            c.restore()
         }
     }
 }
