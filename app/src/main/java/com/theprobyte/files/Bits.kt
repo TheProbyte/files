@@ -1,0 +1,270 @@
+package com.theprobyte.files
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+
+/** Children in rows that wrap, like words: chips under a title, swatches, label pills. */
+class Flow(ctx: Context, private val gapX: Int, private val gapY: Int) : ViewGroup(ctx) {
+    override fun onMeasure(wSpec: Int, hSpec: Int) {
+        val maxW = MeasureSpec.getSize(wSpec) - paddingLeft - paddingRight
+        var x = 0
+        var y = 0
+        var rowH = 0
+        var widest = 0
+        for (i in 0 until childCount) {
+            val c = getChildAt(i)
+            if (c.visibility == GONE) continue
+            c.measure(MeasureSpec.makeMeasureSpec(maxW, MeasureSpec.AT_MOST), MeasureSpec.UNSPECIFIED)
+            if (x > 0 && x + c.measuredWidth > maxW) { x = 0; y += rowH + gapY; rowH = 0 }
+            x += c.measuredWidth + gapX
+            widest = maxOf(widest, x - gapX)
+            rowH = maxOf(rowH, c.measuredHeight)
+        }
+        val h = if (childCount == 0) 0 else y + rowH
+        setMeasuredDimension(if (MeasureSpec.getMode(wSpec) == MeasureSpec.EXACTLY) MeasureSpec.getSize(wSpec) else widest + paddingLeft + paddingRight,
+            h + paddingTop + paddingBottom)
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        val maxW = r - l - paddingLeft - paddingRight
+        var x = 0
+        var y = 0
+        var rowH = 0
+        for (i in 0 until childCount) {
+            val c = getChildAt(i)
+            if (c.visibility == GONE) continue
+            if (x > 0 && x + c.measuredWidth > maxW) { x = 0; y += rowH + gapY; rowH = 0 }
+            c.layout(paddingLeft + x, paddingTop + y, paddingLeft + x + c.measuredWidth, paddingTop + y + c.measuredHeight)
+            x += c.measuredWidth + gapX
+            rowH = maxOf(rowH, c.measuredHeight)
+        }
+    }
+}
+
+/** A small glass chip: a line drawing and a few words ("Sat, 10:00 am", a label). Tappable when given [onTap]. */
+@SuppressLint("ViewConstructor")
+class Chip(ctx: Context, words: String, private val glyph: Glyphs.G?, private val dot: Int = 0, onTap: ((View) -> Unit)? = null) : View(ctx), Lit {
+    private val d = resources.displayMetrics.density
+    private val lens = Lens(d)
+    override val touch get() = lens.touch
+    private val text = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Fonts.body; textSize = 13.5f * d; color = Retro.withAlpha(Retro.INK, 0.86f) }
+    private val ink = Paint(Paint.ANTI_ALIAS_FLAG)
+    var words: String = words
+        set(v) { field = v; requestLayout(); invalidate() }
+    /** A time gone by (something late): words and drawing in brick. */
+    var past = false
+        set(v) { field = v; text.color = if (v) Retro.BRICK else Retro.withAlpha(Retro.INK, 0.86f); invalidate() }
+
+    init {
+        if (onTap != null) {
+            Ui.pressable(this, 0.94f)
+            setOnClickListener { Buzz.buzz(it, Buzz.Kind.TICK); onTap(it) }
+        }
+    }
+
+    private fun lead() = if (glyph != null || dot != 0) 22 * d else 0f
+
+    override fun onMeasure(w: Int, h: Int) =
+        setMeasuredDimension((12 * d + lead() + text.measureText(words) + 13 * d).toInt(), (32 * d).toInt())
+
+    override fun onDraw(c: Canvas) {
+        lens.setBounds(0, 0, width, height)
+        lens.draw(c)
+        val cy = height / 2f
+        if (glyph != null) {
+            ink.color = if (dot != 0) dot else if (past) Retro.BRICK else Retro.withAlpha(Retro.INK, 0.8f)
+            ink.strokeWidth = 1.7f * d
+            Glyphs.draw(c, glyph, 12 * d + 8 * d, cy, 15 * d, ink)
+        } else if (dot != 0) {
+            ink.style = Paint.Style.FILL
+            ink.color = dot
+            c.drawCircle(12 * d + 5 * d, cy, 4 * d, ink)
+        }
+        c.drawText(words, 12 * d + lead(), cy + text.textSize * 0.35f, text)
+    }
+}
+
+/** A round tick box: a ring, or filled teal with a check that draws itself in when ticked. */
+class CheckCircle(ctx: Context) : View(ctx) {
+    private val d = resources.displayMetrics.density
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val spring = Motion.press(0f)
+    private var run: Motion.Runner? = null
+    var checked = false
+        private set
+    /** In a numbered list: "3." in place of the circle (dimmed once ticked). */
+    var number: String? = null
+        set(v) { if (field != v) { field = v; invalidate() } }
+
+    fun set(on: Boolean, animate: Boolean) {
+        if (on == checked && animate && spring.value == (if (on) 1f else 0f)) return
+        checked = on
+        run?.cancel()
+        if (!animate || !Motion.on) { spring.snap(if (on) 1f else 0f); invalidate(); return }
+        spring.to(if (on) 1f else 0f)
+        run = Motion.run(this, spring, { invalidate() })
+    }
+
+    override fun onMeasure(w: Int, h: Int) = setMeasuredDimension((40 * d).toInt(), (40 * d).toInt())
+
+    override fun onDraw(c: Canvas) {
+        val k = spring.value.coerceIn(0f, 1.2f)
+        val cx = width / 2f
+        val cy = height / 2f
+        number?.let { n ->
+            p.style = Paint.Style.FILL
+            p.typeface = Fonts.mono
+            p.textSize = 15 * d
+            p.textAlign = Paint.Align.CENTER
+            p.color = Retro.blend(Retro.withAlpha(Retro.INK, 0.75f), Retro.withAlpha(Retro.TEAL, 0.9f), k.coerceIn(0f, 1f))
+            c.drawText(n, cx, cy + 5 * d, p)
+            return
+        }
+        val r = 10.5f * d
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = 1.6f * d
+        p.color = Retro.withAlpha(Retro.INK, 0.45f * (1f - k.coerceAtMost(1f)))
+        c.drawCircle(cx, cy, r, p)
+        if (k > 0.01f) {
+            p.style = Paint.Style.FILL
+            p.color = Retro.TEAL
+            c.drawCircle(cx, cy, r * (0.6f + 0.4f * k), p)
+            p.color = Retro.BG
+            p.strokeWidth = 2.4f * d
+            Glyphs.drawCheck(c, cx, cy, 15 * d, p, k.coerceIn(0f, 1f))
+        }
+    }
+}
+
+/**
+ * A round glass button that's held, not tapped (moving a note to the trash): a ring fills around it
+ * while you hold; let go early and it drains, with a word on how to use it.
+ */
+@SuppressLint("ViewConstructor")
+class HoldRound(ctx: Context, private val glyph: Glyphs.G, private val accent: Int, private val ms: Long, private val hint: () -> Unit,
+                private val onArmed: () -> Unit) : View(ctx), Lit {
+    private val d = resources.displayMetrics.density
+    private val lens = Lens(d)
+    override val touch get() = lens.touch
+    private val ink = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
+    private val r = RectF()
+    private var k = 0f
+    private var start = 0L
+    private var holding = false
+    var size = 52
+    private val tick = object : Runnable {
+        override fun run() {
+            if (!holding) return
+            k = ((System.currentTimeMillis() - start - 120L).toFloat() / ms).coerceIn(0f, 1f)
+            invalidate()
+            if (k >= 1f) {
+                holding = false
+                Buzz.buzz(this@HoldRound, Buzz.Kind.LONG)
+                onArmed()
+                drainLater()
+            } else postOnAnimation(this)
+        }
+    }
+
+    init { post { if (contentDescription == null) contentDescription = Glyphs.said(glyph) } }
+
+    override fun onMeasure(w: Int, h: Int) = setMeasuredDimension((size * d).toInt(), (size * d).toInt())
+
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                holding = true; start = System.currentTimeMillis()
+                Motion.squeeze(this, 0.9f); Press.light(this, e.x, e.y, true)
+                Buzz.buzz(this, Buzz.Kind.SOFT)
+                postOnAnimation(tick)
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                Motion.squeeze(this, 1f); Press.light(this, e.x, e.y, false)
+                if (holding) {
+                    holding = false
+                    if (e.actionMasked == MotionEvent.ACTION_UP && k < 0.3f) hint()
+                    drainLater()
+                }
+            }
+        }
+        return true
+    }
+
+    private fun drainLater() {
+        val from = k
+        val a = android.animation.ValueAnimator.ofFloat(from, 0f)
+        a.duration = 220
+        a.addUpdateListener { k = it.animatedValue as Float; invalidate() }
+        a.start()
+    }
+
+    override fun onDraw(c: Canvas) {
+        val cx = width / 2f; val cy = height / 2f
+        val rad = minOf(cx, cy)
+        lens.setBounds((cx - rad).toInt(), (cy - rad).toInt(), (cx + rad).toInt(), (cy + rad).toInt())
+        lens.lit = k
+        lens.draw(c)
+        ink.color = Retro.blend(Retro.INK, Lens.on(accent), k)
+        ink.strokeWidth = 2.1f * d
+        Glyphs.draw(c, glyph, cx, cy, 22 * d, ink)
+        if (k > 0.01f) {
+            ring.strokeWidth = 2.5f * d
+            ring.color = accent
+            r.set(cx - rad + 2 * d, cy - rad + 2 * d, cx + rad - 2 * d, cy + rad - 2 * d)
+            c.drawArc(r, -90f, 360f * k, false, ring)
+        }
+    }
+}
+
+/** A path for a rounded rectangle, made once and reused. */
+fun Path.round(r: RectF, rad: Float) { reset(); addRoundRect(r, rad, rad, Path.Direction.CW) }
+
+/** An empty place's mark: its glyph in a soft round well, breathing in once when it appears. */
+class EmptyMark(ctx: Context) : View(ctx) {
+    private val d = resources.displayMetrics.density
+    private val well = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val line = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val grow = Motion.bloom(1f)
+    private var run: Motion.Runner? = null
+    var glyph = Glyphs.G.FOLDER
+        set(v) { if (field != v) { field = v; invalidate() } }
+
+    /** Swells into place (on the bloom spring). */
+    fun breathe() {
+        run?.cancel()
+        if (!Motion.on) { grow.snap(1f); invalidate(); return }
+        grow.snap(0.82f)
+        grow.to(1f)
+        run = Motion.run(this, grow, { invalidate() })
+    }
+
+    override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(MeasureSpec.getSize(w), (96 * d).toInt())
+
+    override fun onDraw(c: Canvas) {
+        val k = grow.value
+        val cx = width / 2f
+        val cy = height / 2f
+        c.save()
+        c.scale(k, k, cx, cy)
+        well.style = Paint.Style.FILL
+        well.color = Retro.withAlpha(Retro.INK, 0.045f)
+        c.drawCircle(cx, cy, 38 * d, well)
+        well.style = Paint.Style.STROKE
+        well.strokeWidth = 1f * d
+        well.color = Retro.withAlpha(Retro.INK, 0.08f)
+        c.drawCircle(cx, cy, 38 * d, well)
+        line.color = Retro.withAlpha(Retro.DIM, 0.9f)
+        line.strokeWidth = 1.8f * d
+        Glyphs.draw(c, glyph, cx, cy, 34 * d, line)
+        c.restore()
+    }
+}
