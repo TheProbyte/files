@@ -52,8 +52,10 @@ object Preview {
  * the words of a text file. The dock: back, More (details, its folder, Move to trash held), Share, and Open with for another app.
  */
 @SuppressLint("ViewConstructor")
-class PreviewScreen(host: MainActivity, private val items: List<Item>, start: Int, from: RectF?) :
-    GrowScreen(host, items[start].path, from, bottomAlign = false) {
+class PreviewScreen(host: MainActivity, list: List<Item>, start: Int, from: RectF?) :
+    GrowScreen(host, list[start].path, from, bottomAlign = false) {
+    /** What it shows, in order (one renamed from its details takes its new name here too). */
+    private val items = list.toMutableList()
     private var at = start
     private val item get() = items[at]
     private val photo = item.kind == Kind.PHOTO
@@ -108,7 +110,11 @@ class PreviewScreen(host: MainActivity, private val items: List<Item>, start: In
         val it = item
         val f = it.file
         val rows = listOfNotNull(
-            MenuPop.Row("Details", Glyphs.G.FILE) { val s = DetailsSheet(host, it); addView(s, LayoutParams(Ui.MATCH, Ui.MATCH)); s.open() },
+            MenuPop.Row("Details", Glyphs.G.FILE) {
+                val i = at
+                val s = DetailsSheet(host, it) { nf -> if (i in items.indices) { items[i] = Item.of(nf); if (i == at) { said(); rekey(nf.path) } } }
+                addView(s, LayoutParams(Ui.MATCH, Ui.MATCH)); s.open()
+            },
             f.parentFile?.let { p -> MenuPop.Row("Show in ${Folders.nameOf(p)}", Glyphs.G.FOLDER) { host.push(FolderScreen(host, p, null).apply { focus = f.path }) } },
             MenuPop.Row("Move to trash", Glyphs.G.TRASH, Retro.BRICK, holdMs = 700L) { Jobs.trash(host, listOf(f)) {}; host.pop() },
         )

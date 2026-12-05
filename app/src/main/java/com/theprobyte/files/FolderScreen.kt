@@ -363,33 +363,13 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
     /** Everything about it, in a sheet. */
     private fun details(it: Item) {
         if (sheetOpen()) return
-        showSheet(DetailsSheet(host, it))
+        showSheet(DetailsSheet(host, it) { load(cascade = false) })
     }
     fun demoDetails(name: String) { items.firstOrNull { i -> i.name == name }?.let { details(it) } }
 
     private fun rename(it: Item) {
         if (sheetOpen()) return
-        val was = it.file
-        showSheet(NameSheet(host, "Rename", it.name, "Rename") { name ->
-            // Beside where it is (in a kind's list, that's its own folder, not this one).
-            val to = File(was.parentFile ?: dir, name)
-            when {
-                name == it.name -> null
-                to.exists() && !to.path.equals(was.path, ignoreCase = true) -> "There's already something called that here"
-                !was.renameTo(to) -> "Android didn't let Crate rename it"
-                else -> {
-                    movedPin(was, to)
-                    load(cascade = false)
-                    host.undo.show("Renamed to $name") {
-                        // Never over something new that took the old name meanwhile.
-                        if (was.exists()) host.note("Something new is called ${was.name} now, so it stays $name")
-                        else if (to.renameTo(was)) movedPin(to, was)
-                        load(cascade = false)
-                    }
-                    null
-                }
-            }
-        })
+        showSheet(NameSheet(host, "Rename", it.name, "Rename") { name -> Rename.one(host, it.file, name) { load(cascade = false) } })
     }
 
     /**
@@ -424,11 +404,7 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
         })
     }
 
-    /** A pinned folder that's renamed stays pinned. */
-    private fun movedPin(from: File, to: File) {
-        val p = prefs.pinned
-        if (from.path in p) prefs.pinned = p.map { if (it == from.path) to.path else it }
-    }
+    private fun movedPin(from: File, to: File) = Rename.movedPin(host, from, to)
 
     private fun showSheet(s: Sheet) {
         sheet = s
@@ -758,13 +734,7 @@ class NameSheet(private val host: MainActivity, heading: String, start: String, 
 
     private fun tryDone() {
         val name = field.text.toString().trim()
-        val wrong = when {
-            name.isEmpty() -> "It needs a name"
-            name == "." || name == ".." -> "That name is kept for Android"
-            name.contains('/') || name.contains('\u0000') -> "A name can't have a / in it"
-            name.toByteArray().size > 255 -> "That's too long for a name"
-            else -> done(name)
-        }
+        val wrong = Rename.check(name) ?: done(name)
         if (wrong == null) { host.hideKeyboard(); close(); return }
         why.text = wrong
         why.visibility = View.VISIBLE
