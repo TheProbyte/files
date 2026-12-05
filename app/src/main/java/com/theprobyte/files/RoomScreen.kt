@@ -85,6 +85,8 @@ class RoomScreen(host: MainActivity, from: RectF?) : GrowScreen(host, KEY, from)
             kinds.addView(v, Ui.lp())
         }
         kinds.addView(kindRow(Retro.withAlpha(Retro.INK, 0.3f), "Apps and Android", null, Sizes.words(rest), null), Ui.lp())
+        // Opening, the kinds rise in one after another as the bar fills.
+        if (first) Motion.enter((0 until kinds.childCount).map { kinds.getChildAt(it) }, step = 40L)
 
         // The biggest files anywhere on the phone, worked out away from the main thread.
         val all = s.shelves.values.flatMap { it.items }
