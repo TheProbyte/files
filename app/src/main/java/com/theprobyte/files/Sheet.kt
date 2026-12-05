@@ -285,6 +285,20 @@ open class SpringScroll(ctx: Context) : ScrollView(ctx) {
     /** Past the top: how far ([over], in pixels) and whether it was just let go. */
     var onPull: ((Float, Boolean) -> Unit)? = null
 
+    /**
+     * How far down a pull past the top can leave what's in it (home: everything lower, nearer the thumb);
+     * 0 where it always springs back. Pulled past a little of it and let go, it stays there ([rest]) until
+     * it's pushed back up, the space above it is tapped, or [unrest].
+     */
+    var restAt: () -> Float = { 0f }
+    /** Where it sits now: 0, or lowered to [restAt]. */
+    var rest = 0f
+        private set
+    /** Lowered (true) or back in its place (false). */
+    var onRest: ((Boolean) -> Unit)? = null
+    private var moved = false
+    private var pastKeep = false
+
     init { overScrollMode = OVER_SCROLL_NEVER }
 
     /**
@@ -340,10 +354,25 @@ open class SpringScroll(ctx: Context) : ScrollView(ctx) {
 
     private fun canMove() = canScrollVertically(-1) || canScrollVertically(1)
 
+    /** Lowered, the page follows the thumb up one to one (and gives below where it rests). */
+    private fun offset(r: Float): Float = if (rest > 0f) rest + (if (r <= 0f) r else give(r)) else give(r)
+    private fun unoffset(o: Float): Float = if (rest > 0f) (o - rest).let { if (it <= 0f) it else ungive(it) } else ungive(o)
+
+    /** How far a pull has to go to stay lowered. */
+    private fun keepAt(r: Float) = minOf(r * 0.3f, 80 * d)
+
+    /** Back in its place, gliding. */
+    fun unrest() {
+        if (rest == 0f) return
+        rest = 0f
+        onRest?.invoke(false)
+        springBack(0f)
+    }
+
     override fun onInterceptTouchEvent(e: MotionEvent): Boolean {
         if (e.actionMasked == MotionEvent.ACTION_DOWN) { downX = e.x; downY = e.y; lastY = e.y; touching = true }
-        // Something that can't scroll still gives when it's dragged.
-        if (!canMove() && e.actionMasked == MotionEvent.ACTION_MOVE) {
+        // Something that can't scroll still gives when it's dragged (and lowered, it's moved, not scrolled).
+        if ((!canMove() || over != 0f) && e.actionMasked == MotionEvent.ACTION_MOVE) {
             val dy = e.y - downY
             if (abs(dy) > slop && abs(dy) > abs(e.x - downX)) { lastY = e.y; return true }
         }
@@ -356,14 +385,34 @@ open class SpringScroll(ctx: Context) : ScrollView(ctx) {
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 touching = true
+                moved = false
+                downX = e.x; downY = e.y
                 lastY = e.y
                 back?.cancel()
                 back = null
-                if (over != 0f) { pulling = true; raw = ungive(over) }
+                if (over != 0f) { pulling = true; raw = unoffset(over) }
             }
             MotionEvent.ACTION_MOVE -> {
                 val dy = e.y - lastY
                 lastY = e.y
+                if (abs(e.y - downY) > slop || abs(e.x - downX) > slop) moved = true
+                // Caught (by a tile, say) while lowered or springing: carry on from where it is.
+                if (!pulling && over != 0f) { pulling = true; raw = unoffset(over) }
+                if (pulling && rest > 0f) {
+                    raw += dy
+                    if (offset(raw) <= 0f) {
+                        // Pushed all the way back up: in its place again, and it scrolls from here.
+                        rest = 0f
+                        onRest?.invoke(false)
+                        pulling = false
+                        put(0f)
+                        val down = MotionEvent.obtain(e)
+                        down.action = MotionEvent.ACTION_DOWN
+                        super.onTouchEvent(down)
+                        down.recycle()
+                    } else put(offset(raw))
+                    return true
+                }
                 if (pulling) {
                     val was = raw
                     raw += dy
@@ -375,7 +424,15 @@ open class SpringScroll(ctx: Context) : ScrollView(ctx) {
                         down.action = MotionEvent.ACTION_DOWN
                         super.onTouchEvent(down)
                         down.recycle()
-                    } else put(give(raw))
+                    } else {
+                        put(give(raw))
+                        // Where it can rest lower, a tick says it will stay once let go.
+                        val r = restAt()
+                        if (r > 0f) {
+                            val past = over > keepAt(r)
+                            if (past != pastKeep) { pastKeep = past; if (past) Buzz.buzz(this, Buzz.Kind.TICK) }
+                        }
+                    }
                     return true
                 }
                 if ((dy > 0f && !canScrollVertically(-1)) || (dy < 0f && !canScrollVertically(1))) {
@@ -388,8 +445,17 @@ open class SpringScroll(ctx: Context) : ScrollView(ctx) {
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 touching = false
                 pulling = false
+                pastKeep = false
                 if (over != 0f) {
                     if (over > 0f) onPull?.invoke(over, true)
+                    val r = restAt()
+                    val keep = when {
+                        r <= 0f || e.actionMasked == MotionEvent.ACTION_CANCEL && rest == 0f -> false
+                        // Lowered, a tap on the space above puts it back.
+                        rest > 0f -> moved && over > r * 0.6f
+                        else -> over > keepAt(r)
+                    }
+                    if (keep != (rest > 0f)) { rest = if (keep) r else 0f; onRest?.invoke(keep); if (keep) Buzz.buzz(this, Buzz.Kind.SOFT) }
                     springBack(0f)
                 }
             }
@@ -401,7 +467,7 @@ open class SpringScroll(ctx: Context) : ScrollView(ctx) {
         back?.cancel()
         val s = if (speed == 0f) Motion.sheet(over) else Motion.arrive(over)
         if (speed != 0f) s.snap(over, speed)
-        s.to(0f)
+        s.to(rest)
         back = Motion.run(this, s, { v -> put(v) }, { back = null })
     }
 
