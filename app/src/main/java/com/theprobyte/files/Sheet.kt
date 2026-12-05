@@ -114,7 +114,10 @@ class Page(ctx: Context, bottomAlign: Boolean = true) : FrameLayout(ctx) {
         // What scrolls out at the top fades away softly instead of being cut off (the dock does the bottom).
         scroll.isVerticalFadingEdgeEnabled = true
         scroll.setFadingEdgeLength((48 * d).toInt())
-        scroll.isFillViewport = true
+        // Fills the screen (so a short page can sit low) through the holder's least height, not ScrollView's
+        // own filling: that measures against the whole height, dock and all, and squeezed a page about a
+        // screen tall into the room above the dock, cutting off its end with nothing to scroll.
+        scroll.fills = true
         scroll.clipToPadding = false
         scroll.addView(holder, LayoutParams(Ui.MATCH, Ui.WRAP))
         addView(scroll, LayoutParams(Ui.MATCH, Ui.MATCH))
@@ -271,6 +274,18 @@ class Page(ctx: Context, bottomAlign: Boolean = true) : FrameLayout(ctx) {
  * an end bounces a little. [onPull] hears how far past the top it's pulled, and when it's let go.
  */
 open class SpringScroll(ctx: Context) : ScrollView(ctx) {
+    /** What it holds is at least as tall as the room it shows (above its padding, so above the dock). */
+    var fills = false
+
+    override fun onMeasure(w: Int, h: Int) {
+        val c = getChildAt(0)
+        if (fills && c != null && MeasureSpec.getMode(h) != MeasureSpec.UNSPECIFIED) {
+            val want = (MeasureSpec.getSize(h) - paddingTop - paddingBottom).coerceAtLeast(0)
+            if (c.minimumHeight != want) c.minimumHeight = want
+        }
+        super.onMeasure(w, h)
+    }
+
     /** Told each time it scrolls (its own, so they go with it: the window's would outlive the screen). */
     private val heard = ArrayList<() -> Unit>()
     fun onScrolled(f: () -> Unit) { heard.add(f) }
