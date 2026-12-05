@@ -250,8 +250,9 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
     private fun setSort(by: Int) {
         if (by == prefs.sort) return
         prefs.sort = by
-        list.set(Order.sort(items, by), gridHere, cascade = true)
+        // The rows glide to their new places, so you can see what went where.
         items = Order.sort(items, by)
+        list.set(items, gridHere, cascade = false)
     }
 
     private fun setHidden(on: Boolean) {
