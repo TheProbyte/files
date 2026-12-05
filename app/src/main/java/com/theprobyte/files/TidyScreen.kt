@@ -239,7 +239,8 @@ class TidyReview(host: MainActivity, private val found: Tidy.Found, from: RectF?
     private val goesSize = Ui.text(context, "", 12.5f, Fonts.body, Retro.DIM).apply { fontFeatureSettings = "tnum" }
     private val list = TidyList(context, found)
     private val button = HoldPill(context, "", Retro.BRICK, 1000L, { host.note(it) }) { go() }.apply { glyph = Glyphs.G.TRASH }
-    private val sizeButton = RoundButton(context, Glyphs.G.ROWS) { toggleSize() }
+    private val sizeButton = RoundButton(context, Glyphs.G.ROWS) { openView() }
+    private var menu: MenuPop? = null
     private val hint = Ui.text(context, "", 12.5f, Fonts.body, Retro.DIM)
     private var tossing = false
 
@@ -273,7 +274,7 @@ class TidyReview(host: MainActivity, private val found: Tidy.Found, from: RectF?
         // Pictures (copies of photos, bursts, screenshots) come big; files and folders as lines.
         val pics = found.picks.count { Thumbs.can(it.asItem()) }
         list.big = pics > 0 && pics * 2 >= found.picks.size
-        sizeButton.visibility = if (pics > 0) View.VISIBLE else View.GONE
+        Hold.attach(sizeButton) { _, _ -> Buzz.buzz(sizeButton, Buzz.Kind.LONG); openView() }
         sized()
 
         list.changed = { said() }
@@ -297,16 +298,37 @@ class TidyReview(host: MainActivity, private val found: Tidy.Found, from: RectF?
         return t
     }
 
-    /** Big pictures or lines: the dock's button shows the other, and the words say how to use them. */
+    /** The dock's view button shows how the list looks now; the words say how to use it. */
     private fun sized() {
-        sizeButton.glyph = if (list.big) Glyphs.G.ROWS else Glyphs.G.GRID
-        sizeButton.contentDescription = if (list.big) "Show as lines" else "Show big pictures"
+        sizeButton.glyph = if (list.big) Glyphs.G.GRID else Glyphs.G.ROWS
+        sizeButton.contentDescription = "How they're shown"
         sizeButton.invalidate()
         hint.text = "Tap one to change it. Hold one to see it full size and swipe through the rest."
     }
 
-    private fun toggleSize() {
-        Motion.retell(listOf(list)) { list.big = !list.big; sized() }
+    private fun setBig(on: Boolean) {
+        if (list.big == on) return
+        Motion.retell(listOf(list)) { list.big = on; sized() }
+    }
+
+    /** Big pictures, lines, or one by one (swiping, a card at a time). */
+    private fun openView(): MenuPop? {
+        if (menu != null) return null
+        val tiles = listOf(
+            MenuPop.Row("Big", Glyphs.G.GRID, Retro.TEAL) { setBig(true) },
+            MenuPop.Row("Lines", Glyphs.G.ROWS, Retro.MUSTARD) { setBig(false) },
+            MenuPop.Row("One by one", Glyphs.G.CARD, Retro.ORANGE) { oneByOne() },
+        )
+        val m = MenuPop(context, sizeButton, emptyList(), { host.note(it) }, { menu = null; Motion.blurBehind(page, false) }, tiles)
+        menu = m
+        Motion.blurBehind(page, true)
+        m.open(this)
+        return m
+    }
+
+    /** A card at a time: right keeps, left sends it to the trash. */
+    private fun oneByOne() {
+        host.push(TidySwipe(host, found, Ui.rectIn(sizeButton, this)))
     }
 
     /** Held: shown full size, grown out of its tile, and the rest of the review a swipe away. */
@@ -368,20 +390,23 @@ class TidyReview(host: MainActivity, private val found: Tidy.Found, from: RectF?
 
     // ---- Growing a look out of a tile (and back into the one swiped to) ----
 
-    override fun spotOf(key: String): RectF? = list.spotOf(key)?.let { r -> val at = Ui.rectIn(list, this); r.offset(at.left, at.top); if (r.bottom < 0 || r.top > height) null else r }
-    override fun drawSpot(key: String, c: Canvas): Boolean = list.drawSpot(key, c)
-    override fun lift(key: String?) { list.lifted = key }
-    override fun shownAgain() { list.invalidate() }
+    override fun spotOf(key: String): RectF? = if (key == TidySwipe.KEY) Ui.rectIn(sizeButton, this) else list.spotOf(key)?.let { r -> val at = Ui.rectIn(list, this); r.offset(at.left, at.top); if (r.bottom < 0 || r.top > height) null else r }
+    override fun drawSpot(key: String, c: Canvas): Boolean = if (key == TidySwipe.KEY) { sizeButton.draw(c); true } else list.drawSpot(key, c)
+    override fun lift(key: String?) { list.lifted = key; sizeButton.alpha = if (key == TidySwipe.KEY) 0f else 1f }
+    // Back from one by one (or a look): every choice made there shows here.
+    override fun shownAgain() { list.invalidate(); said() }
 
     // For screenshots (debug builds only).
     fun demoToggle(i: Int) = list.demoToggle(i)
     fun demoLines() { list.big = false; sized() }
+    fun demoOneByOne() = oneByOne()
+    fun demoView() = openView()
     fun demoToss() { go() }
     fun demoTrashAll() = list.demoTrashAll()
     fun demoLook(i: Int) = list.demoLook(i)
 }
 
-private fun Tidy.Pick.asItem() = Item(file, file.name, dir, size, modified, if (dir) Kind.FOLDER else Kind.of(file.name))
+internal fun Tidy.Pick.asItem() = Item(file, file.name, dir, size, modified, if (dir) Kind.FOLDER else Kind.of(file.name))
 
 /**
  * A review's list, drawn on one canvas (a chore can find thousands): each bunch's name with Keep all and
