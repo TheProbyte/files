@@ -221,8 +221,8 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
             else MenuPop.Row(if (pinned) "Unpin" else "Pin", if (pinned) Glyphs.G.PIN_FILLED else Glyphs.G.PIN, Retro.MUSTARD) { pin(dir, !pinned) },
             MenuPop.Row("Settings", Glyphs.G.GEAR, Retro.ORANGE) { host.push(SettingsScreen(host)) },
         )
-        val rows = Order.NAMES.mapIndexed { i, n ->
-            MenuPop.Row(n, Glyphs.G.SORT, on = i == prefs.sort) { setSort(i) }
+        val rows = (if (items.isEmpty()) emptyList() else listOf(MenuPop.Row("Select", Glyphs.G.CHECK) { startPickNone() })) + Order.NAMES.mapIndexed { i, n ->
+            MenuPop.Row(n, Glyphs.G.SORT, on = i == prefs.sort, gap = i == 0 && items.isNotEmpty()) { setSort(i) }
         }
         return showMenu(MenuPop(context, menuButton, rows, { host.note(it) }, { closed() }, tiles))
     }
@@ -514,6 +514,14 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
         picks.clear()
         picks.add(first.path)
         Buzz.buzz(list, Buzz.Kind.CONFIRM)
+        picked()
+    }
+
+    /** Picking with nothing picked yet: tap rows, or hold one and slide. */
+    private fun startPickNone() {
+        oneFor = null
+        picking = true
+        picks.clear()
         picked()
     }
 
