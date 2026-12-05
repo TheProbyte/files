@@ -571,6 +571,8 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
         val chosen = items.filter { it.path in picks }
         val bytes = chosen.filter { !it.dir }.sumOf { it.size }
         val folders = chosen.count { it.dir }
+        // Picking over, the row fades out still saying what it said.
+        if (!picking) { dock(); return }
         // "3 picked", and under it how big, how many folders, and a word if one is Android's own.
         pickWords.text = if (picks.isEmpty()) "Pick some" else "${picks.size} picked"
         // Under it, short: a word if one of Android's own folders is picked, else how big.
