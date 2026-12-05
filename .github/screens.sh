@@ -90,6 +90,8 @@ for s in welcome home menu photos documents phone downloads camera_grid folder_m
 done
 # Room's apps (made up: the emulator has none of its own), with and without Usage access, and one's menu.
 for s in apps apps_ask apps_menu; do shot "$s" 6; done
+# Tidy up: its cards, then three reviews (copies; chat media; old screenshots with one changed to stay).
+for s in tidy tidy_copies tidy_chat tidy_shots; do shot "$s" 7; done
 # A video playing in Crate, then paused a little way in (its slider and times showing).
 shot video_playing 5
 shot video 8

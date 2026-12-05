@@ -103,6 +103,15 @@ object DebugHooks {
                     }, 200)
                 }, 1400) }, 600)
             }
+            "tidy" -> { val h = home(a); h.postDelayed({ h.demoTidy() }, 600) }
+            "tidy_copies", "tidy_chat", "tidy_shots" -> {
+                val h = home(a)
+                h.postDelayed({ h.demoTidy(); h.postDelayed({
+                    val ch = when (shot) { "tidy_copies" -> Tidy.Chore.DUPLICATES; "tidy_chat" -> Tidy.Chore.CHAT; else -> Tidy.Chore.SCREENSHOTS }
+                    (a.top() as? TidyScreen)?.demoOpen(ch)
+                    if (shot == "tidy_shots") h.postDelayed({ (a.top() as? TidyReview)?.demoToggle(1) }, 1600)
+                }, 1200) }, 600)
+            }
             "room" -> { val h = home(a); h.postDelayed({ h.demoRoom() }, 600) }
             "details" -> { val f = folder("DCIM/Camera"); f.postDelayed({ f.demoDetails("IMG_20261030_093344.jpg") }, 900) }
             "pick_more" -> { val f = folder("Download"); f.postDelayed({ f.demoPickMore("Lease 2026 signed.pdf") }, 900) }

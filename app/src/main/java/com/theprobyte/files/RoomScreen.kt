@@ -25,6 +25,7 @@ class RoomScreen(host: MainActivity, from: RectF?) : GrowScreen(host, KEY, from)
     private val list = FileList(context)
     private val kindRows = HashMap<Kind, View>()
     private var appsRow: View? = null
+    private var tidy: View? = null
     private val menu = FileMenu(host, this, page)
     private var grown = false
 
@@ -44,7 +45,8 @@ class RoomScreen(host: MainActivity, from: RectF?) : GrowScreen(host, KEY, from)
         head.addView(meta, Ui.lp(top = (4 * d).toInt()))
         col.addView(head, Ui.lp())
         col.addView(bar, Ui.lp(h = (16 * d).toInt()).apply { leftMargin = (10 * d).toInt(); rightMargin = (10 * d).toInt() })
-        col.addView(kinds, Ui.lp(top = (14 * d).toInt()))
+        col.addView(tidyCard(), Ui.lp(top = (16 * d).toInt()).apply { leftMargin = (4 * d).toInt(); rightMargin = (4 * d).toInt() })
+        col.addView(kinds, Ui.lp(top = (10 * d).toInt()))
         bigLabel.setPadding((10 * d).toInt(), 0, 0, 0)
         col.addView(bigLabel, Ui.lp(top = (18 * d).toInt(), bottom = (6 * d).toInt()))
         col.addView(list, Ui.lp())
@@ -106,6 +108,23 @@ class RoomScreen(host: MainActivity, from: RectF?) : GrowScreen(host, KEY, from)
         }.start()
     }
 
+    /** Tidy up, near the top: where room could be made, each place shown before anything goes. */
+    private fun tidyCard(): View {
+        val t = Ui.hbox(context)
+        t.gravity = Gravity.CENTER_VERTICAL
+        t.background = Glass(22 * d, d, null, Glass.Depth.FLOAT).apply { glow = Retro.MUSTARD; glowX = 34 * d; glowY = 34 * d }
+        t.setPadding((14 * d).toInt(), (14 * d).toInt(), (16 * d).toInt(), (14 * d).toInt())
+        t.addView(GlyphView(context, Glyphs.G.SPARKLE, Retro.MUSTARD), LinearLayout.LayoutParams((36 * d).toInt(), (36 * d).toInt()).apply { rightMargin = (14 * d).toInt() })
+        val words = Ui.vbox(context)
+        words.addView(Ui.text(context, "Tidy up", 15.5f, Fonts.bodyMedium))
+        words.addView(Ui.text(context, "Copies, old screenshots, leftovers and more. You see what goes first.", 12.5f, Fonts.body, Retro.DIM), Ui.lp(top = (2 * d).toInt()))
+        t.addView(words, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
+        Ui.pressable(t, 0.98f)
+        t.setOnClickListener { v -> Buzz.buzz(v, Buzz.Kind.TICK); host.push(TidyScreen(host, Ui.rectIn(v, this))) }
+        tidy = t
+        return t
+    }
+
     /** One kind: its colour, name, how many, and how big (tap: all of them). */
     private fun kindRow(color: Int, name: String, count: String?, size: String, onTap: ((View) -> Unit)?): View {
         val r = Ui.hbox(context)
@@ -129,6 +148,7 @@ class RoomScreen(host: MainActivity, from: RectF?) : GrowScreen(host, KEY, from)
 
     override fun spotOf(key: String): RectF? {
         if (key == AppsScreen.KEY) return appsRow?.let { v -> if (v.isShown) Ui.rectIn(v, this) else null }
+        if (key == TidyScreen.KEY) return tidy?.let { v -> if (v.isShown) Ui.rectIn(v, this) else null }
         val k = key.removePrefix(HomeScreen.KIND)
         val v = if (key.startsWith(HomeScreen.KIND)) kindRows[Kind.valueOf(k)] else null
         if (v != null) return if (v.isShown) Ui.rectIn(v, this) else null
@@ -136,6 +156,7 @@ class RoomScreen(host: MainActivity, from: RectF?) : GrowScreen(host, KEY, from)
     }
     override fun drawSpot(key: String, c: Canvas): Boolean {
         if (key == AppsScreen.KEY) return appsRow?.let { v -> v.draw(c); true } ?: false
+        if (key == TidyScreen.KEY) return tidy?.let { v -> v.draw(c); true } ?: false
         val v = if (key.startsWith(HomeScreen.KIND)) kindRows[Kind.valueOf(key.removePrefix(HomeScreen.KIND))] else null
         if (v != null) { v.draw(c); return true }
         return list.drawRowOf(key, c)
@@ -143,6 +164,7 @@ class RoomScreen(host: MainActivity, from: RectF?) : GrowScreen(host, KEY, from)
     override fun lift(key: String?) {
         for ((k, v) in kindRows) v.alpha = if (key == HomeScreen.KIND + k.name) 0f else 1f
         appsRow?.alpha = if (key == AppsScreen.KEY) 0f else 1f
+        tidy?.alpha = if (key == TidyScreen.KEY) 0f else 1f
         list.lifted = key
     }
 

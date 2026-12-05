@@ -248,6 +248,9 @@ class HomeScreen(host: MainActivity) : Screen(host), Opener {
     /** What takes room, grown out of the ring. */
     private fun openRoom(): Unit = host.push(RoomScreen(host, Ui.rectIn(ring, this)))
 
+    /** Tidy up, grown out of the menu button. */
+    private fun openTidy(): Unit = host.push(TidyScreen(host, Ui.rectIn(menuButton, this)))
+
     private fun openSearch(): Unit = host.push(SearchScreen(host, Folders.root, null, Ui.rectIn(searchButton, this)))
 
     private fun openTrash(): Unit = host.push(TrashScreen(host, Ui.rectIn(trashTile, this)))
@@ -259,6 +262,7 @@ class HomeScreen(host: MainActivity) : Screen(host), Opener {
         key == PHONE -> phoneButton
         key == TrashScreen.KEY -> trashTile
         key == RoomScreen.KEY -> ring
+        key == TidyScreen.KEY -> menuButton
         key == SearchScreen.keyFor(Folders.root, null) -> searchButton
         key.startsWith(KIND) -> kindTiles[Kind.valueOf(key.removePrefix(KIND))]
         key == downloads.path -> downHead
@@ -282,7 +286,7 @@ class HomeScreen(host: MainActivity) : Screen(host), Opener {
         key?.let { viewFor(it)?.alpha = 0f }
     }
 
-    /** The menu: Settings for now, as a round button across the top. */
+    /** The menu: Room, Tidy up and Settings, as round buttons across the top. */
     private fun openMenu(): MenuPop? {
         if (menu != null) return null
         lateinit var m: MenuPop
@@ -290,6 +294,7 @@ class HomeScreen(host: MainActivity) : Screen(host), Opener {
             if (menu === m) { menu = null; Motion.blurBehind(page, false) }
         }, listOf(
             MenuPop.Row("Room", Glyphs.G.PIE, Retro.TEAL) { openRoom() },
+            MenuPop.Row("Tidy up", Glyphs.G.SPARKLE, Retro.MUSTARD) { openTidy() },
             MenuPop.Row("Settings", Glyphs.G.GEAR, Retro.ORANGE) { host.push(SettingsScreen(host)) },
         ))
         menu = m
@@ -310,6 +315,7 @@ class HomeScreen(host: MainActivity) : Screen(host), Opener {
     fun demoKind(k: Kind) { openKind(k) }
     fun demoTrash() = openTrash()
     fun demoRoom() = openRoom()
+    fun demoTidy() = openTidy()
     fun demoSearch(q: String) {
         openSearch()
         (host.top() as? SearchScreen)?.let { s -> s.postDelayed({ s.demoSearch(q) }, 700) }

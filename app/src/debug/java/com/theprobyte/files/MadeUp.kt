@@ -91,7 +91,47 @@ object MadeUp {
         sparse(File(music, "01 Morning light.m4a"), 5_100_000L, 90.0)
         dir(root, "Music/Podcasts")
         sparse(File(dir(root, "Movies"), "Lisbon trip.mp4"), 384_000_000L, 25.0)
+        tidyable(root, cam, shots, dl)
         for (d in listOf("Download", "DCIM/Camera", "Pictures/Screenshots", "Documents", "Music", "Movies")) File(root, d).setLastModified(now - DAY)
+    }
+
+    /** Things Tidy up finds: copies, old screenshots, a burst, a big old video, an unzipped zip, empty folders, chat media, a removed app's folder. */
+    private fun tidyable(root: File, cam: File, shots: File, dl: File) {
+        // Copies: a camera photo saved twice into Download, and the lease kept in Documents too.
+        val orig = File(cam, "IMG_20261128_143022.jpg")
+        orig.copyTo(File(dl, "IMG_20261128_143022.jpg"), overwrite = true).also { age(it, 0.5) }
+        orig.copyTo(File(dl, "IMG_20261128_143022 (1).jpg"), overwrite = true).also { age(it, 0.4) }
+        File(dl, "Lease 2026 signed.pdf").copyTo(File(root, "Documents/Lease 2026 signed.pdf"), overwrite = true).also { age(it, 3.0) }
+        // Screenshots from a month or two ago.
+        for ((i, days) in listOf(35.0, 48.0, 52.0, 71.0).withIndex()) photo(File(shots, "Screenshot_2026${10 - i / 2}0${i + 1}-09${i}512.png"), 50 + i, days, png = true)
+        // A burst of 4, one the cover.
+        for (i in 0..3) photo(File(cam, "PXL_20261119_172205123_BURST00$i${if (i == 0) "_COVER" else ""}.jpg"), 90 + i, 16.0 + i * 0.00001)
+        // A big video nobody has touched in over a year.
+        sparse(File(dir(root, "Movies"), "Wedding 2025.mp4"), 820_000_000L, 400.0)
+        // A zip with its folder already unzipped beside it.
+        val zf = File(dl, "Old project.zip")
+        val out = dir(dl.parentFile!!, "Download/Old project")
+        ZipOutputStream(FileOutputStream(zf)).use { z ->
+            for (i in 1..3) {
+                val words = "Sketch $i of the old project\n".repeat(300).toByteArray()
+                z.putNextEntry(ZipEntry("sketch-$i.txt")); z.write(words); z.closeEntry()
+                File(out, "sketch-$i.txt").writeBytes(words)
+            }
+        }
+        age(zf, 60.0)
+        // Empty folders (Documents/Notes export and Music/Podcasts are empty already).
+        dir(root, "Old phone backup/2019/Photos")
+        // Chat media: photos and a video saved by a chat app, and copies of ones sent.
+        try {
+            val wa = dir(root, "Android/media/com.whatsapp/WhatsApp/Media")
+            val imgs = dir(wa, "WhatsApp Images")
+            for (i in 1..3) photo(File(imgs, "IMG-2026110$i-WA000$i.jpg"), 30 + i, 20.0 + i)
+            val sent = dir(wa, "WhatsApp Images/Sent")
+            for (i in 1..2) photo(File(sent, "IMG-2026111$i-WA001$i.jpg"), 35 + i, 12.0 + i)
+            sparse(File(dir(wa, "WhatsApp Video"), "VID-20260930-WA0004.mp4"), 24_600_000L, 66.0)
+            // A removed game's folder, left behind.
+            sparse(File(dir(root, "Android/media/com.example.oldgame/cache"), "levels.pak"), 96_000_000L, 300.0)
+        } catch (e: Exception) { android.util.Log.w("MadeUp", "Couldn't lay out chat media", e) }
     }
 
     private fun dir(root: File, path: String) = File(root, path).also { it.mkdirs() }
