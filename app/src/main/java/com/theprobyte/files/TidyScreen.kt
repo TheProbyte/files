@@ -368,24 +368,15 @@ class TidyReview(host: MainActivity, private val found: Tidy.Found, from: RectF?
             host.pop()
         }
         if (!Motion.on || flying.isEmpty()) { finish(); return }
-        val tw = button.paint.measureText(button.text.toString())
+        // The pill lets go of its words: a bin in the middle of it takes everything in.
         val b = Ui.rectIn(button, this)
-        val binX = b.left + button.paddingLeft + (button.width - button.paddingLeft - button.paddingRight - tw) / 2f - 15 * d
-        val binY = b.centerY()
+        button.text = ""
+        button.glyph = null
+        button.contentDescription = "Moving ${files.size} to the trash"
         list.hide(found.picks.filter { it.go }.toSet())
-        val toss = Toss(context, flying, binX, binY, landed = { bob() }) { postDelayed({ finish() }, 120L) }
+        val toss = Toss(context, flying, b.centerX(), b.centerY(), Lens.on(Retro.BRICK)) { postDelayed({ finish() }, 160L) }
         addView(toss, LayoutParams(Ui.MATCH, Ui.MATCH))
         toss.start()
-    }
-
-    // The bin bobs as each lands.
-    private val bobK = Motion.pop(1f)
-    private var bobRun: Motion.Runner? = null
-    private fun bob() {
-        bobRun?.cancel()
-        bobK.snap(bobK.value, bobK.speed + 2.2f)
-        bobK.to(1f)
-        bobRun = Motion.run(button, bobK, { k -> button.scaleX = k; button.scaleY = k })
     }
 
     // ---- Growing a look out of a tile (and back into the one swiped to) ----
@@ -431,9 +422,11 @@ class TidyList(ctx: Context, private val found: Tidy.Found) : View(ctx) {
 
     private class Row(val bunch: Tidy.Bunch, val picks: List<Tidy.Pick>, val y: Float, val h: Float)
     private val rows = ArrayList<Row>()
+    private val panels = ArrayList<RectF>()
+    private val panel = Glass(22 * resources.displayMetrics.density, resources.displayMetrics.density, null, Glass.Depth.WELL)
     private val headH = 50 * d
     private val lineH = 66 * d
-    private val pad = 8 * d
+    private val pad = 12 * d
     private val gap = 10 * d
     private var cellW = 0f
     private var laid = -1
@@ -469,11 +462,15 @@ class TidyList(ctx: Context, private val found: Tidy.Found) : View(ctx) {
         cellW = (w - 2 * pad - gap) / 2f
         val tileH = cellW + 50 * d
         var y = 0f
+        panels.clear()
         for (b in found.bunches) {
+            val top = y
             rows.add(Row(b, emptyList(), y, headH)); y += headH
-            if (big) for (two in b.picks.chunked(2)) { rows.add(Row(b, two, y, tileH)); y += tileH + gap }
-            else for (p in b.picks) { rows.add(Row(b, listOf(p), y, lineH)); y += lineH }
-            y += 8 * d
+            if (big) { for (two in b.picks.chunked(2)) { rows.add(Row(b, two, y, tileH)); y += tileH + gap }; y += 2 * d }
+            else { for (p in b.picks) { rows.add(Row(b, listOf(p), y, lineH)); y += lineH }; y += 8 * d }
+            // Each bunch on its own glass, a clear gap before the next.
+            panels.add(RectF(0f, top, w.toFloat(), y))
+            y += 16 * d
         }
         total = y
     }
@@ -503,7 +500,7 @@ class TidyList(ctx: Context, private val found: Tidy.Found) : View(ctx) {
     /** Where pick [i] of [rw] sits. */
     private fun cellOf(rw: Row, i: Int, out: RectF) {
         if (big) { val x = pad + i * (cellW + gap); out.set(x, rw.y, x + cellW, rw.y + rw.h) }
-        else out.set(4 * d, rw.y + 3 * d, width - 4 * d, rw.y + rw.h - 3 * d)
+        else out.set(6 * d, rw.y + 3 * d, width - 6 * d, rw.y + rw.h - 3 * d)
     }
 
     private fun pickAt(x: Float, y: Float): Pair<Row, Tidy.Pick>? {
@@ -518,6 +515,11 @@ class TidyList(ctx: Context, private val found: Tidy.Found) : View(ctx) {
         val screen = resources.displayMetrics.heightPixels
         bandTop = (seen.top - screen).toFloat().coerceAtLeast(0f)
         bandBottom = (seen.bottom + screen).toFloat()
+        for (pr in panels) {
+            if (pr.bottom < bandTop || pr.top > bandBottom) continue
+            panel.setBounds(pr.left.toInt(), pr.top.toInt(), pr.right.toInt(), pr.bottom.toInt())
+            panel.draw(c)
+        }
         val first = rowAt(bandTop).let { if (it < 0) 0 else it }
         for (i in first until rows.size) {
             val rw = rows[i]
@@ -541,12 +543,12 @@ class TidyList(ctx: Context, private val found: Tidy.Found) : View(ctx) {
         val base = rw.y + rw.h - 14 * d
         val tw = action.measureText(trashWord)
         val kw = action.measureText(keepWord)
-        val xT = width - 12 * d - tw
+        val xT = width - 16 * d - tw
         val xK = xT - 18 * d - kw
         val none = b.oneStays && b.picks.none { !it.go }
         val label = "${b.title} · ${Sizes.words(b.picks.sumOf { it.size })}" + if (none) " · none kept" else ""
         head.color = if (none) Retro.BRICK else Retro.INK
-        c.drawText(TextUtils.ellipsize(label, head, xK - 24 * d, TextUtils.TruncateAt.END).toString(), 12 * d, base, head)
+        c.drawText(TextUtils.ellipsize(label, head, xK - 30 * d, TextUtils.TruncateAt.END).toString(), 16 * d, base, head)
         action.color = Retro.withAlpha(Retro.TEAL, if (b.picks.any { it.go }) 1f else 0.4f)
         c.drawText(keepWord, xK, base, action)
         action.color = Retro.withAlpha(Retro.BRICK, if (b.picks.any { !it.go }) 1f else 0.4f)
@@ -555,7 +557,7 @@ class TidyList(ctx: Context, private val found: Tidy.Found) : View(ctx) {
 
     /** Keep all, or Trash all (said plainly when that leaves none of one kept). */
     private fun bunchAction(b: Tidy.Bunch, x: Float) {
-        val trashAll = x > width - 12 * d - action.measureText(trashWord) - 9 * d
+        val trashAll = x > width - 16 * d - action.measureText(trashWord) - 9 * d
         val was = b.picks.map { it.go }
         b.picks.forEach { it.go = trashAll }
         val moved = b.picks.filterIndexed { i, p -> p.go != was[i] }
@@ -621,13 +623,13 @@ class TidyList(ctx: Context, private val found: Tidy.Found) : View(ctx) {
         if (p === pressed) { fill.color = Retro.withAlpha(Retro.INK, 0.06f); c.drawRoundRect(box, 16 * d, 16 * d, fill) }
         val s = 44 * d
         val ty = box.centerY() - s / 2
-        dst.set(14 * d, ty, 14 * d + s, ty + s)
+        dst.set(16 * d, ty, 16 * d + s, ty + s)
         val pb = RectF(dst)
         drawPicture(c, p, pb, 12 * d, 1f - 0.45f * m, s.toInt())
         val pw = maxOf(pillText.measureText("Stays"), pillText.measureText("Trash")) + 26 * d
-        pill(c, p, m, width - 12 * d, box.centerY(), solid = false)
+        pill(c, p, m, width - 16 * d, box.centerY(), solid = false)
         val x = pb.right + 12 * d
-        val room = width - 12 * d - pw - 10 * d - x
+        val room = width - 16 * d - pw - 10 * d - x
         name.alpha = (255 * (1f - 0.35f * m)).toInt()
         c.drawText(TextUtils.ellipsize(p.file.name, name, room, TextUtils.TruncateAt.MIDDLE).toString(), x, box.centerY() - 3 * d, name)
         sub.color = if (p.why == "This one stays") Retro.TEAL else Retro.DIM
@@ -731,7 +733,7 @@ class TidyList(ctx: Context, private val found: Tidy.Found) : View(ctx) {
                 if (!p.go) continue
                 val box = RectF()
                 cellOf(rw, i, box)
-                if (big) box.bottom = box.top + box.width() else { val s = 44 * d; box.set(14 * d, box.centerY() - s / 2, 14 * d + s, box.centerY() + s / 2) }
+                if (big) box.bottom = box.top + box.width() else { val s = 44 * d; box.set(16 * d, box.centerY() - s / 2, 16 * d + s, box.centerY() + s / 2) }
                 out.add(Triple(p, box, bitmapOf(p, box.width().toInt())))
             }
         }
@@ -747,7 +749,7 @@ class TidyList(ctx: Context, private val found: Tidy.Found) : View(ctx) {
             val rw = rows.getOrNull(rowAt(e.y)) ?: return true
             if (rw.picks.isEmpty()) {
                 // A bunch's name: its two choices on the right.
-                if (e.x > width - 12 * d - action.measureText(trashWord) - 18 * d - action.measureText(keepWord) - 9 * d) bunchAction(rw.bunch, e.x)
+                if (e.x > width - 16 * d - action.measureText(trashWord) - 18 * d - action.measureText(keepWord) - 9 * d) bunchAction(rw.bunch, e.x)
                 return true
             }
             pickAt(e.x, e.y)?.let { (r, p) -> toggle(r, p) }
@@ -799,12 +801,13 @@ class TidyList(ctx: Context, private val found: Tidy.Found) : View(ctx) {
 }
 
 /**
- * Things thrown away, flying into the bin: each picture lifts, arcs over, turns a little and shrinks into
- * [tx], [ty], one after another. [landed] hears each one arrive; [done], once all have.
+ * Things thrown away, flying into the bin: a bin drawn at [bx], [by] (on the held pill) opens its lid, each
+ * picture lifts, arcs over, turns a little and shrinks into it, one after another, the bin giving a little
+ * as each lands; the lid shuts on the last. [done] once it has.
  */
 @SuppressLint("ViewConstructor")
-class Toss(ctx: Context, private val sprites: List<Sprite>, private val tx: Float, private val ty: Float,
-           private val landed: () -> Unit, private val done: () -> Unit) : View(ctx) {
+class Toss(ctx: Context, private val sprites: List<Sprite>, private val bx: Float, private val by: Float,
+           private val ink: Int, private val done: () -> Unit) : View(ctx) {
     class Sprite(val bmp: Bitmap?, val kind: Kind, val from: RectF) {
         val s = Motion.sheet(0f)
         var arrived = false
@@ -816,16 +819,38 @@ class Toss(ctx: Context, private val sprites: List<Sprite>, private val tx: Floa
     private val pic = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeWidth = 1.6f * d }
+    private val binLine = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 2.2f * d; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND; color = ink }
+    private val binFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Retro.BRICK }
+    private val body = Path()
     private val clip = Path()
     private val box = RectF()
     private val dst = RectF()
     private val clock = Motion.Clock()
     private var finished = false
+    private val bs = 30 * d
+    // The lid: 0 shut, 1 open. The bin's give as each lands.
+    private val lid = Motion.pop(0f)
+    private val give = Motion.pop(0f)
+    // Where things drop in: just over the bin's mouth.
+    private val tx get() = bx
+    private val ty get() = by - 0.22f * bs
+
+    init {
+        val w = bs
+        body.moveTo(-0.34f * w, -0.16f * w)
+        body.lineTo(0.34f * w, -0.16f * w)
+        body.lineTo(0.27f * w, 0.48f * w)
+        body.quadTo(0.26f * w, 0.54f * w, 0.2f * w, 0.54f * w)
+        body.lineTo(-0.2f * w, 0.54f * w)
+        body.quadTo(-0.26f * w, 0.54f * w, -0.27f * w, 0.48f * w)
+        body.close()
+    }
 
     fun start() {
         val now = android.os.SystemClock.uptimeMillis()
-        // The nearest the bin goes first.
-        for ((i, sp) in sprites.sortedByDescending { it.from.bottom }.withIndex()) sp.s.to(1f, i * 55L, now)
+        lid.to(1f)
+        // The nearest the bin goes first, a beat after the lid lifts.
+        for ((i, sp) in sprites.sortedByDescending { it.from.bottom }.withIndex()) sp.s.to(1f, 90L + i * 55L, now)
         clock.dt()
         postOnAnimation(tick)
     }
@@ -836,20 +861,36 @@ class Toss(ctx: Context, private val sprites: List<Sprite>, private val tx: Floa
             val now = android.os.SystemClock.uptimeMillis()
             for (sp in sprites) {
                 sp.s.step(dt, now)
-                if (!sp.arrived && sp.s.value >= 0.92f) { sp.arrived = true; landed(); Buzz.buzz(this@Toss, Buzz.Kind.TICK) }
+                if (!sp.arrived && sp.s.value >= 0.92f) {
+                    sp.arrived = true
+                    give.snap(give.value, give.speed + 3.5f); give.to(0f)
+                    Buzz.buzz(this@Toss, Buzz.Kind.TICK)
+                    // The last one in: the lid comes down.
+                    if (sprites.all { it.arrived }) lid.to(0f)
+                }
                 if (!sp.gone && sp.s.value >= 0.99f) sp.gone = true
             }
+            val lidMoving = lid.step(dt, now)
+            give.step(dt, now)
             invalidate()
-            // Done as the last one goes in, without waiting for springs to come to rest.
-            if (sprites.any { !it.gone } && isAttachedToWindow) postOnAnimation(this)
-            else if (!finished) { finished = true; done() }
+            // Done once the last is in and the lid is shut, without waiting for springs to come to rest.
+            val shut = sprites.all { it.gone } && lid.value < 0.08f
+            if (!shut && isAttachedToWindow && (lidMoving || sprites.any { !it.gone })) postOnAnimation(this)
+            else if (!finished) { finished = true; if (shut) Buzz.buzz(this@Toss, Buzz.Kind.CONFIRM); done() }
         }
     }
 
     override fun onDraw(c: Canvas) {
+        // Behind the bin: its lid, lifted at the back.
+        c.save()
+        c.translate(bx, by + give.value * 2.5f * d)
+        val sq = 1f + give.value * 0.06f
+        c.scale(sq, 1f / sq, 0f, 0.54f * bs)
+        drawLid(c)
+        c.restore()
         for ((i, sp) in sprites.withIndex()) {
-            val k = sp.s.value.coerceIn(0f, 1.1f)
             if (sp.gone) continue
+            val k = sp.s.value.coerceIn(0f, 1.1f)
             if (k <= 0f) { drawAt(c, sp, sp.from.centerX(), sp.from.centerY(), 1f, 0f, 1f); continue }
             // Up and over: a curve through a point above both ends, then down into the bin.
             val f = sp.from
@@ -858,11 +899,34 @@ class Toss(ctx: Context, private val sprites: List<Sprite>, private val tx: Floa
             val u = 1f - k
             val x = u * u * f.centerX() + 2 * u * k * cx + k * k * tx
             val y = u * u * f.centerY() + 2 * u * k * cy + k * k * ty
-            val scale = 1f - 0.88f * k.coerceAtMost(1f)
+            val scale = 1f - 0.9f * k.coerceAtMost(1f)
             val turn = (if (i % 2 == 0) 1 else -1) * 32f * k
             val alpha = if (k < 0.85f) 1f else ((1f - k) / 0.15f).coerceIn(0f, 1f)
             drawAt(c, sp, x, y, scale, turn, alpha)
         }
+        // In front: the bin itself, so what falls in goes behind its face.
+        c.save()
+        c.translate(bx, by + give.value * 2.5f * d)
+        val sq2 = 1f + give.value * 0.06f
+        c.scale(sq2, 1f / sq2, 0f, 0.54f * bs)
+        c.drawPath(body, binFill)
+        c.drawPath(body, binLine)
+        for (x in floatArrayOf(-0.1f, 0.1f)) c.drawLine(x * bs, 0.02f * bs, x * 0.85f * bs, 0.38f * bs, binLine)
+        c.restore()
+    }
+
+    /** The lid, turning open about its right end. */
+    private fun drawLid(c: Canvas) {
+        val w = bs
+        val hingeX = 0.42f * w
+        val hingeY = -0.26f * w
+        c.save()
+        c.rotate(-lid.value * 38f, hingeX, hingeY)
+        c.drawLine(-0.42f * w, hingeY, hingeX, hingeY, binLine)
+        c.drawLine(-0.1f * w, hingeY, -0.08f * w, hingeY - 0.1f * w, binLine)
+        c.drawLine(-0.08f * w, hingeY - 0.1f * w, 0.08f * w, hingeY - 0.1f * w, binLine)
+        c.drawLine(0.08f * w, hingeY - 0.1f * w, 0.1f * w, hingeY, binLine)
+        c.restore()
     }
 
     private fun drawAt(c: Canvas, sp: Sprite, x: Float, y: Float, scale: Float, turn: Float, alpha: Float) {
