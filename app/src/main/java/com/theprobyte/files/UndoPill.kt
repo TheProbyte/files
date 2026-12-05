@@ -78,7 +78,10 @@ class UndoPill(ctx: Context) : TextView(ctx) {
         gravity = Gravity.CENTER
         isSingleLine = true
         setPadding((22 * d).toInt(), (13 * d).toInt(), (22 * d).toInt(), (13 * d).toInt())
-        background = Glass(40f * d, d, null, Glass.Depth.FLOAT)
+        // Glass over a near-solid backing, so a row behind it never shows through its words.
+        background = android.graphics.drawable.LayerDrawable(arrayOf(
+            android.graphics.drawable.GradientDrawable().apply { cornerRadius = 40f * d; setColor(Retro.withAlpha(Retro.BG, 0.9f)) },
+            Glass(40f * d, d, null, Glass.Depth.FLOAT)))
         elevation = 10f * d
         visibility = GONE
         setOnClickListener {
