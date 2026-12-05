@@ -47,6 +47,8 @@ class AppsScreen(host: MainActivity, from: RectF?, private val rest: Long) : Gro
     // Sent to Android's "clear every app's cache": how much cache there was, to say what came back.
     private var cacheBefore = -1L
     private var demoing = false
+    // Sent to an app's App info (to clear its cache or storage, say): back here, what came back is said.
+    private var visiting: AppInfo? = null
 
     companion object {
         const val KEY = "apps"
@@ -71,6 +73,7 @@ class AppsScreen(host: MainActivity, from: RectF?, private val rest: Long) : Gro
         col.addView(rows, Ui.lp())
         col.addView(android, Ui.lp(top = (14 * d).toInt()))
         meta.text = "Looking…"
+        rows.addView(Waiting(context, "Reading your apps…"), Ui.lp())
 
         val row = Ui.hbox(context)
         row.gravity = Gravity.CENTER_VERTICAL
@@ -143,7 +146,7 @@ class AppsScreen(host: MainActivity, from: RectF?, private val rest: Long) : Gro
         if (pool.isShutdown) return
         pool.execute {
             val list = Apps.read(context)
-            main.post { if ((isAttachedToWindow || first) && !demoing) { apps = list; show(fade = first); first = false; afterClear() } }
+            main.post { if ((isAttachedToWindow || first) && !demoing) { apps = list; show(fade = first); first = false; afterClear(); afterVisit() } }
         }
     }
 
@@ -225,11 +228,12 @@ class AppsScreen(host: MainActivity, from: RectF?, private val rest: Long) : Gro
         anchor = anc
         val tiles = listOf(
             MenuPop.Row("Open", Glyphs.G.OPEN, Retro.MUSTARD) { Apps.open(host, a.pkg) },
-            MenuPop.Row("App info", Glyphs.G.GEAR, Retro.TEAL) { Apps.info(host, a.pkg) },
+            MenuPop.Row("App info", Glyphs.G.GEAR, Retro.TEAL) { visiting = a; Apps.info(host, a.pkg) },
         )
         val rowsM = listOfNotNull(
             // Only Android may clear another app's things: its App info page, at Storage and cache.
             if (a.data > 0L) MenuPop.Row("Clear cache or storage", Glyphs.G.SPARKLE, Retro.TEAL, detail = Sizes.words(a.data)) {
+                visiting = a
                 Apps.info(host, a.pkg)
                 host.note("On its page: Storage and cache. Clear cache is safe; Clear storage starts the app over")
             } else null,
@@ -258,9 +262,19 @@ class AppsScreen(host: MainActivity, from: RectF?, private val rest: Long) : Gro
             parts()
             host.note("${gone.label} is gone: ${Sizes.words(gone.total)} back")
         }
+        // Whatever happened away (a cache cleared, an app updated), the page reads everything again quietly.
         val now = Apps.usageAllowed(context)
-        if (now != allowed) { allowed = now; ask(); sorts(); load() }
-        else if (cacheBefore >= 0L) load()
+        if (now != allowed) { allowed = now; ask(); sorts() }
+        if (!demoing) load()
+    }
+
+    /** Back from an app's App info: if it gave room back, the pill says how much. */
+    private fun afterVisit() {
+        val was = visiting ?: return
+        visiting = null
+        val now = apps.firstOrNull { it.pkg == was.pkg } ?: return
+        val back = was.total - now.total
+        if (back > 1_000_000L) host.note("${was.label}: ${Sizes.words(back)} back")
     }
 
     override fun onBack(): Boolean {
