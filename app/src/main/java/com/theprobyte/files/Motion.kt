@@ -69,28 +69,41 @@ object Motion {
         run(parent, s, { k -> v.alpha = k.coerceIn(0f, 1f) }, { parent.overlay.remove(v); v.alpha = 1f })
     }
 
-    private class Shown(val s: Spring) { var run: Runner? = null }
+    private class Shown(var s: Spring) { var run: Runner? = null }
     private val showing = java.util.WeakHashMap<View, Shown>()
 
     /**
      * Shows or hides [v] on the house springs, carrying on from wherever it is: it rises [lift] into
      * place as it fades in, and sinks a little as it fades out, then is GONE. A quick show-hide-show
-     * never jumps.
+     * never jumps. [after] holds a showing back a moment, [quick] lets a hiding go fast (together: one
+     * thing fading through to another, never both half there), and [grow] has it come in from a little smaller.
      */
-    fun show(v: View, on: Boolean, lift: Float = 10f) {
+    fun show(v: View, on: Boolean, lift: Float = 10f, after: Long = 0L, quick: Boolean = false, grow: Float = 0f) {
         val d = v.resources.displayMetrics.density
         val q = showing.getOrPut(v) { Shown(text(if (v.visibility == View.VISIBLE) v.alpha else 0f)) }
         q.run?.cancel()
         if (on && v.visibility != View.VISIBLE) q.s.snap(0f)
+        // Going quickly: the same place and speed, on the leaving spring.
+        if (!on && quick) q.s = leave(q.s.value).also { it.snap(q.s.value, q.s.speed) }
+        else if (on && q.s.target != 1f) q.s = text(q.s.value).also { it.snap(q.s.value, q.s.speed) }
         if (on) v.visibility = View.VISIBLE
-        q.s.to(if (on) 1f else 0f)
         val frame: (Float) -> Unit = { k ->
             val c = k.coerceIn(0f, 1f)
             v.alpha = c
             v.translationY = lift * d * (1f - c) * (if (on) 1f else 0.7f)
+            if (grow > 0f) { val sc = 1f - grow * (1f - c); v.scaleX = sc; v.scaleY = sc }
         }
         if (!this.on) { q.s.snap(if (on) 1f else 0f); frame(q.s.value); if (!on) v.visibility = View.GONE; return }
-        q.run = run(v, q.s, frame) { q.run = null; if (!on) v.visibility = View.GONE }
+        val clock = Clock()
+        q.s.to(if (on) 1f else 0f, if (on) after else 0L, clock.nowMs)
+        // Fading through, the row is drawn once into a layer and only that layer fades and moves.
+        val layered = (quick || after > 0L || grow > 0f) && v is android.view.ViewGroup
+        if (layered && v.layerType != View.LAYER_TYPE_HARDWARE) v.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+        q.run = run(v, q.s, frame) {
+            q.run = null
+            if (layered) v.setLayerType(View.LAYER_TYPE_NONE, null)
+            if (!on) v.visibility = View.GONE
+        }
     }
 
     /** [v] shown or hidden at once, with what [show] remembers about it put right too (so the next show fades). */
@@ -98,6 +111,8 @@ object Motion {
         showing[v]?.let { q -> q.run?.cancel(); q.run = null; q.s.snap(if (on) 1f else 0f) }
         v.alpha = if (on) 1f else 0f
         v.translationY = 0f
+        v.scaleX = 1f; v.scaleY = 1f
+        if (v.layerType == View.LAYER_TYPE_HARDWARE) v.setLayerType(View.LAYER_TYPE_NONE, null)
         v.visibility = if (on) View.VISIBLE else View.GONE
     }
 

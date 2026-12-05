@@ -655,7 +655,10 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
             carryButton.text = Carry.words()
             carryButton.glyph = if (Carry.move) Glyphs.G.CUT else Glyphs.G.COPY
         }
-        val show: (View, Boolean) -> Unit = if (animate) { v, on -> Motion.show(v, on) } else { v, on -> Motion.put(v, on) }
+        // One row fades through to the next: the old one goes quickly, the new one rises in a beat later,
+        // so the two are never both half there (the gold + muddled over Copy).
+        val show: (View, Boolean) -> Unit = if (animate) { v, on -> if (on) Motion.show(v, true, lift = 8f, after = 70L, grow = 0.04f) else Motion.show(v, false, quick = true) }
+            else { v, on -> Motion.put(v, on) }
         show(pickRow, picking)
         show(carryRow, carrying)
         show(normalRow, !picking && !carrying)
