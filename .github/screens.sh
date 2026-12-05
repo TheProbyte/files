@@ -122,6 +122,17 @@ scroll_grid() {
   "$A" shell input swipe 540 1700 540 500 250; sleep 1; "$A" shell input swipe 540 500 540 1700 250; sleep 1
 }
 measure grid_scroll scroll_grid
+# Holding a row: the dock turning into the picking row, recorded to look at frame by frame.
+hold_row() {
+  "$A" shell am start -n $P/.MainActivity --es shot downloads > /dev/null; sleep 3
+  "$A" shell screenrecord --time-limit 4 --bit-rate 12000000 /sdcard/hold.mp4 &
+  local rec=$!
+  sleep 1
+  "$A" shell input swipe 540 720 540 720 900
+  wait $rec || true
+  "$A" pull /sdcard/hold.mp4 "$OUT/hold.mp4" || true
+}
+measure pick_hold hold_row
 for k in window_animation_scale transition_animation_scale animator_duration_scale; do "$A" shell settings put global "$k" 0; done
 cat "$OUT/frames.txt"
 
