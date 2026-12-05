@@ -49,7 +49,7 @@ object Preview {
 /**
  * A file shown in Crate, grown out of its row: a photo (pinch or double tap to look closer, swipe to the
  * next in the folder, drag down to put it back, tap to hide everything but the photo), a PDF's pages, or
- * the words of a text file. The dock: back, Share, and Open with for another app.
+ * the words of a text file. The dock: back, More (details, its folder, Move to trash held), Share, and Open with for another app.
  */
 @SuppressLint("ViewConstructor")
 class PreviewScreen(host: MainActivity, private val items: List<Item>, start: Int, from: RectF?) :
@@ -72,6 +72,9 @@ class PreviewScreen(host: MainActivity, private val items: List<Item>, start: In
     // Photos are decoded here, the one showing first, then either side (declared before init, which loads the first).
     private val photoPool = Executors.newSingleThreadExecutor()
     private val loading = HashSet<Int>()
+    // ⋯: what else there is to do with the one showing (above init, which puts it in the dock).
+    private val moreButton = RoundButton(context, Glyphs.G.MORE) { more() }.apply { contentDescription = "More" }
+    private var menu: MenuPop? = null
 
     init {
         head.addView(trail, Ui.lp())
@@ -82,6 +85,8 @@ class PreviewScreen(host: MainActivity, private val items: List<Item>, start: In
         dockRow.minimumHeight = (66 * d).toInt()
         dockRow.addView(RoundButton(context, Glyphs.G.BACK) { host.pop() })
         dockRow.addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
+        dockRow.addView(moreButton, LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP).apply { rightMargin = (12 * d).toInt() })
+        Hold.attach(moreButton) { _, _ -> Buzz.buzz(moreButton, Buzz.Kind.LONG); more() }
         dockRow.addView(RoundButton(context, Glyphs.G.SHARE) { Outside.share(host, listOf(item.file)) })
         dockRow.addView(RoundButton(context, Glyphs.G.OPEN, filled = true) { Outside.openWith(host, item.file) }.apply { contentDescription = "Open with" },
             LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP).apply { leftMargin = (12 * d).toInt() })
@@ -93,6 +98,25 @@ class PreviewScreen(host: MainActivity, private val items: List<Item>, start: In
             else -> showText()
         }
         said()
+    }
+
+    fun demoMore() { more() }
+
+    /** More: its details, the folder it's in (landing on it), and Move to trash, held. */
+    private fun more(): MenuPop? {
+        if (menu != null) return null
+        val it = item
+        val f = it.file
+        val rows = listOfNotNull(
+            MenuPop.Row("Details", Glyphs.G.FILE) { val s = DetailsSheet(host, it); addView(s, LayoutParams(Ui.MATCH, Ui.MATCH)); s.open() },
+            f.parentFile?.let { p -> MenuPop.Row("Show in ${Folders.nameOf(p)}", Glyphs.G.FOLDER) { host.push(FolderScreen(host, p, null).apply { focus = f.path }) } },
+            MenuPop.Row("Move to trash", Glyphs.G.TRASH, Retro.BRICK, holdMs = 700L) { Jobs.trash(host, listOf(f)) {}; host.pop() },
+        )
+        lateinit var m: MenuPop
+        m = MenuPop(context, moreButton, rows, { host.note(it) }, { if (menu === m) menu = null })
+        menu = m
+        m.open(this)
+        return m
     }
 
     /** The name, where it is, and what it is ("3 of 12 · 2.4 MB · yesterday"). */
