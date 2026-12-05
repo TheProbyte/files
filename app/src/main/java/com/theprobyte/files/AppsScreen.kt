@@ -229,7 +229,7 @@ class AppsScreen(host: MainActivity, from: RectF?, private val rest: Long) : Gro
         )
         val rowsM = listOfNotNull(
             // Only Android may clear another app's things: its App info page, at Storage and cache.
-            if (a.data > 0L) MenuPop.Row("Clear its cache or storage", Glyphs.G.SPARKLE, Retro.TEAL, detail = Sizes.words(a.data)) {
+            if (a.data > 0L) MenuPop.Row("Clear cache or storage", Glyphs.G.SPARKLE, Retro.TEAL, detail = Sizes.words(a.data)) {
                 Apps.info(host, a.pkg)
                 host.note("On its page: Storage and cache. Clear cache is safe; Clear storage starts the app over")
             } else null,
