@@ -151,6 +151,8 @@ abstract class Screen(val host: MainActivity) : FrameLayout(host) {
     open fun onShown() {}
     /** The screen is leaving the stack (back, Cancel, or a jump back to the list). */
     open fun onLeaving() {}
+    /** Crate went out of sight (home, another app, the screen off) with this screen on top. */
+    open fun onAway() {}
 
     /** How it comes in when nothing else says: from the side, or (the editor) up from the bottom. */
     open val way: Way get() = Way.SLIDE
@@ -268,6 +270,11 @@ open class MainActivity : Activity() {
         // A closed window can't say anything (and mustn't be held on to).
         if (Jobs.trouble === sayTrouble) Jobs.trouble = null
         super.onDestroy()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        top()?.onAway()
     }
 
     override fun onResume() {

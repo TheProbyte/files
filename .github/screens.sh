@@ -88,6 +88,9 @@ fi
 for s in welcome home menu photos documents phone downloads camera_grid folder_menu file_menu trail new_folder empty nested picking pick_more rename_many pick_own sort_flip dates pinch_half pinch_grid carrying copied zip_menu unzipped search search_results search_none folder_search photo photo_next photo_more pdf text trash trash_menu room details show_in settings settings_search settings_look settings_feel settings_updates settings_help wall wall_look; do
   shot "$s"
 done
+# A video playing in Crate, then paused a little way in (its slider and times showing).
+shot video_playing 5
+shot video 8
 # Home pulled down with a real swipe: everything lower, the kinds nearer the thumb.
 shot home 4 > /dev/null
 "$A" shell input swipe 540 520 540 1500 450

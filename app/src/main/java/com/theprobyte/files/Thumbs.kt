@@ -131,6 +131,12 @@ object Thumbs {
         }?.let { crop(it, px) }
     }
 
+    /** A video's picture as it is (not cropped), up to [px] across, for it to show while it gets ready to play. Blocking. */
+    fun frame(f: File, px: Int): Bitmap? {
+        val sz = Size(px, px)
+        return try { indexed(f, sz) ?: ThumbnailUtils.createVideoThumbnail(f, sz, null) } catch (e: Exception) { null }
+    }
+
     /** The picture Android's media index keeps for [f], if it's in the index. */
     private fun indexed(f: File, sz: Size): Bitmap? = try {
         val cr = CrateApp.instance.contentResolver

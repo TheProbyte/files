@@ -28,11 +28,12 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
-/** Which files Crate shows itself (photos, PDFs, words), rather than handing them to another app. */
+/** Which files Crate shows itself (photos, videos, PDFs, words), rather than handing them to another app. */
 object Preview {
     private val NOT_PHOTOS = setOf("svg", "tif", "tiff", "raw")
 
     fun can(it: Item): Boolean = !it.dir && when {
+        it.kind == Kind.VIDEO -> true
         it.kind == Kind.PHOTO -> Kind.ext(it.name) !in NOT_PHOTOS
         Kind.ext(it.name) == "pdf" -> true
         else -> Kind.isText(it.name)
@@ -41,6 +42,7 @@ object Preview {
     /** Opens [it]: shown here, grown out of [r], if Crate can; otherwise in another app. Photos among [all] can be swiped to. */
     fun open(host: MainActivity, it: Item, r: RectF?, all: List<Item>) {
         if (!can(it)) { Outside.open(host, it.file); return }
+        if (it.kind == Kind.VIDEO) { host.push(VideoScreen(host, it, r)); return }
         val photos = if (it.kind == Kind.PHOTO) all.filter { p -> p.kind == Kind.PHOTO && can(p) }.ifEmpty { listOf(it) } else listOf(it)
         host.push(PreviewScreen(host, photos, photos.indexOfFirst { p -> p.path == it.path }.coerceAtLeast(0), r))
     }

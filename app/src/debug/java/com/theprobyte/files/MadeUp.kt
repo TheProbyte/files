@@ -17,7 +17,7 @@ import kotlin.random.Random
 /**
  * Debug builds only: made-up files on the emulator's storage for the screenshots, laid out once. Photos
  * are drawn here (skies, seas, hills), PDFs written with Android's own PdfDocument, an app file is Crate
- * itself, and big videos and songs are empty files of the right size (no picture, so they show their glyph).
+ * itself, one short video is real (debug assets), and big videos and songs are empty files of the right size (no picture, so they show their glyph).
  */
 object MadeUp {
     private const val DAY = 86_400_000L
@@ -69,6 +69,8 @@ object MadeUp {
             "20261121_180233", "20261119_124411", "20261115_160937", "20261112_071856", "20261108_174520", "20261103_115802", "20261030_093344")
         for ((i, s) in stamps.withIndex()) photo(File(cam, "IMG_$s.jpg"), i + 1, i * 2.3 + 0.1)
         sparse(File(cam, "VID_20261121_181504.mp4"), 48_200_000L, 14.0)
+        // One short video that really plays (a sky drifting through its colours, with a sea's hush).
+        File(cam, "VID_20261126_173012.mp4").also { v -> ctx.assets.open("sea.mp4").use { i -> v.outputStream().use { o -> i.copyTo(o) } }; age(v, 1.0) }
         dir(root, "DCIM/.thumbnails")
 
         val shots = dir(root, "Pictures/Screenshots")
