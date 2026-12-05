@@ -25,12 +25,14 @@ class TrashCan(val root: File) {
     fun put(files: List<File>, now: Long = System.currentTimeMillis()): List<Entry?> {
         root.mkdirs()
         // Nothing in the trash shows in Android's photo and music apps.
-        File(root, ".nomedia").let { if (!it.exists()) it.createNewFile() }
+        try { File(root, ".nomedia").let { if (!it.exists()) it.createNewFile() } } catch (e: Exception) {}
         return files.map { f ->
-            if (!f.exists() || Moves.within(f, root) || Moves.within(root, f)) return@map null
+            // A file called just like the note would take its place in the box (and be lost): it stays where it is.
+            if (!f.exists() || f.name == NOTE || Moves.within(f, root) || Moves.within(root, f)) return@map null
             val box = File(root, "$now-${System.nanoTime().toString(36)}")
             if (!box.mkdirs()) return@map null
-            File(box, NOTE).writeText(f.path)
+            // A full phone can't take the note: the file then stays where it was, untouched.
+            try { File(box, NOTE).writeText(f.path) } catch (e: Exception) { box.deleteRecursively(); return@map null }
             val inside = File(box, f.name)
             if (f.renameTo(inside)) Entry(box, inside, f.path, now)
             else { box.deleteRecursively(); null }

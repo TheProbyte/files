@@ -181,6 +181,7 @@ open class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Jobs.trouble = { msg -> undo.note(msg, 4000L) }
         // Colours are set again on every start (a redraw after picking new ones included).
         val prefs = CrateApp.prefs(this)
         Retro.pureBlack(prefs.pureBlack)

@@ -42,10 +42,14 @@ object Jobs {
     /** [work] in the background, in order with every copy and move; [then] hears on the main thread. */
     fun <T> inBackground(work: () -> T, then: (T) -> Unit) {
         pool.execute {
-            val r = work()
-            main.post { then(r) }
+            // Something going wrong (a full phone, a drive taken out) is said on the pill, never a crash.
+            val r = try { Result.success(work()) } catch (e: Exception) { Result.failure(e) }
+            main.post { r.fold(then) { trouble?.invoke("That couldn't be done: the phone may be full, or a drive was taken out") } }
         }
     }
+
+    /** Where trouble in the background is said (the activity's pill). */
+    @Volatile var trouble: ((String) -> Unit)? = null
 
     /** Throws [files] away (into Crate's trash), with Undo to put them back. */
     fun trash(a: MainActivity, files: List<File>, after: () -> Unit) {
