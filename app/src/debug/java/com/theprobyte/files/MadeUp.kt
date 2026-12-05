@@ -30,6 +30,18 @@ object MadeUp {
         try { make(ctx, root) } catch (e: Exception) { android.util.Log.w("MadeUp", "Couldn't lay out made-up files", e) }
     }
 
+    /** A few things thrown away 3, 11 and 26 days ago, so the trash has something in it. */
+    fun trashSome() {
+        if (!Access.granted() || Trash.can.list().isNotEmpty()) return
+        val dl = dir(Folders.root, "Download")
+        val a = File(dl, "Old invoice.pdf").also { pdf(it, "Invoice 0412", listOf("Paid in full"), 40.0) }
+        val b = File(dl, "IMG_20260914_101010.jpg").also { photo(it, 77, 80.0) }
+        val c = File(dl, "draft notes.txt").also { text(it, "Things to pack\n", 50.0) }
+        Trash.can.put(listOf(a), now - 3 * DAY)
+        Trash.can.put(listOf(b), now - 11 * DAY)
+        Trash.can.put(listOf(c), now - 26 * DAY)
+    }
+
     private fun make(ctx: Context, root: File) {
         val dl = dir(root, "Download")
         pdf(File(dl, "Boarding pass LIS-AMS.pdf"), "Boarding pass", listOf("Lisbon to Amsterdam", "Seat 14A · Gate 32", "Boards 07:40"), 0.3)

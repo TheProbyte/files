@@ -51,7 +51,8 @@ in TheProbyte/files. It is Bloom's (TheProbyte/kade-launcher), Vault's (TheProby
   App files go to Android's installer (REQUEST_INSTALL_PACKAGES), which asks before installing anything.
 - File pictures (`Thumbs`) are made in memory and never written anywhere.
 - Thumb first: everything you press lives in a `Page`'s bottom dock or low on the screen; the top is for reading.
-  Destructive things are held (`HoldPill`, a held `MenuPop` row) and can be undone with the pill.
+  Destructive things are held (`HoldPill`, `HoldRound`, a held `MenuPop` row) and can be undone with the pill.
+  Deleting goes to Crate's trash first (30 days); only the trash deletes for good, and that's held too.
 
 ## Where things are
 
@@ -68,6 +69,7 @@ in TheProbyte/files. It is Bloom's (TheProbyte/kade-launcher), Vault's (TheProby
 | `FolderScreen.kt` | A folder (or, with `kind`, every photo, video… on the phone from `Library`: each line says its folder; photos and videos as a grid): where it is (quiet, top), its name, count and size, its `FileList` or an `EmptyMark`; the dock: back (held: the folders above, and Home), the menu (lines or grid, hidden files, pin, Settings; sort rows), + for a new folder; holding a file: Open with, Share, Pin, Select, Copy, Move, Rename; picking many (the dock: how many, All, Done, Copy, Move, Share); carrying (the dock: "Copy 3 here"). The dock's rows sit in one frame and fade into each other. `NameSheet` (a name to type, says what's wrong) |
 | `Outside.kt` | `FileShare` (read-only links for another app to one file inside the phone's storage) and `Outside` (open, open with, share) |
 | `Moves.kt`, `Jobs.kt` | `Moves`: copying and moving never half done (written as a hidden `.crate-part-…` beside where it goes, renamed into place when whole; a move on the same storage is one rename; free names "Lease (2).pdf"; a folder never into itself); plain JVM, tested in `MovesTest`. `Jobs`: one at a time, in order, in the background, progress on the pill, Undo when done (copies taken away, moves put back); `Carry` (files picked with Copy or Move, carried until "Copy here"); `prefs.partsIn` remembers where parts may be left, swept on the next start |
+| `Trash.kt`, `TrashScreen.kt` | Crate's own trash: `.crate-trash` on the same storage (one rename in, one out), a box per thing with a note of where it was (`TrashCan`, plain JVM, tested in `TrashTest`); 30 days, swept at start. `TrashScreen`: where each was and days left; tap or hold: Put back, Delete for good (held); Empty trash (`HoldPill`). Thrown away from a file's menu (held row) or the picking dock (`HoldRound`), always with Undo |
 | `SettingsScreen.kt` | Settings as in Vault and Notes: the hub (status cards, a glass tile per page, `SettingsIndex` search in the dock) and `SettingsPageScreen` per `SettingsPage` (Look, Feel, Updates, Help) |
 | `Theme.kt`, `Ui.kt`, `Motion.kt`, `Spring.kt`, `Sheet.kt`, `Glyphs.kt`, `UndoPill.kt`, `Bits.kt`, `Smoothness.kt` | The house kit, from Notes: Bloom's palette (or the wallpaper's: `WallPalette`), fonts, `Glass` at three depths, `Lens` (every button's glass), `TouchLight`, `Page` (content + frosted bottom dock, `LiquidGlass`), `SpringScroll`, `Sheet`, `HoldPill`, `MenuPop` (tiles across the top, rows under; opened by a tap or a hold with `Hold.attach`), line icons (`Glyphs`, with Crate's own `CRATE`), `RoundButton`, the undo pill, `EmptyMark`, the smoothness meter |
 
