@@ -414,11 +414,12 @@ open class MainActivity : Activity() {
             // A glass screen under it again has its own screen behind it in view.
             if (below.glass && stack.size >= 2) stack[stack.size - 2].visibility = View.VISIBLE
             var gone = false
-            val remove = { if (!gone) { gone = true; stage.removeView(top); Motion.frost(below, 0f) } }
+            // The screen behind catches up (reads its folder again…) only once the glass is gone, so
+            // nothing under it moves while it shrinks back into its row.
+            val remove = { if (!gone) { gone = true; stage.removeView(top); Motion.frost(below, 0f); if (stack.lastOrNull() === below) below.onShown() } }
             top.leave(remove)
-            stage.postDelayed(remove, (900 * Motion.scale.coerceAtLeast(1f)).toLong())
+            stage.postDelayed(remove, (1500 * Motion.scale.coerceAtLeast(1f)).toLong())
             top.onLeaving()
-            below.onShown()
             return
         }
         var gone = false
