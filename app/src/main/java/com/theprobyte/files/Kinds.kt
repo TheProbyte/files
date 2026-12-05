@@ -34,7 +34,7 @@ enum class Kind(val one: String, val many: String, val glyph: Glyphs.G) {
         private val ARCHIVES = setOf("zip", "rar", "7z", "tar", "gz", "tgz", "bz2", "xz", "zst", "jar", "aab", "xapk", "apks", "obb")
         /** Files a text preview can show as they are. */
         private val TEXTS = setOf("txt", "md", "markdown", "csv", "tsv", "json", "xml", "html", "htm", "log", "ini", "yaml", "yml", "srt", "vcf", "ics",
-            "kt", "java", "py", "js", "ts", "css", "sh", "c", "h", "cpp", "rs", "go", "toml", "gradle", "properties", "conf", "cfg", "nfo")
+            "kt", "java", "py", "js", "css", "sh", "c", "h", "cpp", "rs", "go", "toml", "gradle", "properties", "conf", "cfg", "nfo")
 
         fun ext(name: String): String = name.substringAfterLast('.', "").lowercase()
 
@@ -69,7 +69,7 @@ enum class Kind(val one: String, val many: String, val glyph: Glyphs.G) {
                 "heif" -> "image/heif"
                 "opus" -> "audio/ogg"
                 "mkv" -> "video/x-matroska"
-                "kt", "java", "py", "js", "ts", "css", "sh", "c", "h", "cpp", "rs", "go", "toml", "gradle", "properties", "conf", "cfg", "log", "ini", "yaml", "yml", "nfo" -> "text/plain"
+                "kt", "java", "py", "js", "css", "sh", "c", "h", "cpp", "rs", "go", "toml", "gradle", "properties", "conf", "cfg", "log", "ini", "yaml", "yml", "nfo" -> "text/plain"
                 else -> android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(e) ?: "application/octet-stream"
             }
         }
