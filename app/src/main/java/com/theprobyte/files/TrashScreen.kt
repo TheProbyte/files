@@ -20,6 +20,7 @@ class TrashScreen(host: MainActivity, from: RectF?) : GrowScreen(host, KEY, from
     private val list = FileList(context)
     private val empty = Ui.vbox(context)
     private val emptyMark = EmptyMark(context).apply { glyph = Glyphs.G.TRASH }
+    private val waiting = Waiting(context, "Looking in the trash…")
     private val emptyButton = HoldPill(context, "Empty trash", Retro.BRICK, 1200L, { host.note(it) }) { emptyAll() }.apply { glyph = Glyphs.G.TRASH }
     private var entries: List<TrashCan.Entry> = emptyList()
     private val byPath = HashMap<String, TrashCan.Entry>()
@@ -42,7 +43,9 @@ class TrashScreen(host: MainActivity, from: RectF?) : GrowScreen(host, KEY, from
         empty.addView(Ui.text(context, "Nothing in the trash", 15f, Fonts.body, Retro.DIM).apply { gravity = Gravity.CENTER }, Ui.lp(top = (10 * d).toInt()))
         empty.visibility = View.GONE
         col.addView(empty, Ui.lp(top = (40 * d).toInt(), bottom = (40 * d).toInt()))
+        col.addView(waiting, Ui.lp())
         col.addView(list, Ui.lp())
+        meta.text = "Looking…"
 
         val row = Ui.hbox(context)
         row.gravity = Gravity.CENTER_VERTICAL
@@ -61,12 +64,29 @@ class TrashScreen(host: MainActivity, from: RectF?) : GrowScreen(host, KEY, from
 
     private fun left(e: TrashCan.Entry): String = when (val n = e.daysLeft()) { 0 -> "goes today"; 1 -> "1 day left"; else -> "$n days left" }
 
+    // Folders' whole sizes, once worked out (they take longest), so the list comes first and sizes after.
+    private val sizes = HashMap<String, Long>()
+
     private fun load(cascade: Boolean) {
-        // Read (and each folder's whole size worked out) away from the main thread.
+        // Read away from the main thread: what's in the trash at once, then each folder's whole size.
         Jobs.read({ Trash.list().let { got -> got to got.map { e ->
             val dir = e.file.isDirectory
-            Item(e.file, e.name, dir, if (dir) e.file.walkTopDown().onFail { _, _ -> }.filter { it.isFile }.sumOf { it.length() } else e.file.length(), e.at, if (dir) Kind.FOLDER else Kind.of(e.name))
+            Item(e.file, e.name, dir, if (dir) sizes[e.file.path] ?: 0L else e.file.length(), e.at, if (dir) Kind.FOLDER else Kind.of(e.name))
         } } }) { (got, items) ->
+            shown(got, items, cascade)
+            val dirs = got.filter { it.file.isDirectory && it.file.path !in sizes }
+            if (dirs.isNotEmpty()) Jobs.read({ dirs.associate { e -> e.file.path to e.file.walkTopDown().onFail { _, _ -> }.filter { it.isFile }.sumOf { it.length() } } }) { m ->
+                sizes.putAll(m)
+                if (isAttachedToWindow) shown(entries, entries.map { e ->
+                    val dir = e.file.isDirectory
+                    Item(e.file, e.name, dir, if (dir) sizes[e.file.path] ?: 0L else e.file.length(), e.at, if (dir) Kind.FOLDER else Kind.of(e.name))
+                }, false)
+            }
+        }
+    }
+
+    private fun shown(got: List<TrashCan.Entry>, items: List<Item>, cascade: Boolean) {
+        run {
             entries = got
             byPath.clear()
             for (e in got) byPath[e.file.path] = e
@@ -79,6 +99,8 @@ class TrashScreen(host: MainActivity, from: RectF?) : GrowScreen(host, KEY, from
             emptyButton.isEnabled = !none
             emptyButton.alpha = if (none) 0.4f else 1f
             if (none) emptyMark.breathe()
+            // The rows shaped like what's coming give way to what came.
+            if (waiting.parent === page.content) Motion.fadeAway(page.content, waiting)
         }
     }
 
@@ -134,5 +156,12 @@ class TrashScreen(host: MainActivity, from: RectF?) : GrowScreen(host, KEY, from
     }
 
     // For screenshots (debug builds only).
+    /** For screenshots: the trash as it looks while it's still being read. */
+    fun demoWaiting() {
+        list.visibility = View.GONE
+        meta.text = "Looking…"
+        page.content.addView(Waiting(context, "Looking in the trash…"), page.content.indexOfChild(list), Ui.lp())
+    }
+
     fun demoMenu() { entries.firstOrNull()?.let { e -> list.spotOf(e.file.path)?.let { r -> entryMenu(e, r) } } }
 }
