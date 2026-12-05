@@ -399,10 +399,12 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
     private fun renameMany(chosen: List<Item>) {
         if (sheetOpen()) return
         val files = chosen.map { it.file }
-        val first = chosen.first()
-        val stem = if (first.dir) first.name else first.name.substringBeforeLast('.', first.name).ifEmpty { first.name }
         fun said(names: List<String>) = if (names.size <= 3) names.joinToString(", ") else "${names[0]}, ${names[1]} … ${names.last()}"
-        showSheet(NameSheet(host, "Rename ${chosen.size}", stem, "Rename all", preview = { t -> if (t.isEmpty()) "Numbered in the order they're shown" else said(Moves.numbered(t, files)) }) { name ->
+        // Starts empty: a new name, not the first one's (which would only count on from its own number).
+        showSheet(NameSheet(host, "Rename ${chosen.size}", "", "Rename all", preview = { t ->
+            if (t.isEmpty()) "One name for all, numbered in the order they're shown: " + said(Moves.numbered("Beach", files))
+            else said(Moves.numbered(t, files))
+        }) { name ->
             val names = Moves.numbered(name, files)
             if (names.any { it.toByteArray().size > 255 }) return@NameSheet "That's too long for a name"
             endPick()
