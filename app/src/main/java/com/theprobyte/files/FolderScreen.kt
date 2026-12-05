@@ -383,6 +383,36 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
         })
     }
 
+    /**
+     * Many picked things given one name, numbered in the order they're shown: "Beach 0.jpg", "Beach 1.jpg"…
+     * (a name ending in a number counts on from it). Each keeps its ending; Undo gives back every old name.
+     */
+    private fun renameMany(chosen: List<Item>) {
+        if (sheetOpen()) return
+        val files = chosen.map { it.file }
+        val first = chosen.first()
+        val stem = if (first.dir) first.name else first.name.substringBeforeLast('.', first.name).ifEmpty { first.name }
+        fun said(names: List<String>) = if (names.size <= 3) names.joinToString(", ") else "${names[0]}, ${names[1]} … ${names.last()}"
+        showSheet(NameSheet(host, "Rename ${chosen.size}", stem, "Rename all", preview = { t -> if (t.isEmpty()) "Numbered in the order they're shown" else said(Moves.numbered(t, files)) }) { name ->
+            val names = Moves.numbered(name, files)
+            if (names.any { it.toByteArray().size > 255 }) return@NameSheet "That's too long for a name"
+            endPick()
+            Jobs.inBackground({ Moves.renameAll(files, names) }) { wrong ->
+                if (wrong != null) { host.note(wrong); return@inBackground }
+                val now = files.zip(names) { f, n -> File(f.parentFile, n) }
+                files.zip(now) { a, b -> movedPin(a, b) }
+                load(cascade = false)
+                host.undo.show("Renamed ${chosen.size}: ${said(names)}") {
+                    Jobs.inBackground({ Moves.renameAll(now, files.map { it.name }) }) { back ->
+                        if (back != null) host.note(back) else now.zip(files) { a, b -> movedPin(a, b) }
+                        load(cascade = false)
+                    }
+                }
+            }
+            null
+        })
+    }
+
     /** A pinned folder that's renamed stays pinned. */
     private fun movedPin(from: File, to: File) {
         val p = prefs.pinned
@@ -448,7 +478,7 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
                 kind != null -> f.parentFile?.let { p -> rows.add(MenuPop.Row("Show in ${Folders.nameOf(p)}", Glyphs.G.FOLDER) { val r = list.spotOf(one.path); endPick(); host.push(FolderScreen(host, p, r).apply { focus = f.path }) }) }
                 else -> rows.add(MenuPop.Row("Duplicate", Glyphs.G.COPY) { endPick(); Jobs.transfer(host, listOf(f), dir, move = false) { load(cascade = false) } })
             }
-        }
+        } else rows.add(MenuPop.Row("Rename all ${chosen.size}", Glyphs.G.RENAME, detail = "in order") { renameMany(chosen) })
         val all = picks.size == items.size
         rows.add(MenuPop.Row(if (all) "Pick none" else "Pick all ${items.size}", Glyphs.G.CHECK, gap = rows.isNotEmpty()) { pickAll() })
         return showMenu(MenuPop(context, moreButton, rows, { host.note(it) }, { closed() }, tiles))
@@ -639,6 +669,14 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
     fun demoPut() = putHere()
     fun demoPickMore(name: String) { items.firstOrNull { it.name == name }?.let { startPick(it); postDelayed({ pickMore() }, 400) } }
     fun demoMenu() { openMenu() }
+    /** Smallest first, with the menu open on it; the sort is put back after the picture. */
+    fun demoSortFlip() { setSort(Order.BIGGEST or Order.FLIP); postDelayed({ openMenu() }, 500); postDelayed({ prefs.sort = Order.NAME }, 3000) }
+    fun demoRenameMany(n: Int) {
+        val c = items.filter { !it.dir }.take(n)
+        if (c.isEmpty()) return
+        startPick(c[0]); c.drop(1).forEach { toggle(it) }
+        postDelayed({ renameMany(c) }, 400)
+    }
     fun demoTrail() { openTrail() }
     fun demoNewFolder() { newFolder() }
     fun demoOpen(name: String) {
@@ -666,20 +704,34 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
  */
 @SuppressLint("ViewConstructor")
 class NameSheet(private val host: MainActivity, heading: String, start: String, button: String,
-                private val done: (String) -> String?) : Sheet(host) {
+                private val preview: ((String) -> String)? = null, private val done: (String) -> String?) : Sheet(host) {
     private val field = Ui.input(context, "Name")
     private val why = Ui.text(context, "", 13.5f, Fonts.body, Retro.BRICK)
+    /** What the name will make, said quietly as it's typed (renaming many: "Beach 0.jpg, Beach 1.jpg … Beach 11.jpg"). */
+    private val shows = Ui.text(context, "", 13.5f, Fonts.body, Retro.DIM)
 
     init {
         body.addView(Ui.text(context, heading, 22f, Fonts.display), Ui.lp(bottom = (14 * d).toInt()))
         field.setText(start)
         field.imeOptions = field.imeOptions or EditorInfo.IME_ACTION_DONE
         body.addView(Ui.pill(context, null, field), Ui.lp())
+        if (preview != null) {
+            shows.text = preview.invoke(start)
+            body.addView(shows, Ui.lp(top = (10 * d).toInt()))
+        }
         why.visibility = View.GONE
         body.addView(why, Ui.lp(top = (8 * d).toInt()))
         val go = Ui.button(context, button, filled = true, glyph = Glyphs.G.CHECK) { tryDone() }
         body.addView(go, Ui.lp(top = (16 * d).toInt()).apply { height = (52 * d).toInt() })
         field.setOnEditorActionListener { _, _, _ -> tryDone(); true }
+        if (preview != null) field.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(e: android.text.Editable?) {
+                shows.text = preview.invoke(e.toString().trim())
+                why.visibility = View.GONE
+            }
+        })
         post {
             field.requestFocus()
             // A file's name is picked up to its ending, so typing replaces the name and keeps ".pdf".

@@ -163,4 +163,48 @@ object Moves {
         dir.listFiles()?.forEach { if (it.name.startsWith(PART)) { it.deleteRecursively(); n++ } }
         return n
     }
+
+    // ---- Renaming many at once ----
+
+    /**
+     * New names for [files], in order, from one [name] as typed: "Beach" gives "Beach 0.jpg", "Beach 1.png"…
+     * (each keeps its own ending; folders have none). A name ending in a number counts on from it, its
+     * width kept: "Beach 1" gives 1, 2, 3; "IMG_007" gives 007, 008.
+     */
+    fun numbered(name: String, files: List<File>): List<String> {
+        val digits = name.takeLastWhile { it.isDigit() }.take(9)
+        val stem = name.dropLast(digits.length)
+        val first = digits.toLongOrNull() ?: 0L
+        val joint = if (digits.isNotEmpty() || stem.isEmpty() || stem.last() in " _-.") "" else " "
+        return files.mapIndexed { i, f ->
+            val n = (first + i).toString().padStart(digits.length, '0')
+            val dot = f.name.lastIndexOf('.')
+            val ext = if (!f.isDirectory && dot > 0) f.name.substring(dot) else ""
+            stem + joint + n + ext
+        }
+    }
+
+    /**
+     * Gives each of [files] the name beside it in [names], in its own folder; never over something else.
+     * Returns what to say if it couldn't (nothing is changed then), or null when every one is renamed.
+     * Done in two steps (each to a hidden name, then to its new one), so two picked files can swap names.
+     */
+    fun renameAll(files: List<File>, names: List<String>): String? {
+        val mine = files.map { it.path.lowercase() }.toHashSet()
+        val to = files.zip(names) { f, n -> File(f.parentFile, n) }
+        if (to.map { it.path.lowercase() }.toSet().size != to.size) return "Two would get the same name"
+        to.firstOrNull { it.exists() && it.path.lowercase() !in mine }?.let { return "${it.name} is already there" }
+        val tag = System.nanoTime().toString(36)
+        // Not a part: these are whole files, and the sweep at start must never take them.
+        val mid = files.mapIndexed { i, f -> File(f.parentFile, ".crate-renaming-$tag-$i") }
+        var k = 0
+        while (k < files.size && files[k].renameTo(mid[k])) k++
+        if (k < files.size) {
+            // One wouldn't go: the ones already moved go back, so nothing is half done.
+            for (j in 0 until k) mid[j].renameTo(files[j])
+            return "Android didn't let Crate rename ${files[k].name}"
+        }
+        for (j in files.indices) if (!mid[j].renameTo(to[j])) mid[j].renameTo(files[j])
+        return null
+    }
 }

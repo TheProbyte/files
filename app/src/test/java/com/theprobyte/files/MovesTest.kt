@@ -16,6 +16,25 @@ class MovesTest {
     private fun file(dir: File, name: String, bytes: Int = 1000): File =
         File(dir, name).also { it.parentFile.mkdirs(); it.writeBytes(ByteArray(bytes) { i -> (i % 251).toByte() }) }
 
+    @Test fun manyRenamedInOrderKeepingTheirEndings() {
+        val d = tmp.newFolder()
+        val a = file(d, "x.jpg"); val b = file(d, "y.PNG"); val c = File(d, "Trip").also { it.mkdirs() }
+        assertEquals(listOf("Beach 0.jpg", "Beach 1.PNG", "Beach 2"), Moves.numbered("Beach", listOf(a, b, c)))
+        assertEquals(listOf("Beach 1.jpg", "Beach 2.PNG"), Moves.numbered("Beach 1", listOf(a, b)))
+        assertEquals(listOf("IMG_009.jpg", "IMG_010.PNG"), Moves.numbered("IMG_009", listOf(a, b)))
+        assertEquals(listOf("trip_0.jpg"), Moves.numbered("trip_", listOf(a)))
+        assertEquals(null, Moves.renameAll(listOf(a, b), Moves.numbered("Beach", listOf(a, b))))
+        assertTrue(File(d, "Beach 0.jpg").exists()); assertTrue(File(d, "Beach 1.PNG").exists()); assertFalse(a.exists())
+        // Two picked files can swap names.
+        val p = File(d, "Beach 0.jpg"); val q = File(d, "Beach 1.PNG")
+        assertEquals(null, Moves.renameAll(listOf(p, q), listOf("Beach 1.jpg", "Beach 0.PNG")))
+        assertEquals(setOf("Beach 1.jpg", "Beach 0.PNG", "Trip"), d.list()!!.toSet())
+        // Never over something that wasn't picked: then nothing changes at all.
+        val r = File(d, "Beach 1.jpg")
+        assertEquals("Trip is already there", Moves.renameAll(listOf(r), listOf("Trip")))
+        assertTrue(r.exists())
+    }
+
     @Test fun whatsLeftOutSaysWhy() {
         val d = tmp.newFolder()
         val box = File(d, "Box").also { it.mkdirs() }
