@@ -27,9 +27,10 @@ interface Opener {
  * a back gesture pulls it aside, rounded, as the screen behind clears.
  */
 @SuppressLint("ViewConstructor")
-abstract class GrowScreen(host: MainActivity, val key: String, private val from: RectF?) : Screen(host) {
+abstract class GrowScreen(host: MainActivity, val key: String, private val from: RectF?, bottomAlign: Boolean = true) : Screen(host) {
     protected val d = resources.displayMetrics.density
-    protected val page = Page(context, bottomAlign = false)
+    /** Bottom-aligned by default: a short folder sits low, in thumb reach, its name above it (Notes' board). */
+    protected val page = Page(context, bottomAlign)
 
     override val glass: Boolean get() = from != null
 
