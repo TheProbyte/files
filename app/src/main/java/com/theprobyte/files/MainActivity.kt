@@ -407,7 +407,7 @@ open class MainActivity : Activity() {
             var gone = false
             val remove = { if (!gone) { gone = true; stage.removeView(top); Motion.frost(below, 0f) } }
             top.leave(remove)
-            stage.postDelayed(remove, 900)
+            stage.postDelayed(remove, (900 * Motion.scale.coerceAtLeast(1f)).toLong())
             top.onLeaving()
             below.onShown()
             return
@@ -415,7 +415,7 @@ open class MainActivity : Activity() {
         var gone = false
         val remove = { if (!gone) { gone = true; still(top); stage.removeView(top) } }
         glide(top, Motion.leave(), offstage(top.cameIn).let { if (top.cameIn == Way.RISE) Pose(y = it.y * 0.7f, a = 0f, s = 0.96f, r = it.r, py = 1f) else it }, remove)
-        stage.postDelayed(remove, 600)
+        stage.postDelayed(remove, (600 * Motion.scale.coerceAtLeast(1f)).toLong())
         still(below)
         below.visibility = View.VISIBLE
         glide(below, Motion.follow(), Pose())
