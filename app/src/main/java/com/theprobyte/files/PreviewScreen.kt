@@ -162,6 +162,11 @@ class PreviewScreen(host: MainActivity, private val items: List<Item>, start: In
             if (j !in items.indices || pv.has(j) || j in loading) continue
             loading.add(j)
             val f = items[j].file
+            // The one opening first comes small and quick (it's there before the page has grown), then whole.
+            if (j == i && !pv.hasAny(j)) photoPool.execute {
+                val small = decode(f, (px / 5).coerceAtLeast(320))
+                main.post { if (abs(j - at) <= 1 && small != null && !pv.has(j)) pv.put(j, small, rough = true) }
+            }
             photoPool.execute {
                 val dr = decode(f, px)
                 main.post {
@@ -436,22 +441,41 @@ class PhotoView(ctx: Context, private val count: Int) : View(ctx) {
         }
     })
 
-    fun has(i: Int) = shown.containsKey(i)
+    // A photo still only small and quick (the whole one is on its way), and what each just replaced, which the
+    // new one fades in over rather than popping.
+    private val rough = HashSet<Int>()
+    private val under = HashMap<Int, Drawable>()
+    private val since = HashMap<Int, Long>()
+    private val clock = Motion.Clock()
 
-    fun put(i: Int, dr: Drawable?) {
-        shown[i]?.let { old -> (old as? Animatable)?.stop(); old.callback = null }
+    /** Whether photo [i] is here whole (or can't be shown). */
+    fun has(i: Int) = shown.containsKey(i) && i !in rough
+    /** Whether anything of photo [i] is here yet, even small. */
+    fun hasAny(i: Int) = shown.containsKey(i)
+
+    fun put(i: Int, dr: Drawable?, rough: Boolean = false) {
+        val old = shown[i]
+        (old as? Animatable)?.stop()
+        under.remove(i)?.callback = null
+        if (old != null && dr != null && Motion.on) under[i] = old else old?.callback = null
         shown[i] = dr
+        if (rough) this.rough.add(i) else this.rough.remove(i)
         dr?.callback = this
+        if (Motion.on && dr != null) since[i] = clock.nowMs
         if (i == at) (dr as? Animatable)?.start()
         invalidate()
     }
 
     fun keepOnly(r: IntRange) {
         val gone = shown.keys.filter { it !in r }
-        for (k in gone) shown.remove(k)?.let { (it as? Animatable)?.stop(); it.callback = null }
+        for (k in gone) {
+            shown.remove(k)?.let { (it as? Animatable)?.stop(); it.callback = null }
+            under.remove(k)?.callback = null
+            rough.remove(k); since.remove(k)
+        }
     }
 
-    override fun verifyDrawable(who: Drawable): Boolean = shown.values.any { it === who } || super.verifyDrawable(who)
+    override fun verifyDrawable(who: Drawable): Boolean = shown.values.any { it === who } || under.values.any { it === who } || super.verifyDrawable(who)
 
     /** The scale at which [dr] fits the screen. */
     private fun fit(dr: Drawable): Float {
@@ -638,24 +662,42 @@ class PhotoView(ctx: Context, private val count: Int) : View(ctx) {
                 c.restore()
                 continue
             }
-            val w = dr.intrinsicWidth.coerceAtLeast(1)
-            val h = dr.intrinsicHeight.coerceAtLeast(1)
-            dr.setBounds(0, 0, w, h)
-            val s = fit(dr) * (if (j == at) zoom else 1f) * (if (j == at) 1f - 0.25f * dk else 1f)
-            m.reset()
-            m.postTranslate(-w / 2f, -h / 2f)
-            m.postScale(s, s)
-            if (j == at) m.postTranslate(tx, ty + drop)
-            m.postTranslate(width / 2f, height / 2f)
-            c.concat(m)
-            dr.draw(c)
+            // Just arrived: it fades in over what was there (the quick small one, or nothing).
+            val k = since[j]?.let { t -> ((clock.nowMs - t) / 200f).coerceIn(0f, 1f) } ?: 1f
+            if (k < 1f) {
+                under[j]?.let { u -> drawOne(c, u, j, dk, 255) }
+                drawOne(c, dr, j, dk, (255 * k * (2f - k)).toInt())
+                postInvalidateOnAnimation()
+            } else {
+                if (since.remove(j) != null) under.remove(j)?.callback = null
+                drawOne(c, dr, j, dk, 255)
+            }
             c.restore()
         }
+    }
+
+    /** [dr] (photo [j], whole or small: either fills the same place) fitted to the screen, zoomed and moved. */
+    private fun drawOne(c: Canvas, dr: Drawable, j: Int, dk: Float, alpha: Int) {
+        val w = dr.intrinsicWidth.coerceAtLeast(1)
+        val h = dr.intrinsicHeight.coerceAtLeast(1)
+        dr.setBounds(0, 0, w, h)
+        val s = fit(dr) * (if (j == at) zoom else 1f) * (if (j == at) 1f - 0.25f * dk else 1f)
+        m.reset()
+        m.postTranslate(-w / 2f, -h / 2f)
+        m.postScale(s, s)
+        if (j == at) m.postTranslate(tx, ty + drop)
+        m.postTranslate(width / 2f, height / 2f)
+        c.save()
+        c.concat(m)
+        dr.alpha = alpha
+        dr.draw(c)
+        c.restore()
     }
 
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
         for (dr in shown.values) { (dr as? Animatable)?.stop(); dr?.callback = null }
+        for (dr in under.values) dr.callback = null
     }
 
     // For screenshots (debug builds only).
