@@ -85,7 +85,7 @@ if [ -n "${SHOTS:-}" ]; then
   crashes
   exit 0
 fi
-for s in welcome home menu photos documents phone downloads camera_grid folder_menu file_menu trail new_folder empty nested picking pick_more rename_many pick_own sort_flip dates carrying copied zip_menu unzipped search search_results search_none folder_search photo photo_next photo_more pdf text trash trash_menu room details show_in settings settings_search settings_look settings_feel settings_updates settings_help wall wall_look; do
+for s in welcome home menu photos documents phone downloads camera_grid folder_menu file_menu trail new_folder empty nested picking pick_more rename_many pick_own sort_flip dates pinch_half pinch_grid carrying copied zip_menu unzipped search search_results search_none folder_search photo photo_next photo_more pdf text trash trash_menu room details show_in settings settings_search settings_look settings_feel settings_updates settings_help wall wall_look; do
   shot "$s"
 done
 # Home pulled down with a real swipe: everything lower, the kinds nearer the thumb.
@@ -139,6 +139,15 @@ hold_row() {
   "$A" pull /sdcard/hold.mp4 "$OUT/hold.mp4" || true
 }
 measure pick_hold hold_row
+# Two fingers pinching the camera's lines into the grid, recorded.
+pinch_run() {
+  "$A" shell screenrecord --time-limit 5 --bit-rate 12000000 /sdcard/pinch.mp4 &
+  local rec=$!
+  "$A" shell am start -n $P/.MainActivity --es shot pinch_run > /dev/null
+  wait $rec || true
+  "$A" pull /sdcard/pinch.mp4 "$OUT/pinch.mp4" || true
+}
+measure pinch pinch_run
 for k in window_animation_scale transition_animation_scale animator_duration_scale; do "$A" shell settings put global "$k" 0; done
 cat "$OUT/frames.txt"
 

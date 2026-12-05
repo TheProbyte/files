@@ -94,6 +94,9 @@ object DebugHooks {
             "details" -> { val f = folder("DCIM/Camera"); f.postDelayed({ f.demoDetails("IMG_20261030_093344.jpg") }, 900) }
             "pick_more" -> { val f = folder("Download"); f.postDelayed({ f.demoPickMore("Lease 2026 signed.pdf") }, 900) }
             "dates" -> { val pr = CrateApp.prefs(a); pr.dates = true; val f = folder("Download"); f.postDelayed({ pr.dates = false }, 3000) }
+            "pinch_half" -> { val f = folder("DCIM/Camera"); f.postDelayed({ f.demoPinch(0.5f, 0L, letGo = false) }, 1200) }
+            "pinch_grid" -> { val f = folder("DCIM/Camera"); f.postDelayed({ f.demoPinch(1f, 0L, letGo = true) }, 1200) }
+            "pinch_run" -> { val f = folder("DCIM/Camera"); f.postDelayed({ f.demoPinch(1f, 600L, letGo = true) }, 1500) }
             "sort_flip" -> { val f = folder("Download"); f.postDelayed({ f.demoSortFlip() }, 900) }
             "rename_many" -> { val f = folder("DCIM/Camera"); f.postDelayed({ f.demoRenameMany(4) }, 900) }
             "pick_own" -> { val f = folder(""); f.postDelayed({ f.demoPick("Alarms") }, 900) }
