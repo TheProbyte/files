@@ -84,6 +84,9 @@ class FileList(ctx: Context) : View(ctx) {
 
     /** A new list ([cascade]: the rows rise in from the top down, the way it reads). */
     fun set(list: List<Item>, grid: Boolean, cascade: Boolean = false) {
+        // A press on the old list is let go: its row may be another file now, or gone.
+        removeCallbacks(holdFire)
+        pressed = -1
         items = list
         this.grid = grid
         index.clear()
@@ -334,11 +337,15 @@ class FileList(ctx: Context) : View(ctx) {
     } else if (grid) Sizes.words(it.size)
     else "${Sizes.words(it.size)} · ${if (showWhere) Folders.nameOf(it.file.parentFile ?: it.file) else Ago.say(it.modified)}"
 
+    // Where one row and its picture go (made once, filled in for each row as it's drawn).
+    private val cellR = RectF()
+    private val tileR = RectF()
+
     private fun drawItem(c: Canvas, i: Int, alpha: Float, pressed: Boolean, force: Boolean = false) {
         val it = items[i]
         if (!force && it.path == lifted) return
         val a = (255 * alpha).toInt()
-        val cell = cellRect(i, RectF())
+        val cell = cellRect(i, cellR)
         val on = it.path in picked
         if (on) {
             pressPaint.color = Retro.withAlpha(Retro.MUSTARD, 0.1f * alpha)
@@ -351,7 +358,7 @@ class FileList(ctx: Context) : View(ctx) {
             if (grid) { tileRect(i, rf); rf.inset(-3 * d, -3 * d); c.drawRoundRect(rf, 22 * d, 22 * d, pressPaint) }
             else { rf.set(cell.left + 2 * d, cell.top + 2 * d, cell.right - 2 * d, cell.bottom - 2 * d); c.drawRoundRect(rf, 20 * d, 20 * d, pressPaint) }
         }
-        val tile = tileRect(i, RectF())
+        val tile = tileRect(i, tileR)
         drawTile(c, it, tile, if (grid) 18 * d else 14 * d, alpha)
         if (on) drawCheck(c, tile, if (grid) 18 * d else 14 * d, alpha)
         namePaint.textSize = (if (grid) 13.5f else 16f) * d * resources.configuration.fontScale.coerceAtMost(1.3f)
@@ -494,7 +501,7 @@ class FileList(ctx: Context) : View(ctx) {
                 removeCallbacks(holdFire)
                 val h = held
                 if (h != null) h.track(e.rawX, e.rawY, true)
-                else if (!fired && pressed >= 0) {
+                else if (!fired && pressed in items.indices) {
                     val i = pressed
                     unpress()
                     Buzz.buzz(this, Buzz.Kind.TICK)
