@@ -226,18 +226,22 @@ class TidyScreen(host: MainActivity, from: RectF?) : GrowScreen(host, KEY, from)
 
 /**
  * One chore's review: what it means, then everything it found, each saying plainly whether it stays or goes
- * to the trash (tap to change; hold to look at it), with what stays and what goes counted at the top. The
- * dock's held button moves only what's marked to go, to Crate's trash, with Undo.
+ * to the trash (tap to change; hold to look at it full size and swipe through the rest), with what stays and
+ * what goes counted at the top. Pictures come big, two across (the dock's button turns them into lines and
+ * back). The dock's held button moves only what's marked to go to Crate's trash, tossed into the bin, with Undo.
  */
 @SuppressLint("ViewConstructor")
 class TidyReview(host: MainActivity, private val found: Tidy.Found, from: RectF?, private val done: () -> Unit) :
-    GrowScreen(host, TidyScreen.keyOf(found.chore), from) {
+    GrowScreen(host, TidyScreen.keyOf(found.chore), from), Opener {
     private val stays = Ui.text(context, "", 20f, Fonts.bodyMedium, Retro.TEAL).apply { fontFeatureSettings = "tnum" }
     private val staysSize = Ui.text(context, "", 12.5f, Fonts.body, Retro.DIM).apply { fontFeatureSettings = "tnum" }
     private val goes = Ui.text(context, "", 20f, Fonts.bodyMedium, Retro.BRICK).apply { fontFeatureSettings = "tnum" }
     private val goesSize = Ui.text(context, "", 12.5f, Fonts.body, Retro.DIM).apply { fontFeatureSettings = "tnum" }
     private val list = TidyList(context, found)
     private val button = HoldPill(context, "", Retro.BRICK, 1000L, { host.note(it) }) { go() }.apply { glyph = Glyphs.G.TRASH }
+    private val sizeButton = RoundButton(context, Glyphs.G.ROWS) { toggleSize() }
+    private val hint = Ui.text(context, "", 12.5f, Fonts.body, Retro.DIM)
+    private var tossing = false
 
     init {
         val col = page.content
@@ -254,21 +258,27 @@ class TidyReview(host: MainActivity, private val found: Tidy.Found, from: RectF?
         tiles.addView(tile("Stays", stays, staysSize, Glyphs.G.CHECK, Retro.TEAL), LinearLayout.LayoutParams(0, Ui.WRAP, 1f).apply { rightMargin = (5 * d).toInt() })
         tiles.addView(tile("Goes to the trash", goes, goesSize, Glyphs.G.TRASH, Retro.BRICK), LinearLayout.LayoutParams(0, Ui.WRAP, 1f).apply { leftMargin = (5 * d).toInt() })
         col.addView(tiles, Ui.lp(bottom = (6 * d).toInt()).apply { leftMargin = (4 * d).toInt(); rightMargin = (4 * d).toInt() })
-        col.addView(Ui.text(context, "Tap one to change it. Hold one to look at it.", 12.5f, Fonts.body, Retro.DIM).apply {
-            setPadding((10 * d).toInt(), (4 * d).toInt(), (10 * d).toInt(), (8 * d).toInt())
-        }, Ui.lp())
+        hint.setPadding((10 * d).toInt(), (4 * d).toInt(), (10 * d).toInt(), (8 * d).toInt())
+        col.addView(hint, Ui.lp())
         col.addView(list, Ui.lp())
 
         val row = Ui.hbox(context)
         row.gravity = Gravity.CENTER_VERTICAL
         row.minimumHeight = (66 * d).toInt()
         row.addView(RoundButton(context, Glyphs.G.BACK) { host.pop() })
+        row.addView(sizeButton, LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP).apply { leftMargin = (10 * d).toInt() })
         row.addView(button, LinearLayout.LayoutParams(0, Ui.WRAP, 1f).apply { leftMargin = (12 * d).toInt() })
         page.dock.addView(row, Ui.lp())
 
+        // Pictures (copies of photos, bursts, screenshots) come big; files and folders as lines.
+        val pics = found.picks.count { Thumbs.can(it.asItem()) }
+        list.big = pics > 0 && pics * 2 >= found.picks.size
+        sizeButton.visibility = if (pics > 0) View.VISIBLE else View.GONE
+        sized()
+
         list.changed = { said() }
         list.note = { host.note(it) }
-        list.look = { p -> Preview.open(host, Item(p.file, p.file.name, p.dir, p.size, p.modified, if (p.dir) Kind.FOLDER else Kind.of(p.file.name)), null, emptyList()) }
+        list.look = { p, r -> look(p, r) }
         page.scroll.onScrolled { list.scrolled() }
         said()
     }
@@ -287,6 +297,26 @@ class TidyReview(host: MainActivity, private val found: Tidy.Found, from: RectF?
         return t
     }
 
+    /** Big pictures or lines: the dock's button shows the other, and the words say how to use them. */
+    private fun sized() {
+        sizeButton.glyph = if (list.big) Glyphs.G.ROWS else Glyphs.G.GRID
+        sizeButton.contentDescription = if (list.big) "Show as lines" else "Show big pictures"
+        sizeButton.invalidate()
+        hint.text = "Tap one to change it. Hold one to see it full size and swipe through the rest."
+    }
+
+    private fun toggleSize() {
+        Motion.retell(listOf(list)) { list.big = !list.big; sized() }
+    }
+
+    /** Held: shown full size, grown out of its tile, and the rest of the review a swipe away. */
+    private fun look(p: Tidy.Pick, r: RectF) {
+        val all = found.picks.map { it.asItem() }
+        val it = all.first { i -> i.path == p.file.path }
+        if (it.dir) { host.push(FolderScreen(host, it.file, r)); return }
+        Preview.open(host, it, r, all)
+    }
+
     /** The counts, and the button saying exactly what holding it does. */
     private fun said() {
         val k = found.keepCount
@@ -300,21 +330,64 @@ class TidyReview(host: MainActivity, private val found: Tidy.Found, from: RectF?
         button.alpha = if (g > 0) 1f else 0.4f
     }
 
+    /** Held: what's going flies into the bin, one after another, the bin bobs as each lands, then off to the trash. */
     private fun go() {
+        if (tossing) return
         val files = found.picks.filter { it.go }.map { it.file }
         if (files.isEmpty()) return
-        Jobs.trash(host, files) { done() }
-        host.pop()
+        tossing = true
+        val at = Ui.rectIn(list, this)
+        val flying = list.going().map { (pick, r, bmp) ->
+            r.offset(at.left, at.top)
+            Toss.Sprite(bmp, pick.asItem().kind, r)
+        }.filter { it.from.bottom > 0 && it.from.top < height }.take(14)
+        val finish = {
+            Jobs.trash(host, files) { done() }
+            host.pop()
+        }
+        if (!Motion.on || flying.isEmpty()) { finish(); return }
+        val tw = button.paint.measureText(button.text.toString())
+        val b = Ui.rectIn(button, this)
+        val binX = b.left + button.paddingLeft + (button.width - button.paddingLeft - button.paddingRight - tw) / 2f - 15 * d
+        val binY = b.centerY()
+        list.hide(found.picks.filter { it.go }.toSet())
+        val toss = Toss(context, flying, binX, binY, landed = { bob() }) { postDelayed({ finish() }, 120L) }
+        addView(toss, LayoutParams(Ui.MATCH, Ui.MATCH))
+        toss.start()
     }
+
+    // The bin bobs as each lands.
+    private val bobK = Motion.pop(1f)
+    private var bobRun: Motion.Runner? = null
+    private fun bob() {
+        bobRun?.cancel()
+        bobK.snap(bobK.value, bobK.speed + 2.2f)
+        bobK.to(1f)
+        bobRun = Motion.run(button, bobK, { k -> button.scaleX = k; button.scaleY = k })
+    }
+
+    // ---- Growing a look out of a tile (and back into the one swiped to) ----
+
+    override fun spotOf(key: String): RectF? = list.spotOf(key)?.let { r -> val at = Ui.rectIn(list, this); r.offset(at.left, at.top); if (r.bottom < 0 || r.top > height) null else r }
+    override fun drawSpot(key: String, c: Canvas): Boolean = list.drawSpot(key, c)
+    override fun lift(key: String?) { list.lifted = key }
+    override fun shownAgain() { list.invalidate() }
 
     // For screenshots (debug builds only).
     fun demoToggle(i: Int) = list.demoToggle(i)
+    fun demoLines() { list.big = false; sized() }
+    fun demoToss() { go() }
+    fun demoTrashAll() = list.demoTrashAll()
+    fun demoLook(i: Int) = list.demoLook(i)
 }
 
+private fun Tidy.Pick.asItem() = Item(file, file.name, dir, size, modified, if (dir) Kind.FOLDER else Kind.of(file.name))
+
 /**
- * A review's list, drawn on one canvas (a chore can find thousands): each bunch's name with Keep all or
- * its other choice on the right, then its files, each with its picture, name, where it is or why, its size,
- * and a pill saying Stays (teal) or Trash (brick). Only rows near the screen are drawn.
+ * A review's list, drawn on one canvas (a chore can find thousands): each bunch's name with Keep all and
+ * Trash all on the right, then its files, each with its picture, name, where it is or why, its size, and a
+ * pill saying Stays (teal) or Trash (brick); [big]: pictures two across, as large as the width allows, the
+ * pill on the picture. Only rows near the screen are drawn.
  */
 @SuppressLint("ViewConstructor")
 class TidyList(ctx: Context, private val found: Tidy.Found) : View(ctx) {
@@ -322,12 +395,23 @@ class TidyList(ctx: Context, private val found: Tidy.Found) : View(ctx) {
     private val fs = resources.configuration.fontScale
     var changed: () -> Unit = {}
     var note: (String) -> Unit = {}
-    var look: (Tidy.Pick) -> Unit = {}
+    var look: (Tidy.Pick, RectF) -> Unit = { _, _ -> }
+    /** Pictures two across, big; or lines. */
+    var big = false
+        set(v) { if (field != v) { field = v; laid = -1; requestLayout(); invalidate() } }
+    /** Opened from (and not drawn while it's over it). */
+    var lifted: String? = null
+        set(v) { field = v; invalidate() }
+    private var hidden: Set<Tidy.Pick> = emptySet()
 
-    private class Row(val bunch: Tidy.Bunch, val pick: Tidy.Pick?, val y: Float, val h: Float)
+    private class Row(val bunch: Tidy.Bunch, val picks: List<Tidy.Pick>, val y: Float, val h: Float)
     private val rows = ArrayList<Row>()
     private val headH = 50 * d
-    private val pickH = 66 * d
+    private val lineH = 66 * d
+    private val pad = 8 * d
+    private val gap = 10 * d
+    private var cellW = 0f
+    private var laid = -1
     private var total = 0f
 
     private val name = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Fonts.body; textSize = 15f * d * fs; color = Retro.INK }
@@ -339,29 +423,41 @@ class TidyList(ctx: Context, private val found: Tidy.Found) : View(ctx) {
     private val pic = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
     private val glyphPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeWidth = 1.6f * d }
     private val r = RectF()
+    private val cell = RectF()
     private val dst = RectF()
     private val clip = Path()
     private val seen = Rect()
     private var bandTop = 0f
     private var bandBottom = -1f
-    private var pressed = -1
+    private var pressed: Tidy.Pick? = null
     private val items = HashMap<Tidy.Pick, Item>()
-    // Each row's tint follows its choice on a spring (0 stays, 1 goes).
+    // Each tile's tint follows its choice on a spring (0 stays, 1 goes).
     private val mix = HashMap<Tidy.Pick, Spring>()
     private val clock = Motion.Clock()
 
-    init {
+    init { isClickable = true }
+
+    private fun lay(w: Int) {
+        if (laid == w) return
+        laid = w
+        rows.clear()
+        cellW = (w - 2 * pad - gap) / 2f
+        val tileH = cellW + 50 * d
         var y = 0f
         for (b in found.bunches) {
-            rows.add(Row(b, null, y, headH)); y += headH
-            for (p in b.picks) { rows.add(Row(b, p, y, pickH)); y += pickH }
+            rows.add(Row(b, emptyList(), y, headH)); y += headH
+            if (big) for (two in b.picks.chunked(2)) { rows.add(Row(b, two, y, tileH)); y += tileH + gap }
+            else for (p in b.picks) { rows.add(Row(b, listOf(p), y, lineH)); y += lineH }
             y += 8 * d
         }
         total = y
-        isClickable = true
     }
 
-    override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(MeasureSpec.getSize(w), total.toInt())
+    override fun onMeasure(w: Int, h: Int) {
+        val width = MeasureSpec.getSize(w)
+        lay(width)
+        setMeasuredDimension(width, total.toInt())
+    }
 
     /** The page scrolled: rows coming near the screen are drawn. */
     fun scrolled() {
@@ -379,6 +475,19 @@ class TidyList(ctx: Context, private val found: Tidy.Found) : View(ctx) {
         return -1
     }
 
+    /** Where pick [i] of [rw] sits. */
+    private fun cellOf(rw: Row, i: Int, out: RectF) {
+        if (big) { val x = pad + i * (cellW + gap); out.set(x, rw.y, x + cellW, rw.y + rw.h) }
+        else out.set(4 * d, rw.y + 3 * d, width - 4 * d, rw.y + rw.h - 3 * d)
+    }
+
+    private fun pickAt(x: Float, y: Float): Pair<Row, Tidy.Pick>? {
+        val rw = rows.getOrNull(rowAt(y)) ?: return null
+        if (rw.picks.isEmpty()) return null
+        val i = if (big) (if (x < pad + cellW + gap / 2) 0 else 1) else 0
+        return rw.picks.getOrNull(i)?.let { rw to it }
+    }
+
     override fun onDraw(c: Canvas) {
         if (!getLocalVisibleRect(seen)) seen.set(0, 0, width, resources.displayMetrics.heightPixels)
         val screen = resources.displayMetrics.heightPixels
@@ -388,116 +497,152 @@ class TidyList(ctx: Context, private val found: Tidy.Found) : View(ctx) {
         for (i in first until rows.size) {
             val rw = rows[i]
             if (rw.y > bandBottom) break
-            if (rw.pick == null) drawHead(c, rw) else drawPick(c, rw, i == pressed)
+            if (rw.picks.isEmpty()) { drawHead(c, rw); continue }
+            for ((j, p) in rw.picks.withIndex()) {
+                if (p in hidden || p.file.path == lifted) continue
+                cellOf(rw, j, cell)
+                if (big) drawTile(c, p, cell) else drawLine(c, p, cell)
+            }
         }
     }
+
+    // ---- A bunch's name, and its two choices ----
+
+    private val keepWord = "Keep all"
+    private val trashWord = "Trash all"
 
     private fun drawHead(c: Canvas, rw: Row) {
         val b = rw.bunch
         val base = rw.y + rw.h - 14 * d
-        val act = actionOf(b)
-        val aw = action.measureText(act)
-        val size = Sizes.words(b.picks.sumOf { it.size })
-        val label = "${b.title} · $size"
-        c.drawText(TextUtils.ellipsize(label, head, width - aw - 40 * d, TextUtils.TruncateAt.END).toString(), 12 * d, base, head)
-        c.drawText(act, width - 12 * d - aw, base, action)
+        val tw = action.measureText(trashWord)
+        val kw = action.measureText(keepWord)
+        val xT = width - 12 * d - tw
+        val xK = xT - 18 * d - kw
+        val none = b.oneStays && b.picks.none { !it.go }
+        val label = "${b.title} · ${Sizes.words(b.picks.sumOf { it.size })}" + if (none) " · none kept" else ""
+        head.color = if (none) Retro.BRICK else Retro.INK
+        c.drawText(TextUtils.ellipsize(label, head, xK - 24 * d, TextUtils.TruncateAt.END).toString(), 12 * d, base, head)
+        action.color = Retro.withAlpha(Retro.TEAL, if (b.picks.any { it.go }) 1f else 0.4f)
+        c.drawText(keepWord, xK, base, action)
+        action.color = Retro.withAlpha(Retro.BRICK, if (b.picks.any { !it.go }) 1f else 0.4f)
+        c.drawText(trashWord, xT, base, action)
     }
 
-    /** A bunch's one choice: Keep all, or back to what was suggested, or (nothing suggested) Trash all. */
-    private fun actionOf(b: Tidy.Bunch): String = when {
-        b.picks.any { it.go } -> "Keep all"
-        b.oneStays -> "Keep one"
-        else -> "Trash all"
-    }
-
-    private fun bunchAction(b: Tidy.Bunch) {
+    /** Keep all, or Trash all (said plainly when that leaves none of one kept). */
+    private fun bunchAction(b: Tidy.Bunch, x: Float) {
+        val trashAll = x > width - 12 * d - action.measureText(trashWord) - 9 * d
         val was = b.picks.map { it.go }
-        when (actionOf(b)) {
-            "Keep all" -> b.picks.forEach { it.go = false }
-            "Keep one" -> {
-                val keep = b.picks.firstOrNull { it.why == "This one stays" } ?: b.picks.first()
-                b.picks.forEach { it.go = it !== keep }
-            }
-            else -> b.picks.forEach { it.go = true }
-        }
+        b.picks.forEach { it.go = trashAll }
+        val moved = b.picks.filterIndexed { i, p -> p.go != was[i] }
+        if (moved.isEmpty()) return
         Buzz.buzz(this, Buzz.Kind.SOFT)
-        glide(b.picks.filterIndexed { i, p -> p.go != was[i] })
+        if (trashAll && b.oneStays) note("All ${b.picks.size} go to the trash: none of them is kept")
+        glide(moved)
         changed()
     }
 
-    private fun drawPick(c: Canvas, rw: Row, isPressed: Boolean) {
-        val p = rw.pick!!
-        val m = mix[p]?.value ?: if (p.go) 1f else 0f
-        val top = rw.y + 3 * d
-        val bottom = rw.y + rw.h - 3 * d
-        // Going: a breath of brick behind the row. Pressed: a touch of light.
-        r.set(4 * d, top, width - 4 * d, bottom)
-        if (m > 0.01f) { fill.color = Retro.withAlpha(Retro.BRICK, 0.12f * m); c.drawRoundRect(r, 16 * d, 16 * d, fill) }
-        if (isPressed) { fill.color = Retro.withAlpha(Retro.INK, 0.06f); c.drawRoundRect(r, 16 * d, 16 * d, fill) }
+    // ---- A file, as a line or a big tile ----
 
-        // Its picture, or its kind's drawing in a well; faded a little when it's going.
-        val s = 44 * d
-        val ty = rw.y + (rw.h - s) / 2
-        r.set(14 * d, ty, 14 * d + s, ty + s)
-        clip.reset(); clip.addRoundRect(r, 12 * d, 12 * d, Path.Direction.CW)
-        val it = items.getOrPut(p) { Item(p.file, p.file.name, p.dir, p.size, p.modified, if (p.dir) Kind.FOLDER else Kind.of(p.file.name)) }
-        val bmp: Bitmap? = if (Thumbs.can(it)) Thumbs.get(it, (s).toInt(), this) { b -> if (b != null) invalidate() } ?: Thumbs.any(it) else null
-        val fade = 1f - 0.45f * m
+    private fun bitmapOf(p: Tidy.Pick, px: Int): Bitmap? {
+        val it = items.getOrPut(p) { p.asItem() }
+        return if (Thumbs.can(it)) Thumbs.get(it, px, this) { b -> if (b != null) invalidate() } ?: Thumbs.any(it) else null
+    }
+
+    /** [bmp] filling [box] (cropped to it), or its kind's drawing in a well; faded by [fade]. */
+    private fun drawPicture(c: Canvas, p: Tidy.Pick, box: RectF, radius: Float, fade: Float, px: Int) {
+        clip.reset(); clip.addRoundRect(box, radius, radius, Path.Direction.CW)
+        val bmp = bitmapOf(p, px)
+        val it = items[p]!!
         if (bmp != null) {
             pic.alpha = (255 * fade).toInt()
             c.save(); c.clipPath(clip)
-            val sc = maxOf(s / bmp.width, s / bmp.height)
+            val sc = maxOf(box.width() / bmp.width, box.height() / bmp.height)
             val bw = bmp.width * sc; val bh = bmp.height * sc
-            dst.set(r.centerX() - bw / 2, r.centerY() - bh / 2, r.centerX() + bw / 2, r.centerY() + bh / 2)
+            dst.set(box.centerX() - bw / 2, box.centerY() - bh / 2, box.centerX() + bw / 2, box.centerY() + bh / 2)
             c.drawBitmap(bmp, null, dst, pic)
             c.restore()
         } else {
             fill.color = Retro.withAlpha(it.kind.color, 0.16f * fade)
             c.drawPath(clip, fill)
             glyphPaint.color = Retro.withAlpha(it.kind.color, fade)
-            Glyphs.draw(c, it.kind.glyph, r.centerX(), r.centerY(), s * 0.55f, glyphPaint)
+            Glyphs.draw(c, it.kind.glyph, box.centerX(), box.centerY(), minOf(box.width(), box.height()) * 0.5f, glyphPaint)
         }
+    }
 
-        // The pill on the right: Stays or Trash, its colour following the choice.
+    private fun pill(c: Canvas, p: Tidy.Pick, m: Float, right: Float, cy: Float, solid: Boolean) {
         val word = if (p.go) "Trash" else "Stays"
         val pw = maxOf(pillText.measureText("Stays"), pillText.measureText("Trash")) + 26 * d
         val ph = 30 * d
-        val px = width - 12 * d - pw
-        val py = rw.y + (rw.h - ph) / 2
-        r.set(px, py, px + pw, py + ph)
+        r.set(right - pw, cy - ph / 2, right, cy + ph / 2)
         val col = Retro.blend(Retro.TEAL, Retro.BRICK, m)
+        // On a picture it sits on dark glass, so it reads over anything.
+        if (solid) { fill.color = Retro.withAlpha(Retro.BG, 0.78f); c.drawRoundRect(r, ph / 2, ph / 2, fill) }
         fill.color = Retro.withAlpha(col, 0.18f + 0.1f * m)
         c.drawRoundRect(r, ph / 2, ph / 2, fill)
         pillText.color = col
         c.drawText(word, r.centerX() - pillText.measureText(word) / 2, r.centerY() + pillText.textSize * 0.35f, pillText)
-
-        // Its name, and why or where it is, with its size.
-        val x = 14 * d + s + 12 * d
-        val room = px - 10 * d - x
-        name.alpha = (255 * (1f - 0.35f * m)).toInt()
-        c.drawText(TextUtils.ellipsize(p.file.name, name, room, TextUtils.TruncateAt.MIDDLE).toString(), x, rw.y + rw.h / 2 - 3 * d, name)
-        val folder = Folders.nameOf(p.file.parentFile ?: p.file)
-        val where = when { p.why == null -> folder; p.why == "This one stays" -> "Stays · $folder"; else -> p.why }
-        val line = if (p.dir && p.size == 0L) where else "${Sizes.words(p.size)} · $where"
-        sub.color = if (p.why == "This one stays") Retro.TEAL else Retro.DIM
-        c.drawText(TextUtils.ellipsize(line, sub, room, TextUtils.TruncateAt.END).toString(), x, rw.y + rw.h / 2 + sub.textSize + 1 * d, sub)
     }
 
-    private fun toggle(i: Int) {
-        val rw = rows.getOrNull(i) ?: return
-        val p = rw.pick ?: return bunchAction(rw.bunch)
-        if (!p.go && rw.bunch.oneStays && rw.bunch.picks.count { !it.go } <= 1) {
-            note("One always stays: tap another to keep it first")
-            Buzz.buzz(this, Buzz.Kind.REJECT)
-            return
+    private fun whereOf(p: Tidy.Pick): String {
+        val folder = Folders.nameOf(p.file.parentFile ?: p.file)
+        val where = when { p.why == null -> folder; p.why == "This one stays" -> "Stays · $folder"; else -> p.why }
+        return if (p.dir && p.size == 0L) where else "${Sizes.words(p.size)} · $where"
+    }
+
+    private fun drawLine(c: Canvas, p: Tidy.Pick, box: RectF) {
+        val m = mix[p]?.value ?: if (p.go) 1f else 0f
+        // Going: a breath of brick behind the row. Pressed: a touch of light.
+        if (m > 0.01f) { fill.color = Retro.withAlpha(Retro.BRICK, 0.12f * m); c.drawRoundRect(box, 16 * d, 16 * d, fill) }
+        if (p === pressed) { fill.color = Retro.withAlpha(Retro.INK, 0.06f); c.drawRoundRect(box, 16 * d, 16 * d, fill) }
+        val s = 44 * d
+        val ty = box.centerY() - s / 2
+        dst.set(14 * d, ty, 14 * d + s, ty + s)
+        val pb = RectF(dst)
+        drawPicture(c, p, pb, 12 * d, 1f - 0.45f * m, s.toInt())
+        val pw = maxOf(pillText.measureText("Stays"), pillText.measureText("Trash")) + 26 * d
+        pill(c, p, m, width - 12 * d, box.centerY(), solid = false)
+        val x = pb.right + 12 * d
+        val room = width - 12 * d - pw - 10 * d - x
+        name.alpha = (255 * (1f - 0.35f * m)).toInt()
+        c.drawText(TextUtils.ellipsize(p.file.name, name, room, TextUtils.TruncateAt.MIDDLE).toString(), x, box.centerY() - 3 * d, name)
+        sub.color = if (p.why == "This one stays") Retro.TEAL else Retro.DIM
+        c.drawText(TextUtils.ellipsize(whereOf(p), sub, room, TextUtils.TruncateAt.END).toString(), x, box.centerY() + sub.textSize + 1 * d, sub)
+    }
+
+    private fun drawTile(c: Canvas, p: Tidy.Pick, box: RectF) {
+        val m = mix[p]?.value ?: if (p.go) 1f else 0f
+        val pb = RectF(box.left, box.top, box.right, box.top + box.width())
+        val sq = if (p === pressed) 0.97f else 1f
+        if (sq != 1f) { val dx = pb.width() * (1 - sq) / 2; pb.inset(dx, dx) }
+        drawPicture(c, p, pb, 18 * d, 1f - 0.4f * m, box.width().toInt())
+        // Going: the picture takes a brick veil and a brick edge.
+        if (m > 0.01f) {
+            fill.color = Retro.withAlpha(Retro.BRICK, 0.16f * m); c.drawRoundRect(pb, 18 * d, 18 * d, fill)
+            fill.style = Paint.Style.STROKE; fill.strokeWidth = 2 * d
+            fill.color = Retro.withAlpha(Retro.BRICK, 0.8f * m); c.drawRoundRect(pb.left + d, pb.top + d, pb.right - d, pb.bottom - d, 17 * d, 17 * d, fill)
+            fill.style = Paint.Style.FILL
         }
+        pill(c, p, m, pb.right - 8 * d, pb.bottom - 8 * d - 15 * d, solid = true)
+        val x = box.left + 4 * d
+        val room = box.width() - 8 * d
+        name.alpha = (255 * (1f - 0.35f * m)).toInt()
+        c.drawText(TextUtils.ellipsize(p.file.name, name, room, TextUtils.TruncateAt.MIDDLE).toString(), x, pb.bottom + 20 * d, name)
+        sub.color = if (p.why == "This one stays") Retro.TEAL else Retro.DIM
+        c.drawText(TextUtils.ellipsize(whereOf(p), sub, room, TextUtils.TruncateAt.END).toString(), x, pb.bottom + 38 * d, sub)
+    }
+
+    private fun toggle(rw: Row, p: Tidy.Pick) {
         p.go = !p.go
-        Buzz.buzz(this, if (p.go) Buzz.Kind.TICK else Buzz.Kind.SOFT)
+        // The last of copies or a burst can go too, but it's said: none of them is kept.
+        if (p.go && rw.bunch.oneStays && rw.bunch.picks.none { !it.go }) {
+            note("None of these ${rw.bunch.picks.size} is kept now: all go to the trash")
+            Buzz.buzz(this, Buzz.Kind.LONG)
+        } else Buzz.buzz(this, if (p.go) Buzz.Kind.TICK else Buzz.Kind.SOFT)
         glide(listOf(p))
         changed()
     }
 
-    /** Each row's tint springs to its choice. */
+    /** Each tile's tint springs to its choice. */
     private fun glide(changed: List<Tidy.Pick>) {
         for (p in changed) {
             val t = if (p.go) 1f else 0f
@@ -524,26 +669,83 @@ class TidyList(ctx: Context, private val found: Tidy.Found) : View(ctx) {
         }
     }
 
+    // ---- For the review: where a file is, how it looks, and what's going ----
+
+    private fun find(path: String): Pair<Row, Int>? {
+        for (rw in rows) { val i = rw.picks.indexOfFirst { it.file.path == path }; if (i >= 0) return rw to i }
+        return null
+    }
+
+    /** Where [path] is, in the list. */
+    fun spotOf(path: String): RectF? {
+        val (rw, i) = find(path) ?: return null
+        val out = RectF()
+        cellOf(rw, i, out)
+        if (big) out.bottom = out.top + out.width()
+        return out
+    }
+
+    /** [path]'s picture (or line) drawn at 0,0. */
+    fun drawSpot(path: String, c: Canvas): Boolean {
+        val (rw, i) = find(path) ?: return false
+        val p = rw.picks[i]
+        val box = RectF()
+        cellOf(rw, i, box)
+        if (big) { box.offsetTo(0f, 0f); box.bottom = box.width(); drawPicture(c, p, box, 18 * d, 1f, box.width().toInt()); return true }
+        c.save(); c.translate(-box.left, -box.top); drawLine(c, p, box); c.restore()
+        return true
+    }
+
+    /** What's marked to go and near the screen: each with where its picture is and the picture. */
+    fun going(): List<Triple<Tidy.Pick, RectF, Bitmap?>> {
+        if (!getLocalVisibleRect(seen)) return emptyList()
+        val out = ArrayList<Triple<Tidy.Pick, RectF, Bitmap?>>()
+        for (rw in rows) {
+            if (rw.y + rw.h < seen.top || rw.y > seen.bottom) continue
+            for ((i, p) in rw.picks.withIndex()) {
+                if (!p.go) continue
+                val box = RectF()
+                cellOf(rw, i, box)
+                if (big) box.bottom = box.top + box.width() else { val s = 44 * d; box.set(14 * d, box.centerY() - s / 2, 14 * d + s, box.centerY() + s / 2) }
+                out.add(Triple(p, box, bitmapOf(p, box.width().toInt())))
+            }
+        }
+        return out
+    }
+
+    /** Not drawn any more (they're flying to the bin). */
+    fun hide(picks: Set<Tidy.Pick>) { hidden = picks; invalidate() }
+
     private val gestures = GestureDetector(ctx, object : GestureDetector.SimpleOnGestureListener() {
-        override fun onDown(e: MotionEvent): Boolean { pressed = rowAt(e.y).takeIf { rows.getOrNull(it)?.pick != null } ?: -1; invalidate(); return true }
+        override fun onDown(e: MotionEvent): Boolean { pressed = pickAt(e.x, e.y)?.second; invalidate(); return true }
         override fun onSingleTapUp(e: MotionEvent): Boolean {
-            val i = rowAt(e.y)
-            val rw = rows.getOrNull(i)
-            if (rw != null && rw.pick == null && e.x < width - 120 * d) return true
-            toggle(i)
+            val rw = rows.getOrNull(rowAt(e.y)) ?: return true
+            if (rw.picks.isEmpty()) {
+                // A bunch's name: its two choices on the right.
+                if (e.x > width - 12 * d - action.measureText(trashWord) - 18 * d - action.measureText(keepWord) - 9 * d) bunchAction(rw.bunch, e.x)
+                return true
+            }
+            pickAt(e.x, e.y)?.let { (r, p) -> toggle(r, p) }
             return true
         }
         override fun onLongPress(e: MotionEvent) {
-            val p = rows.getOrNull(rowAt(e.y))?.pick ?: return
+            val (rw, p) = pickAt(e.x, e.y) ?: return
+            pressed = null
             Buzz.buzz(this@TidyList, Buzz.Kind.LONG)
-            look(p)
+            val box = RectF()
+            cellOf(rw, rw.picks.indexOf(p), box)
+            if (big) box.bottom = box.top + box.width()
+            val at = IntArray(2)
+            getLocationInWindow(at)
+            box.offset(at[0].toFloat(), at[1].toFloat())
+            look(p, box)
         }
     })
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
         gestures.onTouchEvent(e)
-        if (e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL) { if (pressed >= 0) { pressed = -1; invalidate() } }
+        if (e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL) { if (pressed != null) { pressed = null; invalidate() } }
         return true
     }
 
@@ -553,5 +755,110 @@ class TidyList(ctx: Context, private val found: Tidy.Found) : View(ctx) {
     }
 
     // For screenshots (debug builds only).
-    fun demoToggle(i: Int) { toggle(rows.indexOfFirst { it.pick != null } + i) }
+    fun demoToggle(i: Int) {
+        val all = rows.flatMap { rw -> rw.picks.map { rw to it } }
+        all.getOrNull(i)?.let { (rw, p) -> toggle(rw, p) }
+    }
+    fun demoTrashAll() { rows.firstOrNull()?.let { bunchAction(it.bunch, width.toFloat()) } }
+    fun demoLook(i: Int) {
+        val all = rows.flatMap { rw -> rw.picks.map { rw to it } }
+        val (rw, p) = all.getOrNull(i) ?: return
+        val box = RectF()
+        cellOf(rw, rw.picks.indexOf(p), box)
+        if (big) box.bottom = box.top + box.width()
+        val at = IntArray(2)
+        getLocationInWindow(at)
+        box.offset(at[0].toFloat(), at[1].toFloat())
+        look(p, box)
+    }
+}
+
+/**
+ * Things thrown away, flying into the bin: each picture lifts, arcs over, turns a little and shrinks into
+ * [tx], [ty], one after another. [landed] hears each one arrive; [done], once all have.
+ */
+@SuppressLint("ViewConstructor")
+class Toss(ctx: Context, private val sprites: List<Sprite>, private val tx: Float, private val ty: Float,
+           private val landed: () -> Unit, private val done: () -> Unit) : View(ctx) {
+    class Sprite(val bmp: Bitmap?, val kind: Kind, val from: RectF) {
+        val s = Motion.sheet(0f)
+        var arrived = false
+    }
+
+    private val d = resources.displayMetrics.density
+    private val pic = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeWidth = 1.6f * d }
+    private val clip = Path()
+    private val box = RectF()
+    private val dst = RectF()
+    private val clock = Motion.Clock()
+    private var finished = false
+
+    fun start() {
+        val now = android.os.SystemClock.uptimeMillis()
+        // The nearest the bin goes first.
+        for ((i, sp) in sprites.sortedByDescending { it.from.bottom }.withIndex()) sp.s.to(1f, i * 55L, now)
+        clock.dt()
+        postOnAnimation(tick)
+    }
+
+    private val tick = object : Runnable {
+        override fun run() {
+            val dt = clock.dt()
+            val now = android.os.SystemClock.uptimeMillis()
+            var moving = false
+            for (sp in sprites) {
+                if (sp.s.step(dt, now)) moving = true
+                if (!sp.arrived && sp.s.value >= 0.92f) { sp.arrived = true; landed(); Buzz.buzz(this@Toss, Buzz.Kind.TICK) }
+            }
+            invalidate()
+            if ((moving || sprites.any { !it.arrived }) && isAttachedToWindow) postOnAnimation(this)
+            else if (!finished) { finished = true; done() }
+        }
+    }
+
+    override fun onDraw(c: Canvas) {
+        for ((i, sp) in sprites.withIndex()) {
+            val k = sp.s.value.coerceIn(0f, 1.1f)
+            if (k <= 0f || sp.arrived && k >= 0.99f) { if (k <= 0f) drawAt(c, sp, sp.from.centerX(), sp.from.centerY(), 1f, 0f, 1f); continue }
+            // Up and over: a curve through a point above both ends, then down into the bin.
+            val f = sp.from
+            val cx = (f.centerX() + tx) / 2
+            val cy = minOf(f.centerY(), ty) - 140 * d
+            val u = 1f - k
+            val x = u * u * f.centerX() + 2 * u * k * cx + k * k * tx
+            val y = u * u * f.centerY() + 2 * u * k * cy + k * k * ty
+            val scale = 1f - 0.88f * k.coerceAtMost(1f)
+            val turn = (if (i % 2 == 0) 1 else -1) * 32f * k
+            val alpha = if (k < 0.85f) 1f else ((1f - k) / 0.15f).coerceIn(0f, 1f)
+            drawAt(c, sp, x, y, scale, turn, alpha)
+        }
+    }
+
+    private fun drawAt(c: Canvas, sp: Sprite, x: Float, y: Float, scale: Float, turn: Float, alpha: Float) {
+        val w = sp.from.width()
+        val h = sp.from.height()
+        c.save()
+        c.translate(x, y)
+        c.rotate(turn)
+        c.scale(scale, scale)
+        box.set(-w / 2, -h / 2, w / 2, h / 2)
+        val rad = minOf(w, h) * 0.12f
+        clip.reset(); clip.addRoundRect(box, rad, rad, Path.Direction.CW)
+        val b = sp.bmp
+        if (b != null) {
+            c.clipPath(clip)
+            val sc = maxOf(w / b.width, h / b.height)
+            dst.set(-b.width * sc / 2, -b.height * sc / 2, b.width * sc / 2, b.height * sc / 2)
+            pic.alpha = (255 * alpha).toInt()
+            c.drawBitmap(b, null, dst, pic)
+        } else {
+            fill.color = Retro.withAlpha(sp.kind.color, 0.3f * alpha)
+            c.drawPath(clip, fill)
+            line.color = Retro.withAlpha(sp.kind.color, alpha)
+            Glyphs.draw(c, sp.kind.glyph, 0f, 0f, minOf(w, h) * 0.5f, line)
+        }
+        c.restore()
+    }
 }
