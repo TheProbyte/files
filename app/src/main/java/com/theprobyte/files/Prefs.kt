@@ -1,0 +1,69 @@
+package com.theprobyte.files
+
+import android.content.Context
+import android.content.SharedPreferences
+
+/** Crate's settings: how it looks and feels, how folders are shown, which ones are pinned. No files live here. */
+class Prefs(ctx: Context) {
+    private val sp: SharedPreferences = ctx.getSharedPreferences("crate_settings", Context.MODE_PRIVATE)
+
+    private fun int(k: String, d: Int) = sp.getInt(k, d)
+    private fun bool(k: String, d: Boolean) = sp.getBoolean(k, d)
+    private fun put(k: String, v: Int) = sp.edit().putInt(k, v).apply()
+    private fun put(k: String, v: Boolean) = sp.edit().putBoolean(k, v).apply()
+
+    /** 0 = off, 1 = one buzz, 2 = stronger. */
+    var haptics: Int
+        get() = int("haptics", 1)
+        set(v) = put("haptics", v)
+
+    /** Pure black behind everything instead of Bloom's warm near-black. */
+    var pureBlack: Boolean
+        get() = bool("pureBlack", false)
+        set(v) = put("pureBlack", v)
+
+    /** The titles' font: one of [Fonts.NAMES]. */
+    var appFont: Int
+        get() = int("appFont", 0)
+        set(v) = put("appFont", v)
+
+    /** Colours from a photo you picked (Settings › Look), instead of Bloom's. */
+    var wallColors: Boolean
+        get() = bool("wallColors", false)
+        set(v) = put("wallColors", v)
+
+    var wallPhotoColors: IntArray?
+        get() = sp.getString("wallPhoto", null)?.split(',')?.mapNotNull { it.toLongOrNull(16)?.toInt() }
+            ?.takeIf { it.size >= 4 }?.toIntArray()
+        set(v) = sp.edit().putString("wallPhoto", v?.joinToString(",") { Integer.toHexString(it) }).apply()
+
+    /** Things scroll under a frosted dock (on), or a plain one (off, a little lighter to draw). */
+    var frostedDock: Boolean
+        get() = bool("frostedDock", true)
+        set(v) = put("frostedDock", v)
+
+    /** Folders as a grid of tiles (on) or lines (off). */
+    var grid: Boolean
+        get() = bool("grid", false)
+        set(v) = put("grid", v)
+
+    /** How folders are ordered: one of [Order]'s. */
+    var sort: Int
+        get() = int("sort", 0)
+        set(v) = put("sort", v)
+
+    /** Files and folders whose names start with a dot. */
+    var showHidden: Boolean
+        get() = bool("showHidden", false)
+        set(v) = put("showHidden", v)
+
+    /** Folders pinned to the home screen, in the order you pinned them (their paths). */
+    var pinned: List<String>
+        get() = (sp.getString("pinned", "") ?: "").split('\n').filter { it.isNotEmpty() }
+        set(v) = sp.edit().putString("pinned", v.joinToString("\n")).apply()
+
+    /** A small meter at the top saying how smooth the last few seconds were (Settings › Help). */
+    var showSmoothness: Boolean
+        get() = bool("smoothness", false)
+        set(v) = put("smoothness", v)
+}

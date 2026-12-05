@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <!-- A teal card leaning left, standing in the crate. -->
+    <group android:rotation="-12" android:pivotX="46" android:pivotY="56">
+        <path android:fillColor="#3E9E94" android:pathData="M37,33 H55 A3,3 0 0,1 58,36 V60 H34 V36 A3,3 0 0,1 37,33 Z" />
+    </group>
+    <!-- An orange card leaning right, behind the crate's front. -->
+    <group android:rotation="10" android:pivotX="62" android:pivotY="56">
+        <path android:fillColor="#E2702F" android:pathData="M54,36 H70 A3,3 0 0,1 73,39 V60 H51 V39 A3,3 0 0,1 54,36 Z" />
+    </group>
+    <!-- The crate: mustard, two slats picked out in the background's dark. -->
+    <path android:fillColor="#E8B53A" android:pathData="M34,50 H74 A4,4 0 0,1 78,54 V74 A4,4 0 0,1 74,78 H34 A4,4 0 0,1 30,74 V54 A4,4 0 0,1 34,50 Z" />
+    <path android:strokeColor="#0D0B09" android:strokeWidth="3" android:strokeLineCap="round" android:fillColor="#00000000" android:pathData="M36,59.5 H72 M36,68.5 H72" />
+</vector>
