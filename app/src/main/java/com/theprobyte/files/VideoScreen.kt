@@ -45,10 +45,8 @@ class VideoScreen(host: MainActivity, list: List<Item>, start: Int, from: RectF?
     private var item = items[at]
     private val main = Handler(Looper.getMainLooper())
     private val stage = Stage(context)
-    // A fresh one for each video: a player let go leaves a black picture on its surface, and the next video
-    // mustn't fade in over it.
-    private var texture = TextureView(context)
-    /** Frames the current surface has had, and whether the video has faded in over its first frame. */
+    private val texture = TextureView(context)
+    /** Frames drawn since this video started showing, and whether it has faded in over its first frame. */
     private var framesIn = 0
     private var revealed = false
     private val poster = Poster(context)
@@ -161,29 +159,21 @@ class VideoScreen(host: MainActivity, list: List<Item>, start: Int, from: RectF?
         // Its first frame, and those of the videos either side, made in the background.
         frameNear()
 
-        listen(texture)
-    }
-
-    private fun listen(tv: TextureView) {
-        var mine: Surface? = null
-        tv.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
-            override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, h: Int) {
-                if (tv !== texture) return
-                mine = Surface(st); surface = mine; make()
-            }
+        texture.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+            override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, h: Int) { surface = Surface(st); make() }
             override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, w: Int, h: Int) {}
-            override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
-                if (tv === texture) release() else mine?.release()
-                mine = null
-                return true
-            }
-            override fun onSurfaceTextureUpdated(st: SurfaceTexture) { if (tv === texture) { framesIn++; reveal() } }
+            override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean { release(); return true }
+            // Only frames after the video says it's drawing count (a player let go leaves a black one behind).
+            override fun onSurfaceTextureUpdated(st: SurfaceTexture) { if (rendering) { framesIn++; reveal() } }
         }
     }
 
-    /** The video's own first frame is on the screen: it fades in over its first picture, which then goes. */
+    /**
+     * The video has drawn two frames of its own on the screen: it fades in over its first picture, which then
+     * goes. (Two, so a black picture left by the last player can't be the one that fades in.)
+     */
     private fun reveal() {
-        if (revealed || !rendering || framesIn == 0) return
+        if (revealed || !rendering || framesIn < 2) return
         revealed = true
         val mp = player
         poster.animate().cancel()
@@ -286,7 +276,7 @@ class VideoScreen(host: MainActivity, list: List<Item>, start: Int, from: RectF?
             // The video is there: its first frame (the same picture) gives way to it, gently.
             if (what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START && player === mp) {
                 rendering = true
-                reveal()
+                framesIn = 0
             }
             false
         }
@@ -333,16 +323,11 @@ class VideoScreen(host: MainActivity, list: List<Item>, start: Int, from: RectF?
         rekey(item.path)
         vw = 0; vh = 0; lengthMs = 0
         ready = false; broken = false; rendering = false; wanted = true
-        // The old video's surface goes with it (black once let go); the new one plays on a fresh one, clear
-        // until its first frame, over its first picture.
-        val old = texture
-        old.animate().cancel()
-        texture = TextureView(context).apply { isOpaque = false; alpha = 0f }
+        // The old video's last picture (black, once its player is let go) mustn't show: the new one's first
+        // frame covers until the new video has drawn frames of its own.
+        texture.animate().cancel()
+        texture.alpha = 0f
         framesIn = 0; revealed = false
-        surface = null
-        listen(texture)
-        stage.addView(texture, stage.indexOfChild(old))
-        stage.removeView(old)
         poster.animate().cancel()
         poster.visibility = View.VISIBLE
         poster.alpha = 1f
