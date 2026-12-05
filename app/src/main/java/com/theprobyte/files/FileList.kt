@@ -28,6 +28,15 @@ class FileList(ctx: Context) : View(ctx) {
     private var items: List<Item> = emptyList()
     private val index = HashMap<String, Int>()
 
+    /** The files picked (while selecting): each one's tile shows a check, its row a faint light. */
+    var picked: Set<String> = emptySet()
+        set(v) {
+            val was = field
+            field = v
+            for (p in was) if (p !in v) redrawItem(p)
+            for (p in v) if (p !in was) redrawItem(p)
+        }
+
     /** Files from all over the phone (a kind, from home): each line says which folder it's in. */
     var showWhere = false
 
@@ -325,6 +334,12 @@ class FileList(ctx: Context) : View(ctx) {
         if (!force && it.path == lifted) return
         val a = (255 * alpha).toInt()
         val cell = cellRect(i, RectF())
+        val on = it.path in picked
+        if (on) {
+            pressPaint.color = Retro.withAlpha(Retro.MUSTARD, 0.1f * alpha)
+            if (grid) { tileRect(i, rf); rf.inset(-4 * d, -4 * d); c.drawRoundRect(rf, 22 * d, 22 * d, pressPaint) }
+            else { rf.set(cell.left + 2 * d, cell.top + 2 * d, cell.right - 2 * d, cell.bottom - 2 * d); c.drawRoundRect(rf, 20 * d, 20 * d, pressPaint) }
+        }
         if (pressed) {
             // A soft light under the thumb.
             pressPaint.color = Retro.withAlpha(Retro.INK, 0.06f * alpha)
@@ -333,6 +348,7 @@ class FileList(ctx: Context) : View(ctx) {
         }
         val tile = tileRect(i, RectF())
         drawTile(c, it, tile, if (grid) 18 * d else 14 * d, alpha)
+        if (on) drawCheck(c, tile, if (grid) 18 * d else 14 * d, alpha)
         namePaint.textSize = (if (grid) 13.5f else 16f) * d * resources.configuration.fontScale.coerceAtMost(1.3f)
         subPaint.textSize = (if (grid) 11.5f else 13f) * d * resources.configuration.fontScale.coerceAtMost(1.3f)
         namePaint.alpha = a
@@ -407,6 +423,26 @@ class FileList(ctx: Context) : View(ctx) {
                 subPaint.color = was
             }
         }
+    }
+
+    private val checkPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
+
+    /** Picked: a mustard ring round the tile and a round check at its corner. */
+    private fun drawCheck(c: Canvas, r: RectF, rad: Float, alpha: Float) {
+        rimPaint.color = Retro.withAlpha(Retro.MUSTARD, alpha)
+        rimPaint.strokeWidth = 2.2f * d
+        c.drawRoundRect(r.left + d, r.top + d, r.right - d, r.bottom - d, rad, rad, rimPaint)
+        rimPaint.strokeWidth = d
+        val cr = (if (grid) 13f else 10f) * d
+        val cx = r.right - cr * 0.55f
+        val cy = r.top + cr * 0.55f
+        checkPaint.style = Paint.Style.FILL
+        checkPaint.color = Retro.withAlpha(Retro.MUSTARD, alpha)
+        c.drawCircle(cx, cy, cr, checkPaint)
+        checkPaint.style = Paint.Style.STROKE
+        checkPaint.strokeWidth = 2f * d
+        checkPaint.color = Retro.withAlpha(Retro.BG, alpha)
+        Glyphs.draw(c, Glyphs.G.CHECK, cx, cy, cr * 1.3f, checkPaint)
     }
 
     // ---- Touch: tap to open, hold for the menu (and slide onto a choice) ----

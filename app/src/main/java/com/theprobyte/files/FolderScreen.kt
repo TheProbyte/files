@@ -31,6 +31,17 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
     private val newButton = RoundButton(context, Glyphs.G.PLUS, filled = true) { newFolder() }.apply { size = 60 }
     private var menu: MenuPop? = null
     private var sheet: Sheet? = null
+    private val normalRow = FrameLayout(context)
+    /** The dock's rows sit on top of each other, so one fades into the next without the dock growing. */
+    private val dockStack = FrameLayout(context)
+    // Picking many: how many and how big, All, and what to do with them.
+    private val pickRow = Ui.vbox(context)
+    private val pickWords = Ui.text(context, "", 14f, Fonts.bodyMedium, Retro.INK).apply { fontFeatureSettings = "tnum" }
+    private val picks = LinkedHashSet<String>()
+    private var picking = false
+    // Carrying files picked elsewhere: put them here, or stop.
+    private val carryRow = Ui.hbox(context)
+    private val carryButton = Ui.button(context, "", filled = true, glyph = Glyphs.G.COPY) { putHere() }
     private var items: List<Item> = emptyList()
     private var loaded = false
     /** Photos and videos (all of them, from home) open as a grid until you say otherwise here. */
@@ -55,23 +66,27 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
         trail.text = if (kind != null) "Everywhere on the phone" else parents.joinToString("  ›  ") { Folders.nameOf(it) }
         trail.visibility = if (parents.isEmpty() && kind == null) View.GONE else View.VISIBLE
 
-        val row = FrameLayout(context)
+        val row = normalRow
         row.minimumHeight = (66 * d).toInt()
         val left = Ui.hbox(context)
         left.addView(backButton)
         left.addView(menuButton, android.widget.LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP).apply { leftMargin = (10 * d).toInt() })
         row.addView(left, FrameLayout.LayoutParams(Ui.WRAP, Ui.WRAP, Gravity.START or Gravity.CENTER_VERTICAL))
         if (kind == null) row.addView(newButton, FrameLayout.LayoutParams(Ui.WRAP, Ui.WRAP, Gravity.CENTER))
-        page.dock.addView(row, Ui.lp())
+        page.dock.addView(dockStack, Ui.lp())
+        dockStack.addView(row, FrameLayout.LayoutParams(Ui.MATCH, Ui.WRAP, Gravity.BOTTOM))
+        buildPickRow()
+        buildCarryRow()
         Hold.attach(backButton) { _, _ -> Buzz.buzz(backButton, Buzz.Kind.LONG); openTrail() }
         Hold.attach(menuButton) { _, _ -> Buzz.buzz(menuButton, Buzz.Kind.LONG); openMenu() }
 
         list.frame = this
         list.showWhere = kind != null
-        list.onOpen = { it, r -> open(it, r) }
-        list.onHold = { it, r, _, _ -> Buzz.buzz(list, Buzz.Kind.LONG); holdMenu(it, r) }
+        list.onOpen = { it, r -> if (picking) toggle(it) else open(it, r) }
+        list.onHold = { it, r, _, _ -> Buzz.buzz(list, Buzz.Kind.LONG); if (picking) { toggle(it); null } else holdMenu(it, r) }
         page.scroll.viewTreeObserver.addOnScrollChangedListener { list.scrolled() }
         load(cascade = true)
+        dock(animate = false)
     }
 
     // ---- What's in it ----
@@ -117,7 +132,7 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
         }
     }
 
-    override fun shownAgain() = load(cascade = false)
+    override fun shownAgain() { load(cascade = false); dock() }
 
     override fun landed() {
         // Back from Android's page for an app (installed it, say): the list catches up.
@@ -210,7 +225,12 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
         else tiles.add(MenuPop.Row("Open with", Glyphs.G.OPEN, Retro.MUSTARD) { Outside.openWith(host, f) })
         tiles.add(MenuPop.Row("Share", Glyphs.G.SHARE, Retro.TEAL) { Outside.share(host, listOf(f)) })
         if (it.dir) tiles.add(MenuPop.Row(if (pinned) "Unpin" else "Pin", if (pinned) Glyphs.G.PIN_FILLED else Glyphs.G.PIN, Retro.AVOCADO) { pin(f, !pinned) })
-        val rows = listOf(MenuPop.Row("Rename", Glyphs.G.RENAME) { rename(it) })
+        val rows = listOf(
+            MenuPop.Row("Select", Glyphs.G.CHECK) { startPick(it) },
+            MenuPop.Row("Copy", Glyphs.G.COPY) { carry(listOf(f), move = false) },
+            MenuPop.Row("Move", Glyphs.G.CUT) { carry(listOf(f), move = true) },
+            MenuPop.Row("Rename", Glyphs.G.RENAME) { rename(it) },
+        )
         return showMenu(MenuPop(context, a, rows, { host.note(it) }, { closed() }, tiles, beside = true))
     }
 
@@ -286,7 +306,111 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
         s.open()
     }
 
+    // ---- Picking many ----
+
+    private fun buildPickRow() {
+        val top = Ui.hbox(context)
+        top.gravity = Gravity.CENTER_VERTICAL
+        top.setPadding((10 * d).toInt(), 0, (10 * d).toInt(), (10 * d).toInt())
+        top.addView(pickWords, android.widget.LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
+        top.addView(Ui.link(context, "All", Retro.MUSTARD) { pickAll() })
+        pickRow.addView(top, Ui.lp())
+        val acts = Ui.hbox(context)
+        fun act(g: Glyphs.G, words: String, color: Int, run: () -> Unit) {
+            val cell = Ui.vbox(context)
+            cell.gravity = Gravity.CENTER_HORIZONTAL
+            cell.addView(RoundButton(context, g) { run() }.apply { tint = color; contentDescription = words })
+            cell.addView(Ui.text(context, words, 11.5f, Fonts.body, Retro.DIM).apply { gravity = Gravity.CENTER }, Ui.lp(top = (4 * d).toInt()))
+            acts.addView(cell, android.widget.LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
+        }
+        act(Glyphs.G.CLOSE, "Done", Retro.INK) { endPick() }
+        act(Glyphs.G.COPY, "Copy", Retro.TEAL) { carry(pickedFiles(), move = false) }
+        act(Glyphs.G.CUT, "Move", Retro.MUSTARD) { carry(pickedFiles(), move = true) }
+        act(Glyphs.G.SHARE, "Share", Retro.AVOCADO) { Outside.share(host, pickedFiles()) }
+        pickRow.addView(acts, Ui.lp())
+        pickRow.visibility = View.GONE
+        dockStack.addView(pickRow, FrameLayout.LayoutParams(Ui.MATCH, Ui.WRAP, Gravity.BOTTOM))
+    }
+
+    private fun pickedFiles(): List<File> = items.filter { it.path in picks }.map { it.file }
+
+    private fun startPick(first: Item) {
+        picking = true
+        picks.clear()
+        picks.add(first.path)
+        Buzz.buzz(list, Buzz.Kind.CONFIRM)
+        picked()
+    }
+
+    private fun toggle(it: Item) {
+        if (!picks.remove(it.path)) picks.add(it.path)
+        Buzz.buzz(list, Buzz.Kind.TICK)
+        if (picks.isEmpty()) endPick() else picked()
+    }
+
+    private fun pickAll() {
+        if (picks.size == items.size) picks.clear() else { picks.clear(); items.forEach { picks.add(it.path) } }
+        if (picks.isEmpty()) endPick() else picked()
+    }
+
+    private fun endPick() {
+        picking = false
+        picks.clear()
+        picked()
+    }
+
+    private fun picked() {
+        list.picked = picks.toSet()
+        val chosen = items.filter { it.path in picks }
+        val bytes = chosen.filter { !it.dir }.sumOf { it.size }
+        val folders = chosen.count { it.dir }
+        pickWords.text = listOfNotNull("${picks.size} picked", if (bytes > 0) Sizes.words(bytes) else null,
+            if (folders > 0) (if (folders == 1) "1 folder" else "$folders folders") else null).joinToString(" · ")
+        dock()
+    }
+
+    // ---- Carrying: copy or move, then put them where they belong ----
+
+    private fun buildCarryRow() {
+        carryRow.gravity = Gravity.CENTER_VERTICAL
+        carryRow.minimumHeight = (66 * d).toInt()
+        carryRow.addView(RoundButton(context, Glyphs.G.CLOSE) { Carry.stop(); host.note("Left where they were"); dock() }.apply { contentDescription = "Stop carrying" })
+        carryRow.addView(carryButton, android.widget.LinearLayout.LayoutParams(0, (56 * d).toInt(), 1f).apply { leftMargin = (12 * d).toInt() })
+        carryRow.visibility = View.GONE
+        dockStack.addView(carryRow, FrameLayout.LayoutParams(Ui.MATCH, Ui.WRAP, Gravity.BOTTOM))
+    }
+
+    private fun carry(files: List<File>, move: Boolean) {
+        if (files.isEmpty()) return
+        Carry.start(files, move)
+        endPick()
+        host.undo.note(if (move) "Go to where they belong, then Move here" else "Go to where the copies go, then Copy here", 3200L)
+    }
+
+    private fun putHere() {
+        if (!Carry.on) return
+        val files = Carry.files
+        val move = Carry.move
+        Carry.stop()
+        dock()
+        Jobs.transfer(host, files, dir, move) { load(cascade = false) }
+    }
+
+    /** Which dock shows: picking, carrying (not over a kind: there's no one place to put them), or the usual one. */
+    private fun dock(animate: Boolean = true) {
+        val carrying = Carry.on && kind == null && !picking
+        if (carrying) {
+            carryButton.text = Carry.words()
+            carryButton.glyph = if (Carry.move) Glyphs.G.CUT else Glyphs.G.COPY
+        }
+        val show: (View, Boolean) -> Unit = if (animate) { v, on -> Motion.show(v, on) } else { v, on -> Motion.put(v, on) }
+        show(pickRow, picking)
+        show(carryRow, carrying)
+        show(normalRow, !picking && !carrying)
+    }
+
     override fun onBack(): Boolean {
+        if (picking) { endPick(); return true }
         menu?.let { if (!it.closing) { it.close(); return true } }
         sheet?.let { s -> sheet = null; if (!s.closing) { s.close(); return true } }
         return false
@@ -295,6 +419,10 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
     override fun onLeaving() { Thumbs.drop() }
 
     // For screenshots (debug builds only).
+    fun demoPick(vararg names: String) {
+        for ((i, n) in names.withIndex()) items.firstOrNull { it.name == n }?.let { if (i == 0) startPick(it) else toggle(it) }
+    }
+    fun demoPut() = putHere()
     fun demoMenu() { openMenu() }
     fun demoTrail() { openTrail() }
     fun demoNewFolder() { newFolder() }
