@@ -137,6 +137,11 @@ object Thumbs {
         return try { indexed(f, sz) ?: ThumbnailUtils.createVideoThumbnail(f, sz, null) } catch (e: Exception) { null }
     }
 
+    // The first frames of the last few videos opened, so opening one again (or swiping back) shows it at once.
+    private val firsts = android.util.LruCache<String, Bitmap>(6)
+    fun firstKept(f: File): Bitmap? = firsts.get(f.path + "|" + f.lastModified())
+    fun keepFirst(f: File, b: Bitmap) { firsts.put(f.path + "|" + f.lastModified(), b) }
+
     /** A video's very first frame, up to [px] across (the picture it starts on, so it can give way to it unseen). Blocking. */
     fun first(f: File, px: Int): Bitmap? {
         val r = android.media.MediaMetadataRetriever()
@@ -144,6 +149,26 @@ object Thumbs {
             r.setDataSource(f.path)
             r.getScaledFrameAtTime(0L, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC, px, px)
         } catch (e: Exception) { null } finally { try { r.release() } catch (e: Exception) {} } ?: frame(f, px)
+    }
+
+    /**
+     * [it]'s picture whole (not cropped to a square), no bigger than fits [w] by [h], made in memory, for a card
+     * that shows all of it. Blocking.
+     */
+    fun whole(it: Item, w: Int, h: Int): Bitmap? {
+        val px = maxOf(w, h)
+        val b = try {
+            when (it.kind) {
+                Kind.PHOTO -> photo(it.file, px)
+                Kind.VIDEO -> frame(it.file, px)
+                Kind.APK -> app(it.file, px)
+                Kind.DOC -> pdf(it.file, px)
+                else -> null
+            }
+        } catch (e: Exception) { null } ?: return null
+        val s = minOf(w / b.width.toFloat(), h / b.height.toFloat())
+        if (s >= 0.8f) return b
+        return Bitmap.createScaledBitmap(b, (b.width * s).toInt().coerceAtLeast(1), (b.height * s).toInt().coerceAtLeast(1), true)
     }
 
     /** The picture Android's media index keeps for [f], if it's in the index. */

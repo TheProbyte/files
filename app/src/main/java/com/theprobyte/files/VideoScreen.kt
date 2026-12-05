@@ -109,12 +109,15 @@ class VideoScreen(host: MainActivity, list: List<Item>, start: Int, from: RectF?
     init {
         page.scroll.visibility = View.GONE
         stage.setBackgroundColor(Retro.BG)
-        // The video's first frame sits over it until the video is there (clear until then, not black).
+        // The video's first frame sits under it; the video fades in over it once its own first frame is
+        // there (clear until then, not black), so the picture never goes away and nothing pops.
         texture.isOpaque = false
+        texture.alpha = 0f
         stage.addView(before)
         stage.addView(after)
-        stage.addView(texture)
         stage.addView(poster)
+        stage.addView(texture)
+        Thumbs.firstKept(item.file)?.let { poster.set(it); frames[at] = it }
         page.addView(stage, 1, LayoutParams(Ui.MATCH, Ui.MATCH))
 
         head.addView(trail, Ui.lp())
@@ -203,8 +206,13 @@ class VideoScreen(host: MainActivity, list: List<Item>, start: Int, from: RectF?
             if (j !in items.indices || frames.containsKey(j) || j in framing || framer.isShutdown) continue
             framing.add(j)
             val f = items[j].file
+            val now = j == at
             framer.execute {
-                val b = Thumbs.first(f, px)
+                // Android's own picture first (quick), so there's something to see while the exact frame is read.
+                if (now && Thumbs.firstKept(f) == null) Thumbs.frame(f, px)?.let { q ->
+                    main.post { if (j == at && frames[j] == null && (!rendering || broken)) poster.show(q, fade = true) }
+                }
+                val b = Thumbs.firstKept(f) ?: Thumbs.first(f, px)?.also { Thumbs.keepFirst(f, it) }
                 val len = Playtime.lengthOf(f)
                 main.post {
                     framing.remove(j)
@@ -242,11 +250,14 @@ class VideoScreen(host: MainActivity, list: List<Item>, start: Int, from: RectF?
             // The video is there: its first frame (the same picture) gives way to it, gently.
             if (what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START && player === mp) {
                 rendering = true
-                if (poster.bw == 0 && Motion.on) { texture.alpha = 0f; texture.animate().setStartDelay(0).alpha(1f).setDuration(220L).start() }
-                else texture.alpha = 1f
                 poster.animate().cancel()
-                poster.animate().setStartDelay(0).alpha(0f).setDuration(260L).setInterpolator(android.view.animation.DecelerateInterpolator())
-                    .withEndAction { if (rendering) poster.visibility = View.INVISIBLE }.start()
+                poster.alpha = 1f
+                texture.animate().cancel()
+                if (Motion.on) {
+                    texture.alpha = 0f
+                    texture.animate().setStartDelay(0).alpha(1f).setDuration(340L).setInterpolator(android.view.animation.DecelerateInterpolator(1.6f))
+                        .withEndAction { if (rendering && player === mp) poster.visibility = View.INVISIBLE }.start()
+                } else { texture.alpha = 1f; poster.visibility = View.INVISIBLE }
             }
             false
         }
@@ -294,6 +305,7 @@ class VideoScreen(host: MainActivity, list: List<Item>, start: Int, from: RectF?
         vw = 0; vh = 0; lengthMs = 0
         ready = false; broken = false; rendering = false; wanted = true
         // The old video's last frame mustn't show: the new one's first frame covers until it plays.
+        texture.animate().cancel()
         texture.alpha = 0f
         poster.animate().cancel()
         poster.visibility = View.VISIBLE
@@ -603,22 +615,38 @@ class VideoScreen(host: MainActivity, list: List<Item>, start: Int, from: RectF?
         private val dst = RectF()
         val bw get() = bmp?.width ?: 0
         val bh get() = bmp?.height ?: 0
+        // A sharper picture of the same video crossfades over the one before (Android's quick one).
+        private var old: Bitmap? = null
+        private val mix = Motion.text(1f)
+        private var mixing: Motion.Runner? = null
         fun show(b: Bitmap, fade: Boolean) {
-            val first = bmp == null
+            val was = bmp
             bmp = b
             stage.requestLayout()
-            if (fade && first && Motion.on) {
+            if (fade && was == null && Motion.on) {
                 alpha = 0f
-                animate().setStartDelay(0).alpha(1f).setDuration(160L).start()
+                animate().setStartDelay(0).alpha(1f).setDuration(200L).start()
+            } else if (fade && was != null && was !== b && Motion.on) {
+                old = was
+                mixing?.cancel()
+                mix.snap(0f); mix.to(1f)
+                mixing = Motion.run(this, mix, { invalidate() }, { old = null; mixing = null; invalidate() })
             }
             invalidate()
         }
         /** Shown at once (or nothing, if it isn't made yet). */
-        fun set(b: Bitmap?) { bmp = b; invalidate() }
+        fun set(b: Bitmap?) { mixing?.cancel(); mixing = null; old = null; bmp = b; invalidate() }
         override fun onDraw(c: Canvas) {
             val b = bmp ?: return
             dst.set(0f, 0f, width.toFloat(), height.toFloat())
+            val o = old
+            if (o != null) {
+                p.alpha = 255
+                c.drawBitmap(o, null, dst, p)
+                p.alpha = (255 * mix.value.coerceIn(0f, 1f)).toInt()
+            } else p.alpha = 255
             c.drawBitmap(b, null, dst, p)
+            p.alpha = 255
         }
     }
 }
