@@ -51,6 +51,9 @@ class VideoScreen(host: MainActivity, list: List<Item>, start: Int, from: RectF?
     private val before = Poster(context)
     private val after = Poster(context)
     private val frames = HashMap<Int, Bitmap>()
+    // How long each one near is, read with its first frame, so its words are whole before it plays.
+    private val lengths = HashMap<Int, Int>()
+    private var times: View? = null
     private val framer = java.util.concurrent.Executors.newSingleThreadExecutor()
     private val framing = HashSet<Int>()
     private val trail = Ui.text(context, "", 13f, Fonts.body, Retro.DIM).apply { isSingleLine = true; ellipsize = android.text.TextUtils.TruncateAt.START }
@@ -129,6 +132,7 @@ class VideoScreen(host: MainActivity, list: List<Item>, start: Int, from: RectF?
         // The dock: the slider with its times over back, play and More.
         val dock = Ui.vbox(context)
         val times = Ui.hbox(context)
+        this.times = times
         times.gravity = Gravity.CENTER_VERTICAL
         times.addView(now, LinearLayout.LayoutParams((44 * d).toInt(), Ui.WRAP))
         times.addView(scrub, LinearLayout.LayoutParams(0, (36 * d).toInt(), 1f))
@@ -159,13 +163,35 @@ class VideoScreen(host: MainActivity, list: List<Item>, start: Int, from: RectF?
         }
     }
 
-    /** The name, where it is, and what it is ("2 of 5 · 0:42 · 48.2 MB · yesterday"). */
-    private fun said() {
-        trail.text = Folders.nameOf(item.file.parentFile ?: item.file)
-        title.text = item.name
+    /** The name, where it is, and what it is ("2 of 5 · 0:42 · 48.2 MB · yesterday"), for [i] (the one showing unless said). */
+    private fun said(i: Int = at) {
+        val it = items[i]
+        told = i
+        trail.text = Folders.nameOf(it.file.parentFile ?: it.file)
+        title.text = it.name
         val n = items.size
-        meta.text = listOfNotNull(if (n > 1) "${at + 1} of $n" else null, if (lengthMs > 0) Playtime.say(lengthMs) else null,
-            Sizes.words(item.size), Ago.say(item.modified)).joinToString(" · ")
+        val len = if (i == at && lengthMs > 0) lengthMs else lengths[i] ?: 0
+        meta.text = listOfNotNull(if (n > 1) "${i + 1} of $n" else null, if (len > 0) Playtime.say(len) else null,
+            Sizes.words(it.size), Ago.say(it.modified)).joinToString(" · ")
+        // Its times: where this one is, or the start of the one coming.
+        total.text = if (len > 0) Playtime.say(len) else ""
+        if (i == at) {
+            now.text = Playtime.say(if (shownSec >= 0) shownSec * 1000 else 0)
+            scrub.at = if (lengthMs > 0) (readPos / lengthMs.toFloat()).coerceIn(0f, 1f) else 0f
+        } else { now.text = Playtime.say(0); scrub.at = 0f }
+    }
+    private var told = -1
+
+    /**
+     * The words and times follow a swipe as it goes: fading out as the video leaves, the next one's fading in
+     * as it arrives (they change halfway, when neither shows), so nothing jumps.
+     */
+    private fun follow() {
+        val u = kotlin.math.abs(sw).coerceAtMost(1f)
+        val i = if (u >= 0.5f) at - (if (sw > 0f) 1 else -1) else at
+        if (i != told && i in items.indices) said(i)
+        val a = Swipes.fade(u)
+        for (v in listOfNotNull(trail, title, meta, times)) v.alpha = a
     }
 
     /** First frames for this video and the ones either side; the rest let go. */
@@ -179,8 +205,10 @@ class VideoScreen(host: MainActivity, list: List<Item>, start: Int, from: RectF?
             val f = items[j].file
             framer.execute {
                 val b = Thumbs.first(f, px)
+                val len = Playtime.lengthOf(f)
                 main.post {
                     framing.remove(j)
+                    if (len > 0) { lengths[j] = len; if (j == told && j != at) said(j) }
                     if (b == null || !isAttachedToWindow && grown || kotlin.math.abs(j - at) > 1) return@post
                     frames[j] = b
                     when (j) {
@@ -206,7 +234,6 @@ class VideoScreen(host: MainActivity, list: List<Item>, start: Int, from: RectF?
             if (player !== mp) return@setOnPreparedListener
             ready = true
             lengthMs = p.duration.coerceAtLeast(0)
-            total.text = Playtime.say(lengthMs)
             said()
             if (p.videoWidth > 0) { vw = p.videoWidth; vh = p.videoHeight; stage.requestLayout() }
             if (wanted && grown) play() else showAt(0)
@@ -274,14 +301,16 @@ class VideoScreen(host: MainActivity, list: List<Item>, start: Int, from: RectF?
         poster.set(frames[i])
         before.set(frames[i - 1])
         after.set(frames[i + 1])
-        sw = 0f; place()
+        lengths.keys.retainAll((i - 1..i + 1).toSet())
+        sw = 0f
         shownSec = -1
+        readPos = 0
         scrub.at = 0f
-        now.text = "0:00"
-        total.text = ""
         playButton.glyph = Glyphs.G.PAUSE; playButton.contentDescription = "Pause"; playButton.invalidate()
-        Motion.retell(listOf(trail, title, meta)) { said() }
+        said()
+        // Laid out now, not next frame: its first frame in the old one's shape for a frame was the pop.
         stage.requestLayout()
+        stage.layout(stage.left, stage.top, stage.right, stage.bottom)
         make()
         frameNear()
     }
@@ -346,6 +375,8 @@ class VideoScreen(host: MainActivity, list: List<Item>, start: Int, from: RectF?
     }
 
     private fun showAt(ms: Int) {
+        // Mid-swipe, the times are already the next one's.
+        if (told != at) return
         if (lengthMs > 0 && !dragging) scrub.at = ms / lengthMs.toFloat()
         val s = ms / 1000
         if (s != shownSec) { shownSec = s; now.text = Playtime.say(ms) }
@@ -443,6 +474,7 @@ class VideoScreen(host: MainActivity, list: List<Item>, start: Int, from: RectF?
         after.translationX = off + w
         before.visibility = if (at > 0 && sw > 0f) View.VISIBLE else View.INVISIBLE
         after.visibility = if (at < items.size - 1 && sw < 0f) View.VISIBLE else View.INVISIBLE
+        follow()
     }
 
     /** Let go of a swipe: on to the next video if it went far or fast enough (carrying the thumb's speed), back otherwise. */
@@ -593,6 +625,15 @@ class VideoScreen(host: MainActivity, list: List<Item>, start: Int, from: RectF?
 
 /** Lengths and places in a video the way a player says them: "0:42", "12:05", "1:02:09". */
 object Playtime {
+    /** How long [f] plays, read from the file (0 if it won't say). Off the main thread. */
+    fun lengthOf(f: java.io.File): Int {
+        val r = android.media.MediaMetadataRetriever()
+        return try {
+            r.setDataSource(f.path)
+            r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toIntOrNull() ?: 0
+        } catch (e: Exception) { 0 } finally { try { r.release() } catch (e: Exception) {} }
+    }
+
     fun say(ms: Int): String {
         val s = (ms / 1000).coerceAtLeast(0)
         val h = s / 3600
