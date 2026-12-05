@@ -154,10 +154,75 @@ class Deck(ctx: Context, found: Tidy.Found) : View(ctx) {
 
     private fun itemOf(p: Tidy.Pick) = items.getOrPut(p) { p.asItem() }
 
+    // The pictures whole, at the card's size, for the card on top and the two under it (and the last one, for
+    // Undo), made in the background; a soft blur of each fills the card around it.
+    private val wholes = HashMap<String, Bitmap>()
+    private val softs = HashMap<String, Bitmap>()
+    private val asking = HashSet<String>()
+    private val loader = java.util.concurrent.Executors.newSingleThreadExecutor()
+
+    private fun near() = (at - 1..at + 2).filter { it in all.indices }.map { all[it].file.path }.toSet()
+
+    private fun want() {
+        if (width == 0) return
+        val keep = near()
+        wholes.keys.retainAll(keep); softs.keys.retainAll(keep)
+        place(card); pictureIn(card, pb)
+        val w = pb.width().toInt(); val h = pb.height().toInt()
+        for (i in listOf(at, at + 1, at + 2, at - 1)) {
+            if (i !in all.indices) continue
+            val p = all[i]
+            val path = p.file.path
+            val it = itemOf(p)
+            if (path in wholes || path in asking || !Thumbs.can(it) || loader.isShutdown) continue
+            asking.add(path)
+            loader.execute {
+                val b = Thumbs.whole(it, w, h)
+                val soft = b?.let { x ->
+                    val sw = 16
+                    Bitmap.createScaledBitmap(x, sw, (sw * x.height / x.width.toFloat()).toInt().coerceIn(1, 64), true)
+                }
+                post {
+                    asking.remove(path)
+                    if (b != null && path in near()) { wholes[path] = b; if (soft != null) softs[path] = soft; invalidate() }
+                }
+            }
+        }
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { super.onSizeChanged(w, h, ow, oh); faces.clear(); want() }
+
+    /** Its picture: whole if made, else its square one (cached) for now. */
     private fun bitmapOf(p: Tidy.Pick, px: Int): Bitmap? {
+        wholes[p.file.path]?.let { return it }
         val it = itemOf(p)
         return if (Thumbs.can(it)) Thumbs.get(it, px, this) { b -> if (b != null) invalidate() } ?: Thumbs.any(it) else null
     }
+
+    // Each card drawn once (picture, words, its pill) and only moved after, so a swipe is just moving pictures.
+    private class Face(val node: android.graphics.RenderNode, var bmp: Bitmap?, var go: Boolean)
+    private val faces = HashMap<String, Face>()
+
+    private fun drawFace(c: Canvas, p: Tidy.Pick, box: RectF, fade: Float) {
+        if (!c.isHardwareAccelerated) { drawCard(c, p, box, fade); return }
+        val bmp = bitmapOf(p, pbWidth())
+        val f = faces[p.file.path]
+        val face = if (f != null && f.bmp === bmp && f.go == p.go && f.node.hasDisplayList()) f else {
+            val n = f?.node ?: android.graphics.RenderNode("card").also { it.setClipToBounds(false) }
+            n.setPosition(0, 0, box.width().toInt(), box.height().toInt())
+            val rc = n.beginRecording()
+            try { drawCard(rc, p, RectF(0f, 0f, box.width(), box.height()), 1f) } finally { n.endRecording() }
+            Face(n, bmp, p.go).also { faces[p.file.path] = it }
+        }
+        if (faces.size > 8) faces.keys.retainAll(near() + p.file.path)
+        face.node.alpha = fade
+        c.save()
+        c.translate(box.left, box.top)
+        c.drawRenderNode(face.node)
+        c.restore()
+    }
+
+    private fun pbWidth(): Int { place(card); return (card.width() - 20 * d).toInt() }
 
     private fun place(out: RectF) { out.set(16 * d, 6 * d, width - 16 * d, height - 10 * d) }
     private fun pictureIn(c: RectF, out: RectF) { out.set(c.left + 10 * d, c.top + 10 * d, c.right - 10 * d, c.bottom - 92 * d) }
@@ -175,7 +240,7 @@ class Deck(ctx: Context, found: Tidy.Found) : View(ctx) {
             c.save()
             c.translate(0f, 16 * d * lift)
             c.scale(s, s, card.centerX(), card.bottom)
-            drawCard(c, all[i], card, fade = 1f - 0.35f * lift)
+            drawFace(c, all[i], card, fade = 1f - 0.35f * lift)
             c.restore()
         }
         val p = all[at]
@@ -184,7 +249,8 @@ class Deck(ctx: Context, found: Tidy.Found) : View(ctx) {
         c.save()
         c.translate(dx, dy)
         c.rotate(dx / width * 14f, card.centerX(), card.bottom + height * 0.4f)
-        drawCard(c, p, card, fade = 1f)
+        drawFace(c, p, card, fade = 1f)
+        pictureIn(card, pb)
         drawStamp(c)
         c.restore()
     }
@@ -211,7 +277,7 @@ class Deck(ctx: Context, found: Tidy.Found) : View(ctx) {
         }
     }
 
-    /** The picture filling [box] (cropped to it), or its kind's drawing in a well. */
+    /** The picture whole in [box] (nothing cut off), a soft blur of it filling the rest; or its kind's drawing in a well. */
     private fun drawPicture(c: Canvas, p: Tidy.Pick, box: RectF, radius: Float, fade: Float) {
         clip.reset(); clip.addRoundRect(box, radius, radius, Path.Direction.CW)
         val it = itemOf(p)
@@ -219,12 +285,16 @@ class Deck(ctx: Context, found: Tidy.Found) : View(ctx) {
         if (bmp != null) {
             c.save(); c.clipPath(clip)
             fill.color = Retro.withAlpha(Retro.BG, fade); c.drawRect(box, fill)
-            // Photos fill the card; anything far from its shape (a long screenshot) shows whole.
-            val fillIt = (bmp.width.toFloat() / bmp.height) / (box.width() / box.height()) in 0.6f..1.7f
-            val sc = if (fillIt) maxOf(box.width() / bmp.width, box.height() / bmp.height) else minOf(box.width() / bmp.width, box.height() / bmp.height)
+            pic.alpha = (255 * fade).toInt()
+            val soft = softs[p.file.path] ?: bmp
+            // The blur, covering the card, darkened so the picture stands out on it.
+            val cs = maxOf(box.width() / soft.width, box.height() / soft.height)
+            dst.set(box.centerX() - soft.width * cs / 2, box.centerY() - soft.height * cs / 2, box.centerX() + soft.width * cs / 2, box.centerY() + soft.height * cs / 2)
+            c.drawBitmap(soft, null, dst, pic)
+            fill.color = Retro.withAlpha(Retro.BG, 0.62f * fade); c.drawRect(box, fill)
+            val sc = minOf(box.width() / bmp.width, box.height() / bmp.height)
             val bw = bmp.width * sc; val bh = bmp.height * sc
             dst.set(box.centerX() - bw / 2, box.centerY() - bh / 2, box.centerX() + bw / 2, box.centerY() + bh / 2)
-            pic.alpha = (255 * fade).toInt()
             c.drawBitmap(bmp, null, dst, pic)
             c.restore()
         } else {
@@ -306,6 +376,7 @@ class Deck(ctx: Context, found: Tidy.Found) : View(ctx) {
             note("None of these ${b.picks.size} is kept now: all go to the trash")
             Buzz.buzz(this, Buzz.Kind.LONG)
         } else Buzz.buzz(this, if (keep) Buzz.Kind.SOFT else Buzz.Kind.CONFIRM)
+        want()
         invalidate()
         moved()
     }
@@ -350,6 +421,7 @@ class Deck(ctx: Context, found: Tidy.Found) : View(ctx) {
         h.pick.go = h.was
         at--
         Buzz.buzz(this, Buzz.Kind.SOFT)
+        want()
         moved()
         val from = h.side * width * 1.35f
         if (!Motion.on) { dx = 0f; invalidate(); return }
@@ -432,6 +504,9 @@ class Deck(ctx: Context, found: Tidy.Found) : View(ctx) {
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
         Thumbs.drop(this)
+        loader.shutdownNow()
+        for (f in faces.values) f.node.discardDisplayList()
+        faces.clear()
     }
 
     // For screenshots (debug builds only): the top card pulled [k] of the width (minus: towards the trash).
