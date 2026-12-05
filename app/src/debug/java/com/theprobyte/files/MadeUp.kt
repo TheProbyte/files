@@ -44,7 +44,7 @@ object MadeUp {
 
     /** A few things on a plugged-in drive (an SD card from a camera, say), laid out once. */
     fun onDrive(dir: File) {
-        if (File(dir, "DCIM").exists()) return
+        if (File(dir, "Camera manual.pdf").exists()) return
         try {
             val cam = dir(dir, "DCIM/100CANON")
             for (i in 0 until 5) photo(File(cam, "IMG_${4120 + i}.JPG"), 60 + i, 40.0 + i)
