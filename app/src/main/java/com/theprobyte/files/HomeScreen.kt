@@ -44,9 +44,10 @@ class HomeScreen(host: MainActivity) : Screen(host), Opener {
     private val downHead = Ui.hbox(context)
     private val downCount = Ui.text(context, "", 13f, Fonts.body, Retro.DIM).apply { fontFeatureSettings = "tnum" }
     private val downList = FileList(context)
-    private val menuButton = RoundButton(context, Glyphs.G.MENU) { openMenu() }
-    private val phoneButton = RoundButton(context, Glyphs.G.PHONE, filled = true) { openPhone() }.apply { size = 64; contentDescription = "All files" }
-    private val searchButton = RoundButton(context, Glyphs.G.SEARCH) { openSearch() }
+    // As on Notes' board: the three side by side in the middle of the dock, the same room between each.
+    private val menuButton = RoundButton(context, Glyphs.G.MENU) { openMenu() }.apply { size = 56 }
+    private val phoneButton = RoundButton(context, Glyphs.G.PHONE, filled = true) { openPhone() }.apply { size = 66; contentDescription = "All files" }
+    private val searchButton = RoundButton(context, Glyphs.G.SEARCH) { openSearch() }.apply { size = 56 }
     private var menu: MenuPop? = null
     private var lifted: String? = null
     private var firstLayout = true
@@ -120,9 +121,13 @@ class HomeScreen(host: MainActivity) : Screen(host), Opener {
 
         val row = FrameLayout(context)
         row.minimumHeight = (66 * d).toInt()
-        row.addView(menuButton, FrameLayout.LayoutParams(Ui.WRAP, Ui.WRAP, Gravity.START or Gravity.CENTER_VERTICAL))
-        row.addView(phoneButton, FrameLayout.LayoutParams(Ui.WRAP, Ui.WRAP, Gravity.CENTER))
-        row.addView(searchButton, FrameLayout.LayoutParams(Ui.WRAP, Ui.WRAP, Gravity.END or Gravity.CENTER_VERTICAL))
+        val cluster = Ui.hbox(context)
+        cluster.gravity = Gravity.CENTER_VERTICAL
+        val gap = (18 * d).toInt()
+        cluster.addView(menuButton)
+        cluster.addView(phoneButton, LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP).apply { leftMargin = gap; rightMargin = gap })
+        cluster.addView(searchButton)
+        row.addView(cluster, FrameLayout.LayoutParams(Ui.WRAP, Ui.WRAP, Gravity.CENTER))
         page.dock.addView(row, Ui.lp())
         Hold.attach(menuButton) { _, _ -> Buzz.buzz(menuButton, Buzz.Kind.LONG); openMenu() }
         page.scroll.onScrolled { downList.scrolled() }
