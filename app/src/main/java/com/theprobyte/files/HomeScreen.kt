@@ -32,6 +32,7 @@ class HomeScreen(host: MainActivity) : Screen(host), Opener {
     private val ringFill = Motion.text(0f)
     private var ringRun: Motion.Runner? = null
     private val kindTiles = LinkedHashMap<Kind, KindTile>()
+    private val trashTile = KindTile(context, Glyphs.G.TRASH, Retro.BRICK, "Trash", "Trash") { openTrash() }
     private val pinLabel = Ui.label(context, "Pinned")
     private val pinRow = Ui.hbox(context)
     private val pinScroll = HorizontalScrollView(context)
@@ -70,14 +71,13 @@ class HomeScreen(host: MainActivity) : Screen(host), Opener {
 
         // Kinds: 4 across.
         val kinds = listOf(Kind.PHOTO, Kind.VIDEO, Kind.AUDIO, Kind.DOC, Kind.APK, Kind.ARCHIVE, Kind.OTHER)
-        for (line in kinds.chunked(4)) {
+        val tiles = kinds.map { k ->
+            KindTile(context, k.glyph, k.color, when (k) { Kind.DOC -> "Docs"; Kind.OTHER -> "Other"; else -> k.many }, k.many) { openKind(k) }
+                .also { kindTiles[k] = it }
+        } + trashTile
+        for (line in tiles.chunked(4)) {
             val row = Ui.hbox(context)
-            for (k in line) {
-                val t = KindTile(context, k) { openKind(k) }
-                kindTiles[k] = t
-                row.addView(t, LinearLayout.LayoutParams(0, (86 * d).toInt(), 1f).apply { leftMargin = (4 * d).toInt(); rightMargin = (4 * d).toInt() })
-            }
-            repeat(4 - line.size) { row.addView(View(context), LinearLayout.LayoutParams(0, 1, 1f).apply { leftMargin = (4 * d).toInt(); rightMargin = (4 * d).toInt() }) }
+            for (t in line) row.addView(t, LinearLayout.LayoutParams(0, (86 * d).toInt(), 1f).apply { leftMargin = (4 * d).toInt(); rightMargin = (4 * d).toInt() })
             col.addView(row, Ui.lp(bottom = (8 * d).toInt()))
         }
 
@@ -141,6 +141,7 @@ class HomeScreen(host: MainActivity) : Screen(host), Opener {
         ringRun?.cancel()
         if (!Motion.on) { ringFill.snap(r.usedK); ring.progress = r.usedK } else ringRun = Motion.run(ring, ringFill, { k -> ring.progress = k })
         pins()
+        Jobs.inBackground({ Trash.can.list().size }) { n -> trashTile.set(n) }
         Library.refresh(context) { if (isAttachedToWindow) show(it) }
         Folders.list(downloads, false, Order.NEWEST) { l ->
             if (!isAttachedToWindow) return@list
@@ -192,11 +193,14 @@ class HomeScreen(host: MainActivity) : Screen(host), Opener {
 
     private fun openFolder(f: File, r: RectF) = host.push(FolderScreen(host, f, r))
 
+    private fun openTrash(): Unit = host.push(TrashScreen(host, Ui.rectIn(trashTile, this)))
+
     private fun openKind(k: Kind) = host.push(FolderScreen(host, Folders.root, kindTiles[k]?.let { Ui.rectIn(it, this) }, kind = k))
 
     /** What on home a screen grew out of: the Phone button, a kind, a pinned folder, Downloads, or a download. */
     private fun viewFor(key: String): View? = when {
         key == PHONE -> phoneButton
+        key == TrashScreen.KEY -> trashTile
         key.startsWith(KIND) -> kindTiles[Kind.valueOf(key.removePrefix(KIND))]
         key == downloads.path -> downHead
         else -> pinChips[key]
@@ -241,6 +245,7 @@ class HomeScreen(host: MainActivity) : Screen(host), Opener {
     fun demoMenu() { openMenu() }
     fun demoPhone() { openPhone() }
     fun demoKind(k: Kind) { openKind(k) }
+    fun demoTrash() = openTrash()
 
     companion object {
         val PHONE: String get() = Folders.root.path
@@ -253,9 +258,10 @@ object Places {
     const val DOWNLOADS = "Download"
 }
 
-/** A kind of file on home: its glyph in a well of its colour, its name, and how many there are. */
+/** A kind of file on home (or the trash): its glyph in a well of its colour, its name, and how many there are. */
 @SuppressLint("ViewConstructor")
-class KindTile(ctx: Context, private val kind: Kind, onTap: () -> Unit) : View(ctx), Lit {
+class KindTile(ctx: Context, private val glyph: Glyphs.G, private val color: Int, private val label: String, said: String,
+               onTap: () -> Unit) : View(ctx), Lit {
     private val d = resources.displayMetrics.density
     private val glass = Glass(22 * d, d)
     override val touch get() = glass.touch
@@ -264,13 +270,12 @@ class KindTile(ctx: Context, private val kind: Kind, onTap: () -> Unit) : View(c
     private val name = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Fonts.bodyMedium; textSize = 12.5f * d; color = Retro.INK; textAlign = Paint.Align.CENTER }
     private val num = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Fonts.body; textSize = 11.5f * d; color = Retro.DIM; textAlign = Paint.Align.CENTER; fontFeatureSettings = "tnum" }
     private var count = -1
-    private val label = when (kind) { Kind.DOC -> "Docs"; Kind.OTHER -> "Other"; else -> kind.many }
 
     init {
         background = glass
         Ui.pressable(this, 0.94f)
         setOnClickListener { Buzz.buzz(it, Buzz.Kind.TICK); onTap() }
-        contentDescription = kind.many
+        contentDescription = said
     }
 
     fun set(n: Int) { if (n != count) { count = n; invalidate() } }
@@ -278,11 +283,11 @@ class KindTile(ctx: Context, private val kind: Kind, onTap: () -> Unit) : View(c
     override fun onDraw(c: Canvas) {
         val cx = width / 2f
         val gy = 26 * d
-        well.color = Retro.withAlpha(kind.color, 0.16f)
+        well.color = Retro.withAlpha(color, 0.16f)
         c.drawCircle(cx, gy, 17 * d, well)
-        ink.color = kind.color
+        ink.color = color
         ink.strokeWidth = 1.8f * d
-        Glyphs.draw(c, kind.glyph, cx, gy, 19 * d, ink)
+        Glyphs.draw(c, glyph, cx, gy, 19 * d, ink)
         c.drawText(label, cx, height - 24 * d, name)
         c.drawText(if (count < 0) " " else count.toString(), cx, height - 9 * d, num)
     }

@@ -230,6 +230,7 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
             MenuPop.Row("Copy", Glyphs.G.COPY) { carry(listOf(f), move = false) },
             MenuPop.Row("Move", Glyphs.G.CUT) { carry(listOf(f), move = true) },
             MenuPop.Row("Rename", Glyphs.G.RENAME) { rename(it) },
+            MenuPop.Row("Move to trash", Glyphs.G.TRASH, Retro.BRICK, holdMs = 700L) { throwAway(listOf(f)) },
         )
         return showMenu(MenuPop(context, a, rows, { host.note(it) }, { closed() }, tiles, beside = true))
     }
@@ -327,6 +328,14 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
         act(Glyphs.G.COPY, "Copy", Retro.TEAL) { carry(pickedFiles(), move = false) }
         act(Glyphs.G.CUT, "Move", Retro.MUSTARD) { carry(pickedFiles(), move = true) }
         act(Glyphs.G.SHARE, "Share", Retro.AVOCADO) { Outside.share(host, pickedFiles()) }
+        // Held, not tapped: a ring fills round it.
+        val bin = Ui.vbox(context)
+        bin.gravity = Gravity.CENTER_HORIZONTAL
+        bin.addView(HoldRound(context, Glyphs.G.TRASH, Retro.BRICK, 700L, { host.note("Hold to move them to the trash") }) {
+            val f = pickedFiles(); endPick(); throwAway(f)
+        }, android.widget.LinearLayout.LayoutParams((52 * d).toInt(), (52 * d).toInt()))
+        bin.addView(Ui.text(context, "Trash", 11.5f, Fonts.body, Retro.DIM).apply { gravity = Gravity.CENTER }, Ui.lp(top = (4 * d).toInt()))
+        acts.addView(bin, android.widget.LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
         pickRow.addView(acts, Ui.lp())
         pickRow.visibility = View.GONE
         dockStack.addView(pickRow, FrameLayout.LayoutParams(Ui.MATCH, Ui.WRAP, Gravity.BOTTOM))
@@ -367,6 +376,11 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
         pickWords.text = listOfNotNull("${picks.size} picked", if (bytes > 0) Sizes.words(bytes) else null,
             if (folders > 0) (if (folders == 1) "1 folder" else "$folders folders") else null).joinToString(" · ")
         dock()
+    }
+
+    private fun throwAway(files: List<File>) {
+        if (files.isEmpty()) return
+        Jobs.trash(host, files) { load(cascade = false) }
     }
 
     // ---- Carrying: copy or move, then put them where they belong ----

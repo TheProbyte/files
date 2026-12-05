@@ -37,6 +37,9 @@ class FileList(ctx: Context) : View(ctx) {
             for (p in v) if (p !in was) redrawItem(p)
         }
 
+    /** A second line of the screen's own (the trash: where it was, days left); null for the usual one. */
+    var subOf: ((Item) -> String)? = null
+
     /** Files from all over the phone (a kind, from home): each line says which folder it's in. */
     var showWhere = false
 
@@ -322,7 +325,7 @@ class FileList(ctx: Context) : View(ctx) {
 
     // ---- Drawing one file ----
 
-    private fun sub(it: Item): String = if (it.dir) {
+    private fun sub(it: Item): String = subOf?.invoke(it) ?: if (it.dir) {
         val n = it.count
         val many = when { n < 0 -> ""; n == 0 -> "Empty"; n == 1 -> "1 item"; else -> "$n items" }
         if (grid) many else listOf(many, Ago.say(it.modified)).filter { s -> s.isNotEmpty() }.joinToString(" · ")
