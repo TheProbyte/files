@@ -808,6 +808,8 @@ class Toss(ctx: Context, private val sprites: List<Sprite>, private val tx: Floa
     class Sprite(val bmp: Bitmap?, val kind: Kind, val from: RectF) {
         val s = Motion.sheet(0f)
         var arrived = false
+        /** In the bin: not drawn again, even if its spring swings back. */
+        var gone = false
     }
 
     private val d = resources.displayMetrics.density
@@ -832,13 +834,14 @@ class Toss(ctx: Context, private val sprites: List<Sprite>, private val tx: Floa
         override fun run() {
             val dt = clock.dt()
             val now = android.os.SystemClock.uptimeMillis()
-            var moving = false
             for (sp in sprites) {
-                if (sp.s.step(dt, now)) moving = true
+                sp.s.step(dt, now)
                 if (!sp.arrived && sp.s.value >= 0.92f) { sp.arrived = true; landed(); Buzz.buzz(this@Toss, Buzz.Kind.TICK) }
+                if (!sp.gone && sp.s.value >= 0.99f) sp.gone = true
             }
             invalidate()
-            if ((moving || sprites.any { !it.arrived }) && isAttachedToWindow) postOnAnimation(this)
+            // Done as the last one goes in, without waiting for springs to come to rest.
+            if (sprites.any { !it.gone } && isAttachedToWindow) postOnAnimation(this)
             else if (!finished) { finished = true; done() }
         }
     }
@@ -846,7 +849,8 @@ class Toss(ctx: Context, private val sprites: List<Sprite>, private val tx: Floa
     override fun onDraw(c: Canvas) {
         for ((i, sp) in sprites.withIndex()) {
             val k = sp.s.value.coerceIn(0f, 1.1f)
-            if (k <= 0f || sp.arrived && k >= 0.99f) { if (k <= 0f) drawAt(c, sp, sp.from.centerX(), sp.from.centerY(), 1f, 0f, 1f); continue }
+            if (sp.gone) continue
+            if (k <= 0f) { drawAt(c, sp, sp.from.centerX(), sp.from.centerY(), 1f, 0f, 1f); continue }
             // Up and over: a curve through a point above both ends, then down into the bin.
             val f = sp.from
             val cx = (f.centerX() + tx) / 2
