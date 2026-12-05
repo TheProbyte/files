@@ -62,6 +62,18 @@ class ZipsTest {
         assertTrue(File(d, "evil/ok/fine.txt").isFile)
     }
 
+    @Test fun sameNamesFromDifferentFoldersBothGoIn() {
+        val d = tmp.newFolder("d")
+        val a = File(d, "Camera/image.jpg").also { it.parentFile.mkdirs(); it.writeText("one") }
+        val b = File(d, "Screenshots/image.jpg").also { it.parentFile.mkdirs(); it.writeText("two") }
+        val zip = File(d, "photos.zip")
+        Zips.zip(listOf(a, b), zip) { true }
+        val out = File(d, "out")
+        assertEquals(2, Zips.unzip(zip, out) { true }.first)
+        assertEquals("one", File(out, "image.jpg").readText())
+        assertEquals("two", File(out, "image (2).jpg").readText())
+    }
+
     @Test fun stoppedLeavesNothing() {
         val d = tmp.newFolder("d")
         val big = File(d, "big.bin").also { it.writeBytes(ByteArray(2_000_000) { i -> (i * 31).toByte() }) }

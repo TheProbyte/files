@@ -35,13 +35,23 @@ object Zips {
         try {
             ZipOutputStream(FileOutputStream(part).buffered(256 * 1024)).use { z ->
                 val buf = ByteArray(256 * 1024)
+                // Two things with the same name from different folders (photos from all over): the second gets a number.
+                val tops = HashSet<String>()
                 for (src in sources) {
                     val base = src.parentFile
+                    var top = src.name
+                    var n = 2
+                    while (!tops.add(top.lowercase())) {
+                        val dot = src.name.lastIndexOf('.')
+                        top = if (dot > 0 && !src.isDirectory) "${src.name.substring(0, dot)} ($n)${src.name.substring(dot)}" else "${src.name} ($n)"
+                        n++
+                    }
                     val all = if (src.isDirectory) src.walkTopDown().toList() else listOf(src)
                     for (f in all) {
                         // Never the zip itself, if it's being made inside what's zipped.
                         if (f.name.startsWith(Moves.PART)) continue
-                        val rel = (if (base != null) f.relativeTo(base).path else f.name).replace(File.separatorChar, '/')
+                        val inner = (if (base != null) f.relativeTo(base).path else f.name).replace(File.separatorChar, '/')
+                        val rel = top + inner.substring(src.name.length)
                         if (f.isDirectory) {
                             z.putNextEntry(ZipEntry("$rel/").apply { time = f.lastModified() })
                             z.closeEntry()
