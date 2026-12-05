@@ -24,7 +24,7 @@ object Glyphs {
         CHECKLIST, IMAGE, MIC, BELL, PALETTE, PIN, PIN_FILLED, ARCHIVE, UNARCHIVE, LABEL, SHARE, PLAY, PAUSE, STOP, GRID, ROWS,
         TEXT, CAMERA, DOWNLOAD, CLOCK, ROTATE, CROP, UNDO, REDO, PEN, ERASER, LAYERS, WIDTH, BRUSH, LASSO, LOCK_OPEN, FIND, HISTORY, QUOTE, HEADING, RULE, UNTICK,
         TRIM, SORT, GRIP, CALENDAR, PANEL, OPEN, MENU, SPARKLE,
-        CRATE, PHONE }
+        CRATE, PHONE, VIDEO, MUSIC, APK, ZIP, FILE, SD, USB, HIDDEN, CUT, RENAME, UP }
 
     private val path = Path()
     private val r = RectF()
@@ -36,11 +36,11 @@ object Glyphs {
         G.MORE -> "More"; G.MENU -> "Menu"; G.PLAY -> "Play"; G.PAUSE -> "Pause"; G.STOP -> "Stop"
         G.MIC -> "Voice note"; G.CAMERA -> "Camera"; G.IMAGE -> "Photos"; G.BRUSH -> "Draw"; G.CHECKLIST -> "List"
         G.TEXT -> "Words"; G.BELL -> "Reminder"; G.PALETTE -> "Colour"; G.LABEL -> "Labels"; G.PIN -> "Pin"
-        G.PIN_FILLED -> "Unpin"; G.ARCHIVE -> "Archive"; G.UNARCHIVE -> "Unarchive"; G.SHARE -> "Send"; G.COPY -> "Copy"
+        G.PIN_FILLED -> "Unpin"; G.ARCHIVE -> "Archive"; G.UNARCHIVE -> "Unarchive"; G.SHARE -> "Share"; G.COPY -> "Copy"
         G.ROTATE -> "Turn"; G.CROP -> "Crop"; G.ERASER -> "Eraser"; G.PEN -> "Pen"; G.LASSO -> "Lasso"; G.WIDTH -> "Pen size"
         G.FIND -> "Find"; G.HISTORY -> "Versions"; G.LOCK -> "Lock"; G.LOCK_OPEN -> "Unlock"; G.RESTORE -> "Bring back"
-        G.DOWNLOAD -> "Save"; G.CALENDAR -> "Calendar"; G.TRIM -> "Trim"; G.SORT -> "Sort"; G.PANEL -> "More"
-        G.OPEN -> "Open"; G.SPARKLE -> "Clean up"; G.GRID -> "Cards"; G.ROWS -> "Lines"; G.CLOCK -> "Time"
+        G.DOWNLOAD -> "Save"; G.CALENDAR -> "Calendar"; G.TRIM -> "Trim"; G.SORT -> "Sort"; G.PANEL -> "More"; G.VIDEO -> "Videos"; G.MUSIC -> "Audio"; G.APK -> "Apps"; G.ZIP -> "Archives"; G.FILE -> "File"; G.SD -> "SD card"; G.USB -> "USB"; G.HIDDEN -> "Hidden files"; G.CUT -> "Move"; G.RENAME -> "Rename"; G.UP -> "Up"
+        G.OPEN -> "Open"; G.SPARKLE -> "Clean up"; G.GRID -> "Grid"; G.ROWS -> "Lines"; G.CLOCK -> "Time"
         else -> g.name.lowercase().replace('_', ' ').replaceFirstChar { it.uppercase() }
     }
 
@@ -319,6 +319,27 @@ object Glyphs {
                 path.reset(); path.moveTo(x(7f), y(9.5f)); path.lineTo(x(7.9f), y(4f)); path.lineTo(x(15.8f), y(5.2f)); path.lineTo(x(15.2f), y(9.5f)); c.drawPath(path, p) }
             // The phone itself: a tall rounded slab with a short line at its foot.
             G.PHONE -> { rect(6.5f, 3f, 17.5f, 21f, 3f); line(10.5f, 18f, 13.5f, 18f) }
+            G.VIDEO -> { rect(3f, 6f, 15.5f, 18f, 3f)
+                path.reset(); path.moveTo(x(15.5f), y(10.5f)); path.lineTo(x(21f), y(7.5f)); path.lineTo(x(21f), y(16.5f)); path.lineTo(x(15.5f), y(13.5f)); c.drawPath(path, p) }
+            G.MUSIC -> { circle(7.5f, 17.5f, 2.6f); circle(17.5f, 15.5f, 2.6f); line(10.1f, 17.5f, 10.1f, 5.5f); line(20.1f, 15.5f, 20.1f, 3.5f); line(10.1f, 5.5f, 20.1f, 3.5f) }
+            G.APK -> { // A little robot head: the Android shape, as a line drawing.
+                r.set(x(4.5f), y(9f), x(19.5f), y(24f)); c.drawArc(r, 180f, 180f, false, p); line(4.5f, 16.5f, 19.5f, 16.5f)
+                line(7.5f, 7f, 9f, 9.8f); line(16.5f, 7f, 15f, 9.8f); circle(9.2f, 13.5f, 0.5f); circle(14.8f, 13.5f, 0.5f)
+                rect(6f, 16.5f, 18f, 21f, 1.5f) }
+            G.ZIP -> { rect(5.5f, 3.5f, 18.5f, 20.5f, 2.5f); line(12f, 3.5f, 12f, 5f); line(12f, 6.5f, 12f, 8f); line(12f, 9.5f, 12f, 11f)
+                rect(10f, 12.5f, 14f, 17f, 1f) }
+            G.FILE -> { path.reset(); path.moveTo(x(6f), y(5.5f)); path.quadTo(x(6f), y(3.5f), x(8f), y(3.5f)); path.lineTo(x(13.5f), y(3.5f)); path.lineTo(x(18f), y(8f))
+                path.lineTo(x(18f), y(18.5f)); path.quadTo(x(18f), y(20.5f), x(16f), y(20.5f)); path.lineTo(x(8f), y(20.5f)); path.quadTo(x(6f), y(20.5f), x(6f), y(18.5f)); path.close(); c.drawPath(path, p)
+                path.reset(); path.moveTo(x(13.5f), y(3.5f)); path.lineTo(x(13.5f), y(8f)); path.lineTo(x(18f), y(8f)); c.drawPath(path, p) }
+            G.SD -> { path.reset(); path.moveTo(x(9f), y(3.5f)); path.lineTo(x(16.5f), y(3.5f)); path.quadTo(x(18.5f), y(3.5f), x(18.5f), y(5.5f)); path.lineTo(x(18.5f), y(18.5f))
+                path.quadTo(x(18.5f), y(20.5f), x(16.5f), y(20.5f)); path.lineTo(x(7.5f), y(20.5f)); path.quadTo(x(5.5f), y(20.5f), x(5.5f), y(18.5f)); path.lineTo(x(5.5f), y(7f)); path.close(); c.drawPath(path, p)
+                line(10f, 6.5f, 10f, 9f); line(12.5f, 6.5f, 12.5f, 9f); line(15f, 6.5f, 15f, 9f) }
+            G.USB -> { line(12f, 3.5f, 12f, 20f); circle(12f, 20.5f, 1f); line(12f, 13f, 7.5f, 10f); line(7.5f, 10f, 7.5f, 8f); circle(7.5f, 7f, 1f)
+                line(12f, 15.5f, 16.5f, 12.5f); line(16.5f, 12.5f, 16.5f, 9.5f); rect(15.5f, 7.5f, 17.5f, 9.5f, 0.3f); line(10.5f, 5f, 12f, 3.5f); line(12f, 3.5f, 13.5f, 5f) }
+            G.HIDDEN -> { r.set(x(3f), y(6f), x(21f), y(18f)); c.drawArc(r, 200f, 140f, false, p); c.drawArc(r, 20f, 140f, false, p); circle(12f, 12f, 2.6f); line(4.5f, 4.5f, 19.5f, 19.5f) }
+            G.CUT -> { circle(7f, 17.5f, 2.6f); circle(17f, 17.5f, 2.6f); line(8.6f, 15.4f, 16f, 4f); line(15.4f, 15.4f, 8f, 4f) }
+            G.RENAME -> { rect(3f, 8f, 17f, 16f, 2.5f); line(7f, 12f, 11f, 12f); line(20f, 5f, 20f, 19f); line(18.5f, 5f, 21.5f, 5f); line(18.5f, 19f, 21.5f, 19f) }
+            G.UP -> { line(12f, 19f, 12f, 5.5f); line(6.5f, 11f, 12f, 5.5f); line(12f, 5.5f, 17.5f, 11f) }
             G.RESTORE -> { r.set(x(4.5f), y(4.5f), x(19.5f), y(19.5f)); c.drawArc(r, 200f, 290f, false, p); line(4.5f, 6f, 5f, 10.5f); line(5f, 10.5f, 9.5f, 10f) }
         }
         p.strokeWidth = w

@@ -1,0 +1,126 @@
+package com.theprobyte.files
+
+import android.os.Environment
+import android.os.Handler
+import android.os.Looper
+import java.io.File
+import java.util.concurrent.Executors
+
+/** A file or folder as a row shows it: read once from the disk when its folder is listed. */
+class Item(val file: File, val name: String, val dir: Boolean, val size: Long, val modified: Long, val kind: Kind) {
+    /** How many things a folder holds (shown hidden ones aside); -1 until counted. */
+    var count = -1
+    val path: String get() = file.path
+
+    companion object {
+        fun of(f: File, showHidden: Boolean = false): Item {
+            val dir = f.isDirectory
+            val it = Item(f, f.name, dir, if (dir) 0L else f.length(), f.lastModified(), if (dir) Kind.FOLDER else Kind.of(f.name))
+            if (dir) it.count = f.list()?.count { showHidden || !it.startsWith(".") } ?: 0
+            return it
+        }
+    }
+}
+
+/** How a folder is ordered. Folders always come first. */
+object Order {
+    const val NAME = 0
+    const val NEWEST = 1
+    const val BIGGEST = 2
+    const val KIND = 3
+    val NAMES = listOf("Name", "Newest", "Biggest", "Kind")
+
+    /**
+     * Names as a person reads them: case and accents aside, and numbers by their value, so "IMG_2" comes
+     * before "IMG_10" and "Track 9" before "Track 10".
+     */
+    val natural = Comparator<String> { a, b -> naturalCompare(a, b) }
+
+    fun naturalCompare(a: String, b: String): Int {
+        val x = Search.fold(a)
+        val y = Search.fold(b)
+        var i = 0
+        var j = 0
+        while (i < x.length && j < y.length) {
+            val c = x[i]
+            val d = y[j]
+            if (c.isDigit() && d.isDigit()) {
+                var i2 = i; while (i2 < x.length && x[i2].isDigit()) i2++
+                var j2 = j; while (j2 < y.length && y[j2].isDigit()) j2++
+                val n1 = x.substring(i, i2).trimStart('0')
+                val n2 = y.substring(j, j2).trimStart('0')
+                if (n1.length != n2.length) return n1.length - n2.length
+                val k = n1.compareTo(n2)
+                if (k != 0) return k
+                i = i2; j = j2
+            } else {
+                if (c != d) return c.compareTo(d)
+                i++; j++
+            }
+        }
+        val rest = (x.length - i) - (y.length - j)
+        return if (rest != 0) rest else a.compareTo(b)
+    }
+
+    fun sort(items: List<Item>, by: Int): List<Item> {
+        val byName = compareBy<Item, String>(natural) { it.name }
+        val inner: Comparator<Item> = when (by) {
+            NEWEST -> compareByDescending<Item> { it.modified }.then(byName)
+            BIGGEST -> compareByDescending<Item> { if (it.dir) it.count.toLong() else it.size }.then(byName)
+            KIND -> compareBy<Item> { it.kind.ordinal }.thenBy { Kind.ext(it.name) }.then(byName)
+            else -> byName
+        }
+        return items.sortedWith(compareByDescending<Item> { it.dir }.then(inner))
+    }
+}
+
+/** Where things are on the phone, and folders read in the background (never on the main thread). */
+object Folders {
+    val root: File get() = Environment.getExternalStorageDirectory()
+
+    private val pool = Executors.newFixedThreadPool(2)
+    private val main = Handler(Looper.getMainLooper())
+
+    /** What a folder is called on screen: the phone's own storage is "Phone". */
+    fun nameOf(f: File): String = if (f.path == root.path) "Phone" else f.name
+
+    /** Where [f] is, as you'd say it: "Phone › Download › Tickets". */
+    fun trail(f: File): List<File> {
+        val out = ArrayList<File>()
+        var x: File? = f
+        while (x != null) {
+            out.add(0, x)
+            if (x.path == root.path) break
+            x = x.parentFile
+        }
+        return out
+    }
+
+    /** Whether [f] is inside the phone's storage (so Crate may show and change it). */
+    fun inside(f: File): Boolean {
+        val r = root.canonicalPath
+        val p = try { f.canonicalPath } catch (e: Exception) { return false }
+        return p == r || p.startsWith("$r/")
+    }
+
+    class Listing(val items: List<Item>, val ok: Boolean, val hidden: Int)
+
+    /** Lists [dir] (sorted [by]) away from the main thread; [done] hears on the main thread. */
+    fun list(dir: File, showHidden: Boolean, by: Int, done: (Listing) -> Unit) {
+        pool.execute {
+            val l = listNow(dir, showHidden, by)
+            main.post { done(l) }
+        }
+    }
+
+    fun listNow(dir: File, showHidden: Boolean, by: Int): Listing {
+        val files = dir.listFiles() ?: return Listing(emptyList(), false, 0)
+        var hidden = 0
+        val items = ArrayList<Item>(files.size)
+        for (f in files) {
+            if (!showHidden && f.name.startsWith(".")) { hidden++; continue }
+            items.add(Item.of(f, showHidden))
+        }
+        return Listing(Order.sort(items, by), true, hidden)
+    }
+}
