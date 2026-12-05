@@ -103,7 +103,7 @@ object MadeUp {
         orig.copyTo(File(dl, "IMG_20261128_143022 (1).jpg"), overwrite = true).also { age(it, 0.4) }
         File(dl, "Lease 2026 signed.pdf").copyTo(File(root, "Documents/Lease 2026 signed.pdf"), overwrite = true).also { age(it, 3.0) }
         // Screenshots from a month or two ago.
-        for ((i, days) in listOf(35.0, 48.0, 52.0, 71.0).withIndex()) photo(File(shots, "Screenshot_2026${10 - i / 2}0${i + 1}-09${i}512.png"), 50 + i, days, png = true)
+        for ((i, days) in listOf(35.0, 48.0, 52.0, 71.0).withIndex()) photo(File(shots, "Screenshot_2026%02d0%d-09%d512.png".format(10 - i / 2, i + 1, i)), 50 + i, days, png = true)
         // A burst of 4, one the cover.
         for (i in 0..3) photo(File(cam, "PXL_20261119_172205123_BURST00$i${if (i == 0) "_COVER" else ""}.jpg"), 90 + i, 16.0 + i * 0.00001)
         // A big video nobody has touched in over a year.

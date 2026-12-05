@@ -215,6 +215,7 @@ class TidyScreen(host: MainActivity, from: RectF?) : GrowScreen(host, KEY, from)
             val n = f.picks.size
             when {
                 f.empty -> { big.visibility = View.GONE; small.text = if (again) "Looking…" else "All tidy"; alpha = if (again) 1f else 0.55f }
+                f.goBytes == 0L && f.goCount > 0 -> { big.visibility = View.VISIBLE; big.text = "${f.goCount}"; small.text = "nothing in them"; alpha = 1f }
                 f.goCount == 0 -> { big.visibility = View.VISIBLE; big.text = Sizes.words(f.keepBytes); small.text = "$n to look at"; alpha = 1f }
                 else -> { big.visibility = View.VISIBLE; big.text = Sizes.words(f.goBytes); small.text = if (f.goCount == n) "$n ${if (n == 1) "thing" else "things"}" else "${f.goCount} of $n"; alpha = 1f }
             }
@@ -475,7 +476,8 @@ class TidyList(ctx: Context, private val found: Tidy.Found) : View(ctx) {
         val room = px - 10 * d - x
         name.alpha = (255 * (1f - 0.35f * m)).toInt()
         c.drawText(TextUtils.ellipsize(p.file.name, name, room, TextUtils.TruncateAt.MIDDLE).toString(), x, rw.y + rw.h / 2 - 3 * d, name)
-        val where = p.why ?: Folders.nameOf(p.file.parentFile ?: p.file)
+        val folder = Folders.nameOf(p.file.parentFile ?: p.file)
+        val where = when { p.why == null -> folder; p.why == "This one stays" -> "Stays · $folder"; else -> p.why }
         val line = if (p.dir && p.size == 0L) where else "${Sizes.words(p.size)} · $where"
         sub.color = if (p.why == "This one stays") Retro.TEAL else Retro.DIM
         c.drawText(TextUtils.ellipsize(line, sub, room, TextUtils.TruncateAt.END).toString(), x, rw.y + rw.h / 2 + sub.textSize + 1 * d, sub)
