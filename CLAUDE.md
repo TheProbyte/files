@@ -21,8 +21,10 @@ in TheProbyte/files. It is Bloom's (TheProbyte/kade-launcher), Vault's (TheProby
 - CI boots an emulator and screenshots every screen on every push (job `screens`, artifact `screens`, plus
   `crashes.txt` and `frames.txt`); started by hand (workflow_dispatch) with `shots`, it photographs only those.
   It first shoots the real first open (`first_open`, before All files access), then allows access with `appops`.
-  The hooks live only in `app/src/debug` (`DebugHooks`, which also lays out made-up files); release builds get
-  the no-op in `app/src/release`. Add new screens to `.github/screens.sh`.
+  The hooks live only in `app/src/debug` (`DebugHooks`; `MadeUp` lays out made-up files once: drawn photos, PDFs,
+  Crate's own APK, empty big videos); release builds get the no-op in `app/src/release`. Add new screens to
+  `.github/screens.sh`. Always start the app with a `shot` there: the hooks switch to the plain fade
+  (`Ease.simple`), and the emulator's software graphics crash on the eased one.
 - Local check (if an Android SDK is around): `./gradlew testReleaseUnitTest assembleRelease`.
 
 ## Code
@@ -45,6 +47,9 @@ in TheProbyte/files. It is Bloom's (TheProbyte/kade-launcher), Vault's (TheProby
 - All files access (MANAGE_EXTERNAL_STORAGE) is asked for kindly on first open (`WelcomeScreen`, `Access`),
   with a plain line saying why; if it's taken away, Crate goes back to the welcome.
 - `allowBackup="false"`. Crash logs (`CrashLog`) hold stack traces only, never file names.
+- Other apps get files only through `FileShare`: read only, one file per grant, nothing outside the phone's storage.
+  App files go to Android's installer (REQUEST_INSTALL_PACKAGES), which asks before installing anything.
+- File pictures (`Thumbs`) are made in memory and never written anywhere.
 - Thumb first: everything you press lives in a `Page`'s bottom dock or low on the screen; the top is for reading.
   Destructive things are held (`HoldPill`, a held `MenuPop` row) and can be undone with the pill.
 
@@ -56,7 +61,12 @@ in TheProbyte/files. It is Bloom's (TheProbyte/kade-launcher), Vault's (TheProby
 | `CrateApp.kt`, `Prefs.kt` | Start-up, `Buzz` kinds, `CrashLog`, `BuildInfo`; settings (look, vibration, lines or grid, sort, hidden files, pinned folders) |
 | `Phone.kt` | `Access` (All files access), `Room` (how full the phone is), `Sizes` (sizes in words), `Updates` (the release pages) |
 | `WelcomeScreen.kt` | First open: what Crate is, why it asks, and the button to Android's page |
-| `HomeScreen.kt` | Home, like Notes' board: the title low, `RoomCard` (the storage ring), the dock's menu |
+| `HomeScreen.kt` | Home, like Notes' board: the title low, `RoomCard` (the storage ring); the dock's menu and the big Phone button (the Phone folder grows out of it: home is an `Opener`) |
+| `Kinds.kt`, `Folders.kt`, `Search.kt` | `Kind` (what a file is from its name: glyph, colour, Android's mime type, text or not); `Item` (a row: read once when its folder is listed), `Order` (name as a person reads it, numbers by value; newest, biggest, kind; folders first), `Folders` (the phone's root, "Phone", `trail`, `inside`, listing in the background); Notes' forgiving search for names (accents and case aside, one letter forgiven in words of 5 or more, ranked) |
+| `FileList.kt`, `Thumbs.kt` | `FileList`: a folder's files on one canvas, lines or 3 across, rows drawn into kept blocks of 8 near the screen only (Vault's `RowsView` way), rising in from the top on a new list; tap to open, hold for the menu (same finger slides onto a choice); `spotOf`/`drawRowOf` for growing out of a row. `Thumbs`: pictures of photos, videos, songs' covers, app files' icons and PDFs' first pages, made in the background (newest asked first), in memory only |
+| `GrowScreen.kt` | `Opener` (a screen things grow out of) and `GrowScreen`: glass growing out of a row, as a note grows out of its card in Notes (the row carried on the glass, fading into the page; the screen behind frosts and steps back; back shrinks it into the row again, or it sinks if the row's gone; back gestures pull it aside). Folders in folders keep only the screen just behind drawn |
+| `FolderScreen.kt` | A folder: where it is (quiet, top), its name, count and size, its `FileList` or an `EmptyMark`; the dock: back (held: the folders above, and Home), the menu (lines or grid, hidden files, pin, Settings; sort rows), + for a new folder; holding a file: Open with, Share, Pin, Rename. `NameSheet` (a name to type, says what's wrong) |
+| `Outside.kt` | `FileShare` (read-only links for another app to one file inside the phone's storage) and `Outside` (open, open with, share) |
 | `SettingsScreen.kt` | Settings as in Vault and Notes: the hub (status cards, a glass tile per page, `SettingsIndex` search in the dock) and `SettingsPageScreen` per `SettingsPage` (Look, Feel, Updates, Help) |
 | `Theme.kt`, `Ui.kt`, `Motion.kt`, `Spring.kt`, `Sheet.kt`, `Glyphs.kt`, `UndoPill.kt`, `Bits.kt`, `Smoothness.kt` | The house kit, from Notes: Bloom's palette (or the wallpaper's: `WallPalette`), fonts, `Glass` at three depths, `Lens` (every button's glass), `TouchLight`, `Page` (content + frosted bottom dock, `LiquidGlass`), `SpringScroll`, `Sheet`, `HoldPill`, `MenuPop` (tiles across the top, rows under; opened by a tap or a hold with `Hold.attach`), line icons (`Glyphs`, with Crate's own `CRATE`), `RoundButton`, the undo pill, `EmptyMark`, the smoothness meter |
 
