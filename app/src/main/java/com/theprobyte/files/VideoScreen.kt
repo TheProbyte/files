@@ -45,7 +45,12 @@ class VideoScreen(host: MainActivity, list: List<Item>, start: Int, from: RectF?
     private var item = items[at]
     private val main = Handler(Looper.getMainLooper())
     private val stage = Stage(context)
-    private val texture = TextureView(context)
+    // A fresh one for each video: a player let go leaves a black picture on its surface, and the next video
+    // mustn't fade in over it.
+    private var texture = TextureView(context)
+    /** Frames the current surface has had, and whether the video has faded in over its first frame. */
+    private var framesIn = 0
+    private var revealed = false
     private val poster = Poster(context)
     // The videos either side, as their first frames, waiting beside it for a swipe.
     private val before = Poster(context)
@@ -53,7 +58,6 @@ class VideoScreen(host: MainActivity, list: List<Item>, start: Int, from: RectF?
     private val frames = HashMap<Int, Bitmap>()
     // How long each one near is, read with its first frame, so its words are whole before it plays.
     private val lengths = HashMap<Int, Int>()
-    private var times: View? = null
     private val framer = java.util.concurrent.Executors.newSingleThreadExecutor()
     private val framing = HashSet<Int>()
     private val trail = Ui.text(context, "", 13f, Fonts.body, Retro.DIM).apply { isSingleLine = true; ellipsize = android.text.TextUtils.TruncateAt.START }
@@ -135,7 +139,6 @@ class VideoScreen(host: MainActivity, list: List<Item>, start: Int, from: RectF?
         // The dock: the slider with its times over back, play and More.
         val dock = Ui.vbox(context)
         val times = Ui.hbox(context)
-        this.times = times
         times.gravity = Gravity.CENTER_VERTICAL
         times.addView(now, LinearLayout.LayoutParams((44 * d).toInt(), Ui.WRAP))
         times.addView(scrub, LinearLayout.LayoutParams(0, (36 * d).toInt(), 1f))
@@ -158,12 +161,39 @@ class VideoScreen(host: MainActivity, list: List<Item>, start: Int, from: RectF?
         // Its first frame, and those of the videos either side, made in the background.
         frameNear()
 
-        texture.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
-            override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, h: Int) { surface = Surface(st); make() }
+        listen(texture)
+    }
+
+    private fun listen(tv: TextureView) {
+        var mine: Surface? = null
+        tv.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+            override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, h: Int) {
+                if (tv !== texture) return
+                mine = Surface(st); surface = mine; make()
+            }
             override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, w: Int, h: Int) {}
-            override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean { release(); return true }
-            override fun onSurfaceTextureUpdated(st: SurfaceTexture) {}
+            override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
+                if (tv === texture) release() else mine?.release()
+                mine = null
+                return true
+            }
+            override fun onSurfaceTextureUpdated(st: SurfaceTexture) { if (tv === texture) { framesIn++; reveal() } }
         }
+    }
+
+    /** The video's own first frame is on the screen: it fades in over its first picture, which then goes. */
+    private fun reveal() {
+        if (revealed || !rendering || framesIn == 0) return
+        revealed = true
+        val mp = player
+        poster.animate().cancel()
+        poster.alpha = 1f
+        texture.animate().cancel()
+        if (Motion.on) {
+            texture.alpha = 0f
+            texture.animate().setStartDelay(0).alpha(1f).setDuration(340L).setInterpolator(android.view.animation.DecelerateInterpolator(1.6f))
+                .withEndAction { if (rendering && player === mp) poster.visibility = View.INVISIBLE }.start()
+        } else { texture.alpha = 1f; poster.visibility = View.INVISIBLE }
     }
 
     /** The name, where it is, and what it is ("2 of 5 · 0:42 · 48.2 MB · yesterday"), for [i] (the one showing unless said). */
@@ -194,8 +224,14 @@ class VideoScreen(host: MainActivity, list: List<Item>, start: Int, from: RectF?
         val i = if (u >= 0.5f) at - (if (sw > 0f) 1 else -1) else at
         if (i != told && i in items.indices) said(i)
         val a = Swipes.fade(u)
-        for (v in listOfNotNull(trail, title, meta, times)) v.alpha = a
+        // The words and the times fade; the bar itself stays, its played part sliding back to the start.
+        for (v in listOf(trail, title, meta, now, total)) v.alpha = a
+        if (told == at && !dragging) scrub.at = if (lengthMs > 0) atMs / lengthMs.toFloat() * back() else 0f
     }
+    /** Where it's shown to be, in ms (for the bar to slide back from). */
+    private var atMs = 0
+    /** How much of the played part shows mid-swipe: all of it still, none by halfway. */
+    private fun back() = (1f - kotlin.math.abs(sw) * 2f).coerceIn(0f, 1f)
 
     /** First frames for this video and the ones either side; the rest let go. */
     private fun frameNear() {
@@ -250,14 +286,7 @@ class VideoScreen(host: MainActivity, list: List<Item>, start: Int, from: RectF?
             // The video is there: its first frame (the same picture) gives way to it, gently.
             if (what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START && player === mp) {
                 rendering = true
-                poster.animate().cancel()
-                poster.alpha = 1f
-                texture.animate().cancel()
-                if (Motion.on) {
-                    texture.alpha = 0f
-                    texture.animate().setStartDelay(0).alpha(1f).setDuration(340L).setInterpolator(android.view.animation.DecelerateInterpolator(1.6f))
-                        .withEndAction { if (rendering && player === mp) poster.visibility = View.INVISIBLE }.start()
-                } else { texture.alpha = 1f; poster.visibility = View.INVISIBLE }
+                reveal()
             }
             false
         }
@@ -304,9 +333,16 @@ class VideoScreen(host: MainActivity, list: List<Item>, start: Int, from: RectF?
         rekey(item.path)
         vw = 0; vh = 0; lengthMs = 0
         ready = false; broken = false; rendering = false; wanted = true
-        // The old video's last frame mustn't show: the new one's first frame covers until it plays.
-        texture.animate().cancel()
-        texture.alpha = 0f
+        // The old video's surface goes with it (black once let go); the new one plays on a fresh one, clear
+        // until its first frame, over its first picture.
+        val old = texture
+        old.animate().cancel()
+        texture = TextureView(context).apply { isOpaque = false; alpha = 0f }
+        framesIn = 0; revealed = false
+        surface = null
+        listen(texture)
+        stage.addView(texture, stage.indexOfChild(old))
+        stage.removeView(old)
         poster.animate().cancel()
         poster.visibility = View.VISIBLE
         poster.alpha = 1f
@@ -317,6 +353,7 @@ class VideoScreen(host: MainActivity, list: List<Item>, start: Int, from: RectF?
         sw = 0f
         shownSec = -1
         readPos = 0
+        atMs = 0
         scrub.at = 0f
         playButton.glyph = Glyphs.G.PAUSE; playButton.contentDescription = "Pause"; playButton.invalidate()
         said()
@@ -389,7 +426,8 @@ class VideoScreen(host: MainActivity, list: List<Item>, start: Int, from: RectF?
     private fun showAt(ms: Int) {
         // Mid-swipe, the times are already the next one's.
         if (told != at) return
-        if (lengthMs > 0 && !dragging) scrub.at = ms / lengthMs.toFloat()
+        atMs = ms
+        if (lengthMs > 0 && !dragging) scrub.at = ms / lengthMs.toFloat() * back()
         val s = ms / 1000
         if (s != shownSec) { shownSec = s; now.text = Playtime.say(ms) }
     }
@@ -422,17 +460,21 @@ class VideoScreen(host: MainActivity, list: List<Item>, start: Int, from: RectF?
         if (on && player?.isPlaying == true) main.postDelayed(hideSoon, 3200L)
     }
 
+    /** Its details sheet (from More, or holding the video). */
+    private fun details() {
+        if (menu != null) return
+        val i = at
+        val s = DetailsSheet(host, item) { nf -> if (i in items.indices) { items[i] = Item.of(nf); if (i == at) { item = items[i]; said(); rekey(nf.path) } } }
+        addView(s, LayoutParams(Ui.MATCH, Ui.MATCH)); s.open()
+    }
+
     /** More: details, share, open with another app, its folder, and Move to trash, held. */
     private fun more(): MenuPop? {
         if (menu != null) return null
         main.removeCallbacks(hideSoon)
         val f = item.file
         val rows = listOfNotNull(
-            MenuPop.Row("Details", Glyphs.G.FILE) {
-                val i = at
-                val s = DetailsSheet(host, item) { nf -> if (i in items.indices) { items[i] = Item.of(nf); if (i == at) { item = items[i]; said(); rekey(nf.path) } } }
-                addView(s, LayoutParams(Ui.MATCH, Ui.MATCH)); s.open()
-            },
+            MenuPop.Row("Details", Glyphs.G.FILE) { details() },
             MenuPop.Row("Share", Glyphs.G.SHARE) { pause(); Outside.share(host, listOf(item.file)) },
             MenuPop.Row("Open with", Glyphs.G.OPEN) { pause(); Outside.openWith(host, item.file) },
             f.parentFile?.let { p -> MenuPop.Row("Show in ${Folders.nameOf(p)}", Glyphs.G.FOLDER) { pause(); host.push(FolderScreen(host, p, null).apply { focus = item.path }) } },
@@ -502,7 +544,7 @@ class VideoScreen(host: MainActivity, list: List<Item>, start: Int, from: RectF?
         swiping?.cancel()
         swiping = Motion.run(this, s, { k -> sw = k; place() }, {
             swiping = null
-            if (go != 0) { Buzz.buzz(stage, Buzz.Kind.TICK); switchTo(at - go) } else { sw = 0f; place() }
+            if (go != 0) switchTo(at - go) else { sw = 0f; place() }
         })
     }
 
@@ -524,6 +566,8 @@ class VideoScreen(host: MainActivity, list: List<Item>, start: Int, from: RectF?
         private var lastY = 0f
         private var mode = 0 // 0 nothing yet, 2 swiping, 3 dropping, 4 nothing to do
         private var tracker: VelocityTracker? = null
+        // Held still on the video: its details.
+        private val hold = Runnable { if (mode == 0) { mode = 4; Buzz.buzz(this, Buzz.Kind.LONG); details() } }
 
         private fun fitIn(w: Float, h: Float, aw: Float, ah: Float) {
             if (aw <= 0f || ah <= 0f) { fit.set(0f, 0f, w, h); return }
@@ -555,6 +599,8 @@ class VideoScreen(host: MainActivity, list: List<Item>, start: Int, from: RectF?
                     tracker?.recycle(); tracker = VelocityTracker.obtain(); tracker?.addMovement(e)
                     downX = e.x; downY = e.y; lastX = e.x; lastY = e.y
                     mode = 0
+                    removeCallbacks(hold)
+                    postDelayed(hold, android.view.ViewConfiguration.getLongPressTimeout().toLong())
                 }
                 MotionEvent.ACTION_MOVE -> {
                     tracker?.addMovement(e)
@@ -564,6 +610,7 @@ class VideoScreen(host: MainActivity, list: List<Item>, start: Int, from: RectF?
                             e.y > downY -> 3
                             else -> 4
                         }
+                        removeCallbacks(hold)
                         parent?.requestDisallowInterceptTouchEvent(true)
                     }
                     val dx = e.x - lastX
@@ -579,6 +626,7 @@ class VideoScreen(host: MainActivity, list: List<Item>, start: Int, from: RectF?
                     lastX = e.x; lastY = e.y
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    removeCallbacks(hold)
                     tracker?.addMovement(e)
                     tracker?.computeCurrentVelocity(1000)
                     val vx = tracker?.xVelocity ?: 0f
