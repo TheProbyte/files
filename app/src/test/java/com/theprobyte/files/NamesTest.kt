@@ -13,6 +13,20 @@ class NamesTest {
         assertEquals(listOf("007 file", "7 file", "apple", "eclair 2.txt", "Éclair.txt", "img_2.jpg", "IMG_10.jpg", "Track 9.mp3", "Track 10.mp3", "Zebra"), sorted)
     }
 
+    @Test fun sortsTurnRoundButFoldersStayFirst() {
+        fun item(n: String, size: Long, at: Long, dir: Boolean = false) =
+            Item(java.io.File("/x/$n"), n, dir, size, at, if (dir) Kind.FOLDER else Kind.of(n))
+        val all = listOf(item("b.jpg", 30, 2), item("a.jpg", 10, 3), item("c.pdf", 10, 1), item("Zips", 0, 9, true))
+        fun names(by: Int) = Order.sort(all, by).map { it.name }
+        assertEquals(listOf("Zips", "b.jpg", "a.jpg", "c.pdf"), names(Order.BIGGEST))
+        // Smallest first; the two the same size still go A to Z.
+        assertEquals(listOf("Zips", "a.jpg", "c.pdf", "b.jpg"), names(Order.BIGGEST or Order.FLIP))
+        assertEquals(listOf("Zips", "c.pdf", "b.jpg", "a.jpg"), names(Order.NAME or Order.FLIP))
+        assertEquals(listOf("Zips", "c.pdf", "b.jpg", "a.jpg"), names(Order.NEWEST or Order.FLIP))
+        assertEquals("Smallest", Order.label(Order.BIGGEST or Order.FLIP))
+        assertEquals("Oldest", Order.label(Order.NEWEST xor Order.FLIP))
+    }
+
     @Test fun kindsFromTheName() {
         assertEquals(Kind.PHOTO, Kind.of("IMG_20261128.JPG"))
         assertEquals(Kind.VIDEO, Kind.of("trip.mkv"))

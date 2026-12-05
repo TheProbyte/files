@@ -33,6 +33,14 @@ object Order {
     const val BIGGEST = 2
     const val KIND = 3
     val NAMES = listOf("Name", "Newest", "Biggest", "Kind")
+    /** Added to a sort to turn it round: oldest, smallest, Z to A. */
+    const val FLIP = 16
+    private val FLIPPED = listOf("Name, Z to A", "Oldest", "Smallest", "Kind, Z to A")
+
+    fun base(by: Int) = (by and (FLIP - 1)).coerceIn(0, NAMES.size - 1)
+    fun flipped(by: Int) = by and FLIP != 0
+    /** What a sort is called as it is now: "Biggest", or turned round, "Smallest". */
+    fun label(by: Int) = if (flipped(by)) FLIPPED[base(by)] else NAMES[base(by)]
 
     /**
      * Names as a person reads them: case and accents aside, and numbers by their value, so "IMG_2" comes
@@ -68,11 +76,14 @@ object Order {
 
     fun sort(items: List<Item>, by: Int): List<Item> {
         val byName = compareBy<Item, String>(natural) { it.name }
-        val inner: Comparator<Item> = when (by) {
-            NEWEST -> compareByDescending<Item> { it.modified }.then(byName)
-            BIGGEST -> compareByDescending<Item> { if (it.dir) it.count.toLong() else it.size }.then(byName)
-            KIND -> compareBy<Item> { it.kind.ordinal }.thenBy { Kind.ext(it.name) }.then(byName)
-            else -> byName
+        val f = flipped(by)
+        // Turned round, only the first thing it orders by turns: things alike still go A to Z.
+        fun <T> turn(c: Comparator<T>) = if (f) c.reversed() else c
+        val inner: Comparator<Item> = when (base(by)) {
+            NEWEST -> turn(compareByDescending<Item> { it.modified }).then(byName)
+            BIGGEST -> turn(compareByDescending<Item> { if (it.dir) it.count.toLong() else it.size }).then(byName)
+            KIND -> turn(compareBy<Item> { it.kind.ordinal }.thenBy { Kind.ext(it.name) }).then(byName)
+            else -> turn(byName)
         }
         return items.sortedWith(compareByDescending<Item> { it.dir }.then(inner))
     }

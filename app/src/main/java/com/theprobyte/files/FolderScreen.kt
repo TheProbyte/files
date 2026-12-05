@@ -230,7 +230,11 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
             MenuPop.Row("Settings", Glyphs.G.GEAR, Retro.ORANGE) { host.push(SettingsScreen(host)) },
         )
         val rows = (if (items.isEmpty()) emptyList() else listOf(MenuPop.Row("Pick", Glyphs.G.CHECK) { startPickNone() })) + Order.NAMES.mapIndexed { i, n ->
-            MenuPop.Row(n, Glyphs.G.SORT, on = i == prefs.sort, gap = i == 0 && items.isNotEmpty()) { setSort(i) }
+            // The sort in use says which way it runs; tapping it again turns it round.
+            val on = i == Order.base(prefs.sort)
+            if (on) MenuPop.Row(Order.label(prefs.sort), Glyphs.G.SORT, on = true, gap = i == 0 && items.isNotEmpty(),
+                detail = "tap: " + Order.label(prefs.sort xor Order.FLIP)) { setSort(prefs.sort xor Order.FLIP) }
+            else MenuPop.Row(n, Glyphs.G.SORT, gap = i == 0 && items.isNotEmpty()) { setSort(i) }
         }
         return showMenu(MenuPop(context, menuButton, rows, { host.note(it) }, { closed() }, tiles))
     }
