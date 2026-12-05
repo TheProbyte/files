@@ -85,7 +85,7 @@ if [ -n "${SHOTS:-}" ]; then
   crashes
   exit 0
 fi
-for s in welcome home menu photos documents phone downloads camera_grid folder_menu file_menu trail new_folder empty nested picking carrying copied zip_menu unzipped search search_results search_none folder_search photo photo_next pdf text trash trash_menu room details settings settings_search settings_look settings_feel settings_updates settings_help wall wall_look; do
+for s in welcome home menu photos documents phone downloads camera_grid folder_menu file_menu trail new_folder empty nested picking carrying copied zip_menu unzipped search search_results search_none folder_search photo photo_next pdf text trash trash_menu room details show_in settings settings_search settings_look settings_feel settings_updates settings_help wall wall_look; do
   shot "$s"
 done
 # An SD card plugged in (the emulator's virtual one): its chip on home, and its folder.

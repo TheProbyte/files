@@ -78,6 +78,36 @@ class FileList(ctx: Context) : View(ctx) {
     /** Held: the file, where its row is on the screen, and where the finger is. What opens follows the finger. */
     var onHold: (Item, RectF, Float, Float) -> Held? = { _, _, _, _ -> null }
 
+    // A file shown in its folder ("Show in …") is lit for a moment, so the eye lands on it.
+    private var glowPath: String? = null
+    private var glowAt = 0L
+    private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    /** Lights [path]'s row: a soft glow that comes up quickly and fades over a second and a half. */
+    fun glow(path: String) {
+        if (path !in index) return
+        glowPath = path
+        glowAt = clock.nowMs
+        invalidate()
+    }
+
+    /** Where [path]'s row starts, down from the list's top (null if it isn't here). */
+    fun rowTop(path: String): Int? = index[path]?.let { (it / cols) * lineH }
+
+    private fun drawGlow(c: Canvas) {
+        val gp = glowPath ?: return
+        val i = index[gp]
+        val t = clock.nowMs - glowAt
+        if (i == null || t > 1600) { glowPath = null; return }
+        // With animations off it's simply lit, then not.
+        val a = if (!Motion.on) 1f else if (t < 220) t / 220f else 1f - (t - 220) / 1380f
+        cellRect(i, rf)
+        rf.inset(2 * d, 2 * d)
+        glowPaint.color = Retro.withAlpha(Retro.MUSTARD, 0.2f * a * (2f - a))
+        c.drawRoundRect(rf, 16 * d, 16 * d, glowPaint)
+        if (Motion.on) postInvalidateOnAnimation() else postInvalidateDelayed(1610 - t)
+    }
+
     /** The file whose folder is open over its row: not drawn here while it is (the glass has it). */
     var lifted: String? = null
         set(v) { if (field != v) { val was = field; field = v; was?.let { redrawItem(it) }; v?.let { redrawItem(it) } } }
@@ -311,6 +341,7 @@ class FileList(ctx: Context) : View(ctx) {
                 c.restore()
                 line++
             }
+            drawGlow(c)
             still = false
             postInvalidateOnAnimation()
             return
@@ -323,6 +354,7 @@ class FileList(ctx: Context) : View(ctx) {
             var i = firstLine * cols
             while (i < items.size && (i / cols) * lineH < clip.bottom) { drawItem(c, i, 1f, pressed = i == pressed); i++ }
         }
+        drawGlow(c)
         still = true
         android.os.Looper.myQueue().removeIdleHandler(ahead)
         android.os.Looper.myQueue().addIdleHandler(ahead)

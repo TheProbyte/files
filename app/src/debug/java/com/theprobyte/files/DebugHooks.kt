@@ -88,6 +88,7 @@ object DebugHooks {
                     a.push(FolderScreen(a, dr.dir), slide = false)
                 }
             }
+            "show_in" -> { val f = folder("DCIM/Camera"); f.focus = java.io.File(root, "DCIM/Camera/IMG_20261030_093344.jpg").path }
             "room" -> { val h = home(a); h.postDelayed({ h.demoRoom() }, 600) }
             "details" -> { val f = folder("DCIM/Camera"); f.postDelayed({ f.demoDetails("IMG_20261030_093344.jpg") }, 900) }
             "picking_bin" -> { val f = folder("Download"); f.postDelayed({ f.demoPick("Holiday photos.zip", "pixel-factory-image.zip") }, 900) }

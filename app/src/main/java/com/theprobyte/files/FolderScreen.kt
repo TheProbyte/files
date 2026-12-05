@@ -114,6 +114,7 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
             loaded = true
             items = l.items
             list.set(l.items, gridHere, cascade = cascade && l.items.isNotEmpty())
+            if (focus != null) list.post { landOnFocus() }
             val n = l.items.size
             val files = l.items.count { !it.dir }
             val size = l.items.filter { !it.dir }.sumOf { it.size }
@@ -141,8 +142,24 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
 
     override fun shownAgain() { load(cascade = false); dock() }
 
-    override fun landed() {
-        // Back from Android's page for an app (installed it, say): the list catches up.
+    /** A file to land on ("Show in …"): scrolled to and lit once the folder is open. */
+    var focus: String? = null
+    private var hasLanded = false
+
+    override fun landed() { hasLanded = true; landOnFocus() }
+
+    private fun landOnFocus() {
+        val p = focus ?: return
+        if (!hasLanded || !loaded) return
+        val top = list.rowTop(p) ?: return
+        focus = null
+        // Where its row is in the page, put a little above the middle of the screen.
+        var y = top
+        var v: View = list
+        while (v !== page.content) { y += v.top; v = v.parent as? View ?: break }
+        val s = page.scroll
+        s.smoothScrollTo(0, (y - s.height * 0.4f).toInt().coerceAtLeast(0))
+        postDelayed({ list.glow(p) }, 180)
     }
 
     private fun open(it: Item, r: RectF) {

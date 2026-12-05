@@ -28,7 +28,7 @@ class FileMenu(private val host: MainActivity, private val over: FrameLayout, pr
         )
         val parent = f.parentFile
         val rows = listOfNotNull(
-            parent?.let { p -> MenuPop.Row("Show in ${Folders.nameOf(p)}", Glyphs.G.FOLDER) { host.push(FolderScreen(host, p, r)) } },
+            parent?.let { p -> MenuPop.Row("Show in ${Folders.nameOf(p)}", Glyphs.G.FOLDER) { host.push(FolderScreen(host, p, r).apply { focus = f.path }) } },
             trashed?.let { done -> MenuPop.Row("Move to trash", Glyphs.G.TRASH, Retro.BRICK, holdMs = 700L) { Jobs.trash(host, listOf(f)) { done() } } },
         )
         lateinit var m: MenuPop
