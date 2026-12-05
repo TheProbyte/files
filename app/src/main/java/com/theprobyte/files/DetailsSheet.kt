@@ -29,7 +29,7 @@ class DetailsSheet(private val host: MainActivity, private val item: Item) : She
         body.addView(rows, Ui.lp())
         val f = item.file
         val where = Folders.trail(f.parentFile ?: f).joinToString("  ›  ") { Folders.nameOf(it) }
-        row("What", if (item.dir) "Folder" else item.kind.one + Kind.ext(item.name).takeIf { it.isNotEmpty() }?.let { " · .$it" }.orEmpty())
+        row("Kind", if (item.dir) "Folder" else item.kind.one + Kind.ext(item.name).takeIf { it.isNotEmpty() }?.let { " · .$it" }.orEmpty())
         row("Size", if (item.dir) "Counting…" else Sizes.words(item.size))
         // The full date and time; lately, with how long ago first ("3 days ago · Dec 2, 2026, 9:14 AM").
         val full = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(item.modified))
@@ -39,8 +39,8 @@ class DetailsSheet(private val host: MainActivity, private val item: Item) : She
         val rest = if (lately.contains(", ")) DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(item.modified)) else full
         row("Changed", if (ago in 0 until 7 * 86_400_000L) "$lately · $rest" else full)
         row("Where", where)
-        body.addView(Ui.button(context, "Copy where it is", glyph = Glyphs.G.COPY) {
-            context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("Where it is", f.path))
+        body.addView(Ui.button(context, "Copy its location", glyph = Glyphs.G.COPY) {
+            context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("Location", f.path))
             Buzz.buzz(it, Buzz.Kind.CONFIRM)
             host.undo.note("Copied")
         }, Ui.lp(top = (16 * d).toInt(), h = (52 * d).toInt()))

@@ -239,7 +239,7 @@ object Jobs {
             if (r == null) { a.undo.note(wrong ?: "Couldn't unzip it", 4000L); return@withProgress }
             val (n, refused) = r
             val what = if (n == 1) "1 file" else "$n files"
-            a.undo.show(if (refused > 0) "$what into ${dest.name} · $refused left out" else "$what into ${dest.name}") {
+            a.undo.show(if (refused > 0) "Unzipped $what into ${dest.name} · $refused left out" else "Unzipped $what into ${dest.name}") {
                 inBackground({ dest.deleteRecursively() }) { after() }
             }
         }

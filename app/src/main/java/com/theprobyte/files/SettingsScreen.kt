@@ -349,7 +349,7 @@ class SettingsPageScreen(host: MainActivity, private val which: SettingsPage, pr
         })))
         list.addView(note("For titles and headings, as in Bloom. File names stay in Outfit."), Ui.lp())
         group(
-            keep("black", Ui.row(context, "Pure black", "The darkest look. Crate redraws itself to switch",
+            keep("black", Ui.row(context, "Pure black", "The darkest look, for the deepest blacks",
                 Toggle(context, prefs.pureBlack) { v -> prefs.pureBlack = v; Retro.pureBlack(v); host.recreateToSettings(SettingsPage.LOOK) })),
             keep("frost", Ui.row(context, "Frosted dock", "Files scroll under the bottom bar, softly blurred",
                 Toggle(context, prefs.frostedDock) { v -> prefs.frostedDock = v; Page.frosted = v; Page.refreshAll(host.window.decorView) })),
@@ -405,10 +405,10 @@ class SettingsPageScreen(host: MainActivity, private val which: SettingsPage, pr
         box.addView(updateButton, Ui.lp(h = (52 * d).toInt()))
         sayUpdate()
         group(keep("update", box),
-            Ui.row(context, "Look by itself", "Every few hours, while Crate is open", Toggle(context, prefs.autoCheckUpdates) { prefs.autoCheckUpdates = it }),
+            Ui.row(context, "Check by itself", "Every few hours, while Crate is open", Toggle(context, prefs.autoCheckUpdates) { prefs.autoCheckUpdates = it }),
             SettingsUi.link(context, "Every version", "On GitHub, with what changed") { host.launchOutside(Intent(Intent.ACTION_VIEW, Uri.parse(Updater.PAGE))) },
         )
-        list.addView(note("Updates come from Crate's own GitHub releases and must carry Crate's signature, so only your builds install. " +
+        list.addView(note("Updates come only from Crate's own page on GitHub, and Android checks each one is really Crate before it installs. " +
             "This is all Crate uses the internet for: it never sends your files anywhere, and they stay as they are."), Ui.lp())
     }
 

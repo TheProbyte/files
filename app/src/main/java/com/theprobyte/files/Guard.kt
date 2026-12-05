@@ -32,8 +32,8 @@ object Guard {
         val own = files.filter { isOwn(it) }
         return when {
             files.any { kept(it) } -> "Android's folder stays"
-            own.size == 1 -> "Android's own"
-            own.size > 1 -> "${own.size} are Android's own"
+            own.size == 1 -> "A system folder"
+            own.size > 1 -> "${own.size} system folders"
             else -> null
         }
     }

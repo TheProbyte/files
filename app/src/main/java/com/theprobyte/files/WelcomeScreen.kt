@@ -33,7 +33,7 @@ class WelcomeScreen(host: MainActivity) : Screen(host) {
 
         page.dock.addView(Ui.button(context, "Allow all files access", filled = true, glyph = Glyphs.G.FOLDER) { Access.ask(host) }, Ui.lp(h = (54 * d).toInt()))
         page.dock.addView(Ui.text(context, "Android opens its page for Crate: turn on the switch, then come back", 12.5f, Fonts.body, Retro.FAINT).apply { gravity = Gravity.CENTER },
-            Ui.lp(top = (10 * d).toInt()))
+            Ui.lp(top = (10 * d).toInt(), bottom = (8 * d).toInt()))
         addView(page, LayoutParams(Ui.MATCH, Ui.MATCH))
         Motion.enter((0 until col.childCount).map { col.getChildAt(it) }, step = 60L, startDelay = 120L)
     }
