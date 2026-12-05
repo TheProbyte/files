@@ -18,7 +18,16 @@ object Moves {
     class Stopped : IOException("Stopped")
 
     /** What a job did, so it can be undone: each thing made (or moved) and where it came from. */
-    class Done(val made: List<Pair<File, File>>, val skipped: Int)
+    class Done(val made: List<Pair<File, File>>, val gone: Int = 0, val intoItself: Int = 0, val alreadyThere: Int = 0) {
+        val skipped get() = gone + intoItself + alreadyThere
+
+        /** Why some were left out, in a few words ("1 can't go into itself"), or null. */
+        fun why(): String? = listOfNotNull(
+            intoItself.takeIf { it > 0 }?.let { "$it can't go into itself" },
+            alreadyThere.takeIf { it > 0 }?.let { "$it already there" },
+            gone.takeIf { it > 0 }?.let { if (it == 1) "1 was gone" else "$it were gone" },
+        ).joinToString(" · ").ifEmpty { null }
+    }
 
     /** A name not taken in [dir]: the name itself, then "Lease (2).pdf", "Lease (3).pdf"… */
     fun freeName(dir: File, name: String): String {
@@ -57,12 +66,15 @@ object Moves {
      */
     fun run(sources: List<File>, into: File, move: Boolean, step: (Long) -> Boolean): Done {
         val made = ArrayList<Pair<File, File>>()
-        var skipped = 0
+        var gone = 0
+        var intoItself = 0
+        var already = 0
+        fun done() = Done(made, gone, intoItself, already)
         for (src in sources) {
-            if (!src.exists()) { skipped++; continue }
-            if (src.isDirectory && within(into, src)) { skipped++; continue }
+            if (!src.exists()) { gone++; continue }
+            if (src.isDirectory && within(into, src)) { intoItself++; continue }
             // Moving something into the folder it's already in changes nothing.
-            if (move && src.parentFile?.canonicalPath == into.canonicalPath) { skipped++; continue }
+            if (move && src.parentFile?.canonicalPath == into.canonicalPath) { already++; continue }
             val dest = File(into, freeName(into, src.name))
             if (move && src.renameTo(dest)) {
                 made.add(src to dest)
@@ -72,9 +84,9 @@ object Moves {
             try {
                 copyWhole(src, dest, step)
             } catch (e: Stopped) {
-                throw Partly(Done(made, skipped), e)
+                throw Partly(done(), e)
             } catch (e: IOException) {
-                throw Partly(Done(made, skipped), e)
+                throw Partly(done(), e)
             }
             if (move) {
                 // The copy is whole: only now does the original go, and only what was copied (a photo the
@@ -83,7 +95,7 @@ object Moves {
             }
             made.add(src to dest)
         }
-        return Done(made, skipped)
+        return done()
     }
 
     /**

@@ -98,6 +98,14 @@ object Jobs {
     /** Says [msg] on the pill (or as soon as there is one). */
     private fun tell(msg: String) { trouble?.invoke(msg) ?: run { untold = msg } }
 
+    /** Why nothing was copied or moved, in a few words. */
+    private fun nothingDone(r: Moves.Done, move: Boolean): String = when {
+        r.skipped == 1 && r.intoItself == 1 -> "A folder can't go into itself"
+        r.skipped == 1 && r.alreadyThere == 1 -> "Already there"
+        r.skipped == 1 && r.gone == 1 -> "It's gone: moved or deleted meanwhile"
+        else -> (if (move) "Nothing moved" else "Nothing copied") + (r.why()?.let { ": $it" } ?: "")
+    }
+
     /** "3 files", "1 folder", "4 items" (files and folders together). */
     fun count(files: List<File>): String {
         val n = files.size
@@ -154,10 +162,10 @@ object Jobs {
                     failed != null && made.isEmpty() -> a.undo.note(failed!!, 4000L)
                     // What did finish can still be undone.
                     failed != null -> a.undo.show("$failed (${made.size} of $n done)", forMs = 8000L) { undo(a, made, move, after) }
-                    made.isEmpty() -> a.undo.note(if (move) "Already there" else "Nothing to copy", 2500L)
+                    made.isEmpty() -> a.undo.note(nothingDone(result, move), 3000L)
                     else -> {
                         val where = Folders.nameOf(into)
-                        a.undo.show("$did to $where") { undo(a, made, move, after) }
+                        a.undo.show("$did to $where" + (result.why()?.let { " · $it" } ?: "")) { undo(a, made, move, after) }
                     }
                 }
                 Buzz.buzz(a.window.decorView, if (failed != null) Buzz.Kind.REJECT else Buzz.Kind.CONFIRM)

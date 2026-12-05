@@ -16,6 +16,17 @@ class MovesTest {
     private fun file(dir: File, name: String, bytes: Int = 1000): File =
         File(dir, name).also { it.parentFile.mkdirs(); it.writeBytes(ByteArray(bytes) { i -> (i % 251).toByte() }) }
 
+    @Test fun whatsLeftOutSaysWhy() {
+        val d = tmp.newFolder()
+        val box = File(d, "Box").also { it.mkdirs() }
+        val inBox = file(box, "a.txt")
+        val ghost = File(d, "ghost.txt")
+        val r = Moves.run(listOf(box, inBox, ghost), box, move = true) { true }
+        assertEquals(0, r.made.size)
+        assertEquals("1 can't go into itself · 1 already there · 1 was gone", r.why())
+        assertEquals(null, Moves.run(listOf(file(d, "b.txt")), box, move = false) { true }.why())
+    }
+
     @Test fun aMoveAcrossDrivesKeepsWhatArrivedMeanwhile() {
         val d = tmp.newFolder()
         val src = File(d, "DCIM").also { it.mkdirs() }
