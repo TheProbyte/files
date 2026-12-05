@@ -34,7 +34,10 @@ class DetailsSheet(private val host: MainActivity, private val item: Item) : She
         // The full date and time; lately, with how long ago first ("3 days ago · Dec 2, 2026, 9:14 AM").
         val full = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(item.modified))
         val ago = System.currentTimeMillis() - item.modified
-        row("Changed", if (ago in 0 until 7 * 86_400_000L) Ago.say(item.modified).replaceFirstChar { it.uppercase() } + " · " + full else full)
+        val lately = Ago.say(item.modified).replaceFirstChar { it.uppercase() }
+        // "Today, 3:06 PM" has its time already: only the date goes after it.
+        val rest = if (lately.contains(", ")) DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(item.modified)) else full
+        row("Changed", if (ago in 0 until 7 * 86_400_000L) "$lately · $rest" else full)
         row("Where", where)
         body.addView(Ui.button(context, "Copy where it is", glyph = Glyphs.G.COPY) {
             context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("Where it is", f.path))
