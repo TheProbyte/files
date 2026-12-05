@@ -46,6 +46,12 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
     private val carryButton = Ui.button(context, "", filled = true, glyph = Glyphs.G.COPY) { putHere() }
     private var items: List<Item> = emptyList()
     private var loaded = false
+    // For one picked thing: what only makes sense for one (open, rename, details, pin), over the rest.
+    // (Above init: it's built there.)
+    private val oneRow = Ui.hbox(context)
+    private var oneFor: String? = null
+    /** The look at the folder on screen now. */
+    private var showing: Folders.Listing? = null
     /** Photos and videos (all of them, from home) open as a grid until you say otherwise here. */
     private var gridHere = if (kind == Kind.PHOTO || kind == Kind.VIDEO) true else prefs.grid
 
@@ -101,8 +107,6 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
 
     /** Each look at the folder is numbered: one that lands after a newer one is dropped (it'd show the folder as it was). */
     private var looks = 0
-    /** The look at the folder on screen now. */
-    private var showing: Folders.Listing? = null
 
     private fun load(cascade: Boolean) {
         val g = ++looks
@@ -119,7 +123,7 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
         Folders.list(dir, prefs.showHidden, prefs.sort) { l ->
             if (g != looks) return@list
             val now = showing
-            if (!loaded || now == null || !Folders.same(now, l)) shown(l, cascade && before == null)
+            if (!loaded || now == null || !Folders.same(now, l)) shown(l, cascade && before == null) else pending()
             Folders.readAhead(l.items.filter { it.dir }.map { it.file }, prefs.showHidden, prefs.sort)
         }
     }
@@ -131,9 +135,7 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
             showing = l
             items = l.items
             list.set(l.items, gridHere, cascade = cascade && l.items.isNotEmpty())
-            // Opened by holding a file somewhere else (home): it's picked here, and landed on.
-            pickFirst?.let { p -> l.items.firstOrNull { it.path == p }?.let { pickFirst = null; focus = p; startPick(it) } }
-            if (focus != null) list.post { landOnFocus() }
+            pending()
             val n = l.items.size
             val files = l.items.count { !it.dir }
             val size = l.items.filter { !it.dir }.sumOf { it.size }
@@ -160,6 +162,12 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
     }
 
     override fun shownAgain() { load(cascade = false); dock() }
+
+    /** What was asked for once the folder's open: a file to pick (held on home), one to land on. */
+    private fun pending() {
+        pickFirst?.let { p -> items.firstOrNull { it.path == p }?.let { pickFirst = null; focus = p; startPick(it) } }
+        if (focus != null) list.post { landOnFocus() }
+    }
 
     /** A file to pick as soon as the folder is open (held on home). */
     var pickFirst: String? = null
@@ -392,10 +400,6 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
         cell.addView(Ui.text(context, words, 11.5f, Fonts.body, Retro.DIM).apply { gravity = Gravity.CENTER; isSingleLine = true }, Ui.lp(top = (4 * d).toInt()))
         into.addView(cell, android.widget.LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
     }
-
-    // For one picked thing: what only makes sense for one (open, rename, details, pin), over the rest.
-    private val oneRow = Ui.hbox(context)
-    private var oneFor: String? = null
 
     private fun buildPickRow() {
         val top = Ui.hbox(context)
