@@ -48,7 +48,6 @@ class HomeScreen(host: MainActivity) : Screen(host), Opener {
     private val phoneButton = RoundButton(context, Glyphs.G.PHONE, filled = true) { openPhone() }.apply { size = 64; contentDescription = "All files" }
     private val searchButton = RoundButton(context, Glyphs.G.SEARCH) { openSearch() }
     private var menu: MenuPop? = null
-    private val fileMenu = FileMenu(host, this, page)
     private var lifted: String? = null
     private var firstLayout = true
 
@@ -115,7 +114,7 @@ class HomeScreen(host: MainActivity) : Screen(host), Opener {
         col.addView(downHead, Ui.lp(top = (14 * d).toInt(), bottom = (2 * d).toInt()))
         downList.frame = this
         downList.onOpen = { it, r -> if (it.dir) openFolder(it.file, r) else Preview.open(host, it, r, downList.shown) }
-        downList.onHold = { it, r, _, _ -> Buzz.buzz(downList, Buzz.Kind.LONG); fileMenu.open(it, r, { x, rr -> openFolder(x.file, rr) }) { refresh() } }
+        downList.onHold = { it, r, _, _ -> Buzz.buzz(downList, Buzz.Kind.LONG); pickIn(it, r); null }
         col.addView(downList, Ui.lp())
 
         val row = FrameLayout(context)
@@ -181,12 +180,12 @@ class HomeScreen(host: MainActivity) : Screen(host), Opener {
     /** The kinds' counts and what's new, from Android's index of the phone. */
     private fun show(s: Library.Snapshot) {
         for ((k, t) in kindTiles) t.set(s.shelf(k).count)
-        val keep = s.recent.take(14)
+        val keep = s.recent.take(20)
         if (keep.map { it.path } != recentTiles.keys.toList()) {
             recentRow.removeAllViews()
             recentTiles.clear()
             for (it in keep) {
-                val t = RecentTile(context, it) { v -> Preview.open(host, it, Ui.rectIn(v, this), keep) }
+                val t = RecentTile(context, it, { v -> pickIn(it, Ui.rectIn(v, this)) }) { v -> Preview.open(host, it, Ui.rectIn(v, this), keep) }
                 recentTiles[it.path] = t
                 recentRow.addView(t, LinearLayout.LayoutParams((84 * d).toInt(), Ui.WRAP))
             }
@@ -228,6 +227,12 @@ class HomeScreen(host: MainActivity) : Screen(host), Opener {
     private fun openPhone() = host.push(FolderScreen(host, Folders.root, spotOf(PHONE)))
 
     private fun openFolder(f: File, r: RectF) = host.push(FolderScreen(host, f, r))
+
+    /** Held on home: its folder grows out of it with it already picked, the picking dock ready. */
+    private fun pickIn(it: Item, r: RectF) {
+        val p = it.file.parentFile ?: return
+        host.push(FolderScreen(host, p, r).apply { pickFirst = it.path })
+    }
 
     /** What takes room, grown out of the ring. */
     private fun openRoom(): Unit = host.push(RoomScreen(host, Ui.rectIn(ring, this)))
@@ -284,7 +289,7 @@ class HomeScreen(host: MainActivity) : Screen(host), Opener {
 
     override fun onBack(): Boolean {
         menu?.let { if (!it.closing) { it.close(); return true } }
-        return fileMenu.back()
+        return false
     }
 
     // For screenshots (debug builds only).
@@ -346,7 +351,7 @@ class KindTile(ctx: Context, private val glyph: Glyphs.G, private val color: Int
 
 /** A recent file: its picture (or its kind's glyph) and its name under it. */
 @SuppressLint("ViewConstructor")
-class RecentTile(ctx: Context, private val item: Item, onTap: (View) -> Unit) : View(ctx) {
+class RecentTile(ctx: Context, private val item: Item, onHold: ((View) -> Unit)? = null, onTap: (View) -> Unit) : View(ctx) {
     private val d = resources.displayMetrics.density
     private val well = Paint(Paint.ANTI_ALIAS_FLAG)
     private val ink = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -360,6 +365,7 @@ class RecentTile(ctx: Context, private val item: Item, onTap: (View) -> Unit) : 
     init {
         Ui.pressable(this, 0.92f)
         setOnClickListener { Buzz.buzz(it, Buzz.Kind.TICK); onTap(it) }
+        if (onHold != null) setOnLongClickListener { Buzz.buzz(it, Buzz.Kind.LONG); onHold(it); true }
         contentDescription = item.name
     }
 

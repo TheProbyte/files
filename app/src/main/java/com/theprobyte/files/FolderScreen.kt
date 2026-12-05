@@ -120,6 +120,8 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
             loaded = true
             items = l.items
             list.set(l.items, gridHere, cascade = cascade && l.items.isNotEmpty())
+            // Opened by holding a file somewhere else (home): it's picked here, and landed on.
+            pickFirst?.let { p -> l.items.firstOrNull { it.path == p }?.let { pickFirst = null; focus = p; startPick(it) } }
             if (focus != null) list.post { landOnFocus() }
             val n = l.items.size
             val files = l.items.count { !it.dir }
@@ -147,6 +149,9 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
     }
 
     override fun shownAgain() { load(cascade = false); dock() }
+
+    /** A file to pick as soon as the folder is open (held on home). */
+    var pickFirst: String? = null
 
     /** A file to land on ("Show in …"): scrolled to and lit once the folder is open. */
     var focus: String? = null
