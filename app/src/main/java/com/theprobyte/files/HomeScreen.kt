@@ -157,8 +157,10 @@ class HomeScreen(host: MainActivity) : Screen(host), Opener {
         ringFill.to(r.usedK)
         ringRun?.cancel()
         if (!Motion.on) { ringFill.snap(r.usedK); ring.progress = r.usedK } else ringRun = Motion.run(ring, ringFill, { k -> ring.progress = k })
-        Folders.findDrives(context)
+        // Drives are looked for away from the main thread; the chips change once they're known.
+        val app = context.applicationContext
         pins()
+        Jobs.read({ Folders.findDrives(app) }) { changed -> if (changed) pins() }
         Jobs.read({ Trash.list().size }) { n -> trashTile.set(n) }
         Library.refresh(context) { if (isAttachedToWindow) show(it) }
         Folders.list(downloads, false, Order.NEWEST) { l ->
