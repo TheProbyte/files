@@ -96,6 +96,34 @@ object Ui {
      * accent (mustard, or the wallpaper's strongest colour), with only a breath of it in the glass.
      * With a [glyph], the line drawing takes the accent and the words stay plain.
      */
+    /**
+     * Keeps [tv]'s one line whole: its words shrink (no smaller than [minSp]) rather than being cut off when
+     * they're longer than the room it has, and grow back to [maxSp] when there's room again.
+     */
+    fun fit(tv: android.widget.TextView, maxSp: Float, minSp: Float) {
+        val p = android.text.TextPaint(tv.paint)
+        val dm = tv.resources.displayMetrics
+        fun again() {
+            val room = tv.width - tv.paddingLeft - tv.paddingRight
+            if (room <= 0) return
+            val words = tv.text.toString()
+            var sp = maxSp
+            while (sp > minSp) {
+                p.textSize = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, sp, dm)
+                if (p.measureText(words) <= room) break
+                sp -= 0.5f
+            }
+            val px = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, sp.coerceAtLeast(minSp), dm)
+            if (kotlin.math.abs(tv.textSize - px) > 0.5f) tv.post { tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, sp.coerceAtLeast(minSp)) }
+        }
+        tv.addOnLayoutChangeListener { _, l, _, r, _, ol, _, or_, _ -> if (r - l != or_ - ol) again() }
+        tv.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(e: android.text.Editable?) { again() }
+        })
+    }
+
     fun button(ctx: Context, s: String, filled: Boolean = false, accent: Int = Retro.MUSTARD, glyph: Glyphs.G? = null,
                onClick: (View) -> Unit): LensButton {
         val t = LensButton(ctx)

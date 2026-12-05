@@ -58,6 +58,9 @@ class DetailsSheet(private val host: MainActivity, private val item: Item, priva
             box.addView(label, Ui.lp())
             box.addView(big, Ui.lp(top = (5 * d).toInt()))
             box.addView(small, Ui.lp(top = (1 * d).toInt()))
+            // Long ones ("5400 × 8000", "2 days ago, 4:26 PM") get smaller rather than cut off.
+            Ui.fit(big, 19f, 12f)
+            Ui.fit(small, 12.5f, 9.5f)
         }
         fun say(l: String, b: String, s: String) {
             label.text = l.uppercase(); big.text = b; small.text = s
