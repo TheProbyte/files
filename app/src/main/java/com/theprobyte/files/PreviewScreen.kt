@@ -157,7 +157,7 @@ class PreviewScreen(host: MainActivity, list: List<Item>, start: Int, from: Rect
             if (head.paddingTop != top) head.setPadding(head.paddingLeft, top, head.paddingRight, head.paddingBottom)
         }
         pv.at = at
-        pv.onMoved = { i -> at = i; said(); rekey(item.path); load(i) }
+        pv.onMoved = { i -> at = i; Motion.retell(listOf(trail, title, meta)) { said() }; rekey(item.path); load(i) }
         pv.onTap = { chrome(chromeK.target < 0.5f) }
         pv.onClose = { host.pop() }
         load(at)
@@ -170,16 +170,24 @@ class PreviewScreen(host: MainActivity, list: List<Item>, start: Int, from: Rect
         val px = (max(resources.displayMetrics.widthPixels, resources.displayMetrics.heightPixels) * 1.25f).toInt().coerceAtMost(3600)
         pv.keepOnly(i - 1..i + 1)
         loading.retainAll(i - 1..i + 1)
+        val fresh = ArrayList<Int>()
         for (j in listOf(i, i + 1, i - 1)) {
             if (j !in items.indices || pv.has(j) || j in loading) continue
             loading.add(j)
+            fresh.add(j)
             val f = items[j].file
-            // The one opening first comes small and quick (it's there before the page has grown), then whole.
-            if (j == i && !pv.hasAny(j)) photoPool.execute {
+            // Each comes small and quick first (the one opening is there before the page has grown, those either
+            // side before a swipe can reach them), then whole.
+            if (!pv.hasAny(j)) photoPool.execute {
+                if (abs(j - at) > 1) return@execute
                 val small = decode(f, (px / 5).coerceAtLeast(320))
                 main.post { if (abs(j - at) <= 1 && small != null && !pv.has(j)) pv.put(j, small, rough = true) }
             }
+        }
+        for (j in fresh) {
+            val f = items[j].file
             photoPool.execute {
+                if (abs(j - at) > 1) { main.post { loading.remove(j) }; return@execute }
                 val dr = decode(f, px)
                 main.post {
                     loading.remove(j)
@@ -616,7 +624,9 @@ class PhotoView(ctx: Context, private val count: Int) : View(ctx) {
             (swipe > 0.22f || vx > 900) && at > 0 -> 1
             else -> 0
         }
-        val s = Motion.settle(swipe)
+        // It carries on at the thumb's speed rather than stopping and starting again.
+        val s = Motion.settle(0f)
+        s.snap(swipe, vx / (width + 16 * d).coerceAtLeast(1f))
         s.to(go.toFloat())
         run = Motion.run(this, s, { k -> swipe = k; invalidate() }, {
             if (go != 0) {
