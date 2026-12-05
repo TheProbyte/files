@@ -88,6 +88,7 @@ object DebugHooks {
                     a.push(FolderScreen(a, dr.dir), slide = false)
                 }
             }
+            "room" -> { val h = home(a); h.postDelayed({ h.demoRoom() }, 600) }
             "picking_bin" -> { val f = folder("Download"); f.postDelayed({ f.demoPick("Holiday photos.zip", "pixel-factory-image.zip") }, 900) }
             "phone" -> { val h = home(a); h.postDelayed({ h.demoPhone() }, 500) }
             "downloads" -> folder("Download")

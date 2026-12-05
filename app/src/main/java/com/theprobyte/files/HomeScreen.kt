@@ -67,6 +67,10 @@ class HomeScreen(host: MainActivity) : Screen(host), Opener {
         words.addView(sub, Ui.lp(top = (2 * d).toInt()))
         head.addView(words, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
         head.addView(ring, LinearLayout.LayoutParams((46 * d).toInt(), (46 * d).toInt()))
+        // The ring opens what takes room (also in the menu, by the thumb).
+        Ui.pressable(ring)
+        ring.setOnClickListener { Buzz.buzz(it, Buzz.Kind.TICK); openRoom() }
+        ring.contentDescription = "What takes room"
         col.addView(head, Ui.lp())
 
         // Kinds: 4 across.
@@ -217,6 +221,9 @@ class HomeScreen(host: MainActivity) : Screen(host), Opener {
 
     private fun openFolder(f: File, r: RectF) = host.push(FolderScreen(host, f, r))
 
+    /** What takes room, grown out of the ring. */
+    private fun openRoom(): Unit = host.push(RoomScreen(host, Ui.rectIn(ring, this)))
+
     private fun openSearch(): Unit = host.push(SearchScreen(host, Folders.root, null, Ui.rectIn(searchButton, this)))
 
     private fun openTrash(): Unit = host.push(TrashScreen(host, Ui.rectIn(trashTile, this)))
@@ -227,6 +234,7 @@ class HomeScreen(host: MainActivity) : Screen(host), Opener {
     private fun viewFor(key: String): View? = when {
         key == PHONE -> phoneButton
         key == TrashScreen.KEY -> trashTile
+        key == RoomScreen.KEY -> ring
         key == SearchScreen.keyFor(Folders.root, null) -> searchButton
         key.startsWith(KIND) -> kindTiles[Kind.valueOf(key.removePrefix(KIND))]
         key == downloads.path -> downHead
@@ -256,7 +264,10 @@ class HomeScreen(host: MainActivity) : Screen(host), Opener {
         lateinit var m: MenuPop
         m = MenuPop(context, menuButton, emptyList(), { host.note(it) }, {
             if (menu === m) { menu = null; Motion.blurBehind(page, false) }
-        }, listOf(MenuPop.Row("Settings", Glyphs.G.GEAR, Retro.ORANGE) { host.push(SettingsScreen(host)) }))
+        }, listOf(
+            MenuPop.Row("Room", Glyphs.G.PIE, Retro.TEAL) { openRoom() },
+            MenuPop.Row("Settings", Glyphs.G.GEAR, Retro.ORANGE) { host.push(SettingsScreen(host)) },
+        ))
         menu = m
         Motion.blurBehind(page, true)
         m.open(this)
@@ -273,6 +284,7 @@ class HomeScreen(host: MainActivity) : Screen(host), Opener {
     fun demoPhone() { openPhone() }
     fun demoKind(k: Kind) { openKind(k) }
     fun demoTrash() = openTrash()
+    fun demoRoom() = openRoom()
     fun demoSearch(q: String) {
         openSearch()
         (host.top() as? SearchScreen)?.let { s -> s.postDelayed({ s.demoSearch(q) }, 700) }

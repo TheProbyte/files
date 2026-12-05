@@ -24,7 +24,7 @@ object Glyphs {
         CHECKLIST, IMAGE, MIC, BELL, PALETTE, PIN, PIN_FILLED, ARCHIVE, UNARCHIVE, LABEL, SHARE, PLAY, PAUSE, STOP, GRID, ROWS,
         TEXT, CAMERA, DOWNLOAD, CLOCK, ROTATE, CROP, UNDO, REDO, PEN, ERASER, LAYERS, WIDTH, BRUSH, LASSO, LOCK_OPEN, FIND, HISTORY, QUOTE, HEADING, RULE, UNTICK,
         TRIM, SORT, GRIP, CALENDAR, PANEL, OPEN, MENU, SPARKLE,
-        CRATE, PHONE, VIDEO, MUSIC, APK, ZIP, FILE, SD, USB, HIDDEN, CUT, RENAME, UP }
+        CRATE, PHONE, VIDEO, MUSIC, APK, ZIP, FILE, SD, USB, HIDDEN, CUT, RENAME, UP, PIE }
 
     private val path = Path()
     private val r = RectF()
@@ -39,7 +39,7 @@ object Glyphs {
         G.PIN_FILLED -> "Unpin"; G.ARCHIVE -> "Archive"; G.UNARCHIVE -> "Unarchive"; G.SHARE -> "Share"; G.COPY -> "Copy"
         G.ROTATE -> "Turn"; G.CROP -> "Crop"; G.ERASER -> "Eraser"; G.PEN -> "Pen"; G.LASSO -> "Lasso"; G.WIDTH -> "Pen size"
         G.FIND -> "Find"; G.HISTORY -> "Versions"; G.LOCK -> "Lock"; G.LOCK_OPEN -> "Unlock"; G.RESTORE -> "Bring back"
-        G.DOWNLOAD -> "Save"; G.CALENDAR -> "Calendar"; G.TRIM -> "Trim"; G.SORT -> "Sort"; G.PANEL -> "More"; G.VIDEO -> "Videos"; G.MUSIC -> "Audio"; G.APK -> "Apps"; G.ZIP -> "Archives"; G.FILE -> "File"; G.SD -> "SD card"; G.USB -> "USB"; G.HIDDEN -> "Hidden files"; G.CUT -> "Move"; G.RENAME -> "Rename"; G.UP -> "Up"
+        G.DOWNLOAD -> "Save"; G.CALENDAR -> "Calendar"; G.TRIM -> "Trim"; G.SORT -> "Sort"; G.PANEL -> "More"; G.VIDEO -> "Videos"; G.MUSIC -> "Audio"; G.APK -> "Apps"; G.ZIP -> "Archives"; G.FILE -> "File"; G.SD -> "SD card"; G.USB -> "USB"; G.HIDDEN -> "Hidden files"; G.CUT -> "Move"; G.RENAME -> "Rename"; G.UP -> "Up"; G.PIE -> "Room"
         G.OPEN -> "Open"; G.SPARKLE -> "Clean up"; G.GRID -> "Grid"; G.ROWS -> "Lines"; G.CLOCK -> "Time"
         else -> g.name.lowercase().replace('_', ' ').replaceFirstChar { it.uppercase() }
     }
@@ -337,6 +337,10 @@ object Glyphs {
             G.USB -> { line(12f, 3.5f, 12f, 20f); circle(12f, 20.5f, 1f); line(12f, 13f, 7.5f, 10f); line(7.5f, 10f, 7.5f, 8f); circle(7.5f, 7f, 1f)
                 line(12f, 15.5f, 16.5f, 12.5f); line(16.5f, 12.5f, 16.5f, 9.5f); rect(15.5f, 7.5f, 17.5f, 9.5f, 0.3f); line(10.5f, 5f, 12f, 3.5f); line(12f, 3.5f, 13.5f, 5f) }
             G.HIDDEN -> { r.set(x(3f), y(6f), x(21f), y(18f)); c.drawArc(r, 200f, 140f, false, p); c.drawArc(r, 20f, 140f, false, p); circle(12f, 12f, 2.6f); line(4.5f, 4.5f, 19.5f, 19.5f) }
+            // A ring with one slice lifted out: what takes room.
+            G.PIE -> { r.set(x(3.5f), y(4.5f), x(19.5f), y(20.5f)); c.drawArc(r, 0f, 270f, false, p)
+                line(11.5f, 12.5f, 11.5f, 4.5f); line(11.5f, 12.5f, 19.5f, 12.5f)
+                r.set(x(5f), y(3f), x(21f), y(19f)); c.drawArc(r, 270f, 90f, false, p); line(13f, 11f, 13f, 3f); line(13f, 11f, 21f, 11f) }
             G.CUT -> { circle(7f, 17.5f, 2.6f); circle(17f, 17.5f, 2.6f); line(8.6f, 15.4f, 16f, 4f); line(15.4f, 15.4f, 8f, 4f) }
             G.RENAME -> { rect(3f, 8f, 17f, 16f, 2.5f); line(7f, 12f, 11f, 12f); line(20f, 5f, 20f, 19f); line(18.5f, 5f, 21.5f, 5f); line(18.5f, 19f, 21.5f, 19f) }
             G.UP -> { line(12f, 19f, 12f, 5.5f); line(6.5f, 11f, 12f, 5.5f); line(12f, 5.5f, 17.5f, 11f) }
