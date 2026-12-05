@@ -62,6 +62,11 @@ class Prefs(ctx: Context) {
         get() = (sp.getString("pinned", "") ?: "").split('\n').filter { it.isNotEmpty() }
         set(v) = sp.edit().putString("pinned", v.joinToString("\n")).apply()
 
+    /** Folders a copy or move was writing into when Crate last stopped: its hidden parts are swept from them. */
+    var partsIn: List<String>
+        get() = (sp.getString("partsIn", "") ?: "").split('\n').filter { it.isNotEmpty() }
+        set(v) = sp.edit().putString("partsIn", v.joinToString("\n")).commit().let { }
+
     /** A small meter at the top saying how smooth the last few seconds were (Settings › Help). */
     var showSmoothness: Boolean
         get() = bool("smoothness", false)

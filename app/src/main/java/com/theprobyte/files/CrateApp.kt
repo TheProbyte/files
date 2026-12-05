@@ -28,6 +28,8 @@ class CrateApp : Application() {
         if (prefsInstance.wallColors) Retro.applyRing(WallPalette.read(this))
         Page.frosted = prefsInstance.frostedDock
         CrashLog.install(this)
+        // A copy cut short when the phone turned off left only hidden parts: they go now.
+        if (Access.granted()) Jobs.sweep(this)
     }
 
     companion object {
