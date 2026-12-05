@@ -401,14 +401,14 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
         words.addView(pickWords, Ui.lp())
         words.addView(pickSub, Ui.lp(top = (1 * d).toInt()))
         pickWords.isSingleLine = true
-        row.addView(words, android.widget.LinearLayout.LayoutParams(0, Ui.WRAP, 1f).apply { leftMargin = (12 * d).toInt(); rightMargin = (6 * d).toInt() })
-        fun gap() = android.widget.LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP).apply { leftMargin = (8 * d).toInt() }
+        row.addView(words, android.widget.LinearLayout.LayoutParams(0, Ui.WRAP, 1f).apply { leftMargin = (10 * d).toInt(); rightMargin = (2 * d).toInt() })
+        fun gap() = android.widget.LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP).apply { leftMargin = (5 * d).toInt() }
         row.addView(RoundButton(context, Glyphs.G.COPY) { carry(pickedFiles(), move = false) }.apply { tint = Retro.TEAL; contentDescription = "Copy" }, gap())
         row.addView(RoundButton(context, Glyphs.G.CUT) { carry(pickedFiles(), move = true) }.apply { tint = Retro.MUSTARD; contentDescription = "Move" }, gap())
         // Held, not tapped: a ring fills round it.
         row.addView(HoldRound(context, Glyphs.G.TRASH, Retro.BRICK, 700L, { host.note(Guard.hint(pickedFiles())) }) {
             val f = pickedFiles(); endPick(); throwAway(f)
-        }.apply { contentDescription = "Delete" }, android.widget.LinearLayout.LayoutParams((52 * d).toInt(), (52 * d).toInt()).apply { leftMargin = (8 * d).toInt() })
+        }.apply { contentDescription = "Delete" }, android.widget.LinearLayout.LayoutParams((52 * d).toInt(), (52 * d).toInt()).apply { leftMargin = (5 * d).toInt() })
         row.addView(moreButton, gap())
         Hold.attach(moreButton) { _, _ -> Buzz.buzz(moreButton, Buzz.Kind.LONG); pickMore() }
         pickRow.addView(row, Ui.lp())
