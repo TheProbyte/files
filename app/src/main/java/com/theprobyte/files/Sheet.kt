@@ -309,6 +309,74 @@ open class SpringScroll(ctx: Context) : ScrollView(ctx) {
 
     init { overScrollMode = OVER_SCROLL_NEVER }
 
+    // ---- The bar on the right of a long page: shows while it scrolls, and can be held and dragged ----
+
+    private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val barRect = RectF()
+    /** Showing (0 to 1) and held (0 to 1). */
+    private val barK = Motion.text(0f)
+    private val grabK = Motion.pop(0f)
+    private var barRun: Motion.Runner? = null
+    private var grabRun: Motion.Runner? = null
+    private var grabbing = false
+    private var grabFrom = 0f
+    private var grabTop = 0f
+    private val hideBar = Runnable { if (!grabbing) bar(false) }
+
+    /** A page worth a bar: more than 2 and a half screens of it. */
+    private fun long(): Boolean { val c = getChildAt(0) ?: return false; return c.height > (height - paddingTop - paddingBottom) * 2.5f }
+    private fun range(): Int { val c = getChildAt(0) ?: return 0; return (c.height - (height - paddingTop - paddingBottom)).coerceAtLeast(0) }
+    private fun trackTop() = paddingTop + 18 * d
+    private fun trackBottom() = height - paddingBottom - 14 * d
+    private fun thumbLen(): Float {
+        val c = getChildAt(0) ?: return 0f
+        val track = trackBottom() - trackTop()
+        return (track * (height - paddingTop - paddingBottom) / c.height.coerceAtLeast(1)).coerceIn(52 * d, track * 0.5f)
+    }
+    /** Where the thumb's top is, in the page's own coordinates (not scrolled). */
+    private fun thumbAt(): Float {
+        val r = range()
+        val k = if (r > 0) (scrollY.toFloat() / r).coerceIn(0f, 1f) else 0f
+        return trackTop() + (trackBottom() - trackTop() - thumbLen()) * k
+    }
+
+    /** For screenshots: the bar showing and held, as under a thumb. */
+    fun demoBar() { removeCallbacks(hideBar); barRun?.cancel(); grabRun?.cancel(); barK.snap(1f); grabK.snap(1f); invalidate() }
+
+    private fun bar(on: Boolean) {
+        if ((barK.target == 1f) == on && barRun != null) return
+        barRun?.cancel()
+        barK.to(if (on) 1f else 0f)
+        barRun = Motion.run(this, barK, { invalidate() }, { barRun = null })
+    }
+
+    private fun grab(on: Boolean) {
+        grabRun?.cancel()
+        grabK.to(if (on) 1f else 0f)
+        grabRun = Motion.run(this, grabK, { invalidate() }, { grabRun = null })
+    }
+
+    /** A touch on the thumb (a little room around it, it's thin), while it shows. */
+    private fun onThumb(x: Float, y: Float): Boolean {
+        if (barK.value < 0.4f || !long() || rest > 0f) return false
+        val t = thumbAt()
+        return x > width - 34 * d && y > t - 18 * d && y < t + thumbLen() + 18 * d
+    }
+
+    override fun draw(c: Canvas) {
+        super.draw(c)
+        val k = barK.value.coerceIn(0f, 1f)
+        if (k <= 0.01f || !long()) return
+        val g = grabK.value.coerceAtLeast(0f)
+        val w = 4 * d + 4 * d * g
+        val right = width - 5 * d
+        val top = scrollY + thumbAt()
+        barRect.set(right - w, top, right, top + thumbLen())
+        // Glass: quiet while it shows, brighter in the hand.
+        barPaint.color = Retro.withAlpha(Retro.INK, (0.24f + 0.3f * g) * k)
+        c.drawRoundRect(barRect, w / 2, w / 2, barPaint)
+    }
+
     /**
      * Where the page scrolls to show something (the line you're typing on, a field you tapped): never
      * under the dock or the keyboard, with a line's room to spare below it, and never under the fade
@@ -378,6 +446,8 @@ open class SpringScroll(ctx: Context) : ScrollView(ctx) {
     }
 
     override fun onInterceptTouchEvent(e: MotionEvent): Boolean {
+        // The bar held: the page is the thumb's, not the rows'.
+        if (e.actionMasked == MotionEvent.ACTION_DOWN && onThumb(e.x, e.y)) return true
         if (e.actionMasked == MotionEvent.ACTION_DOWN) { downX = e.x; downY = e.y; lastY = e.y; touching = true }
         // Something that can't scroll still gives when it's dragged (and lowered, it's moved, not scrolled).
         if ((!canMove() || over != 0f) && e.actionMasked == MotionEvent.ACTION_MOVE) {
@@ -388,8 +458,35 @@ open class SpringScroll(ctx: Context) : ScrollView(ctx) {
         return super.onInterceptTouchEvent(e)
     }
 
+    /** The thumb follows the finger, the page with it: the whole page in one drag. */
+    private fun dragBar(e: MotionEvent): Boolean {
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                grabbing = true; grabFrom = e.y; grabTop = thumbAt()
+                removeCallbacks(hideBar)
+                back?.cancel(); back = null
+                fling(0)
+                parent?.requestDisallowInterceptTouchEvent(true)
+                Buzz.buzz(this, Buzz.Kind.TICK)
+                grab(true)
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val span = trackBottom() - trackTop() - thumbLen()
+                val k = if (span > 0f) ((grabTop + e.y - grabFrom - trackTop()) / span).coerceIn(0f, 1f) else 0f
+                scrollTo(0, (k * range()).toInt())
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                grabbing = false
+                grab(false)
+                postDelayed(hideBar, 1200L)
+            }
+        }
+        return true
+    }
+
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
+        if (grabbing || (e.actionMasked == MotionEvent.ACTION_DOWN && onThumb(e.x, e.y))) return dragBar(e)
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 touching = true
@@ -483,6 +580,8 @@ open class SpringScroll(ctx: Context) : ScrollView(ctx) {
     override fun onScrollChanged(l: Int, t: Int, oldl: Int, oldt: Int) {
         super.onScrollChanged(l, t, oldl, oldt)
         for (f in heard) f()
+        // A long page: the bar shows while it moves, and goes a moment after.
+        if (t != oldt && long()) { bar(true); removeCallbacks(hideBar); if (!grabbing) postDelayed(hideBar, 1200L) }
         val now = System.nanoTime()
         val dt = (now - lastT) / 1e9f
         if (dt in 0.001f..0.1f) flingV = (t - lastScroll) / dt
