@@ -92,7 +92,7 @@ done
 for s in apps apps_ask apps_menu; do shot "$s" 6; done
 # Tidy up: its cards, then reviews (copies as big pictures and as lines; chat media; old screenshots with one
 # changed to stay; a burst with every one set to go, said plainly; a copy held open full size).
-for s in tidy tidy_copies tidy_lines tidy_chat tidy_shots tidy_bursts tidy_keep tidy_look tidy_view; do shot "$s" 7; done
+for s in tidy tidy_end tidy_copies tidy_lines tidy_chat tidy_shots tidy_bursts tidy_keep tidy_look tidy_view; do shot "$s" 7; done
 # One by one: a card pulled towards the trash, and the end with everything decided.
 for s in tidy_swipe tidy_swipe_tall tidy_swipe_end; do shot "$s" 9; done
 # A video playing in Crate, then paused a little way in (its slider and times showing).
