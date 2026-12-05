@@ -246,6 +246,7 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
             MenuPop.Row("Copy", Glyphs.G.COPY) { carry(listOf(f), move = false) },
             MenuPop.Row("Move", Glyphs.G.CUT) { carry(listOf(f), move = true) },
             MenuPop.Row("Rename", Glyphs.G.RENAME) { rename(it) },
+            MenuPop.Row("Details", Glyphs.G.FILE) { details(it) },
             if (Zips.canOpen(it.name)) null else MenuPop.Row("Zip", Glyphs.G.ZIP) { zipUp(listOf(f)) },
             MenuPop.Row("Move to trash", Glyphs.G.TRASH, Retro.BRICK, holdMs = 700L) { throwAway(listOf(f)) },
         )
@@ -293,11 +294,19 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
         })
     }
 
+    /** Everything about it, in a sheet. */
+    private fun details(it: Item) {
+        if (sheetOpen()) return
+        showSheet(DetailsSheet(host, it))
+    }
+    fun demoDetails(name: String) { items.firstOrNull { i -> i.name == name }?.let { details(it) } }
+
     private fun rename(it: Item) {
         if (sheetOpen()) return
         val was = it.file
         showSheet(NameSheet(host, "Rename", it.name, "Rename") { name ->
-            val to = File(dir, name)
+            // Beside where it is (in a kind's list, that's its own folder, not this one).
+            val to = File(was.parentFile ?: dir, name)
             when {
                 name == it.name -> null
                 to.exists() && !to.path.equals(was.path, ignoreCase = true) -> "There's already something called that here"
