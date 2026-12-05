@@ -294,11 +294,11 @@ open class SpringScroll(ctx: Context) : ScrollView(ctx) {
     var onPull: ((Float, Boolean) -> Unit)? = null
 
     /**
-     * How far down a pull past the top can leave what's in it (home: everything lower, nearer the thumb);
-     * 0 where it always springs back. Pulled past a little of it and let go, it stays there ([rest]) until
+     * How far down a pull past the top can leave what's in it (everything lower, nearer the thumb: every
+     * page, as on home); 0 where it always springs back. Pulled past a little of it and let go, it stays there ([rest]) until
      * it's pushed back up, the space above it is tapped, or [unrest].
      */
-    var restAt: () -> Float = { 0f }
+    var restAt: () -> Float = { height * 0.3f }
     /** Where it sits now: 0, or lowered to [restAt]. */
     var rest = 0f
         private set

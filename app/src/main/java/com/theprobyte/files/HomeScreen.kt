@@ -133,7 +133,6 @@ class HomeScreen(host: MainActivity) : Screen(host), Opener {
         page.scroll.onScrolled { downList.scrolled() }
         // Pulled down past the top and let go, everything stays lower, the kinds nearer the thumb (the top
         // left empty); pushed back up, a tap on the space above, or back puts it in its place.
-        page.scroll.restAt = { page.scroll.height * 0.3f }
         // Opened low: if it's taller than the screen, what's nearest the thumb shows first.
         page.scroll.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
             if (firstLayout && page.scroll.height > 0) { firstLayout = false; page.scroll.post { page.scroll.fullScroll(View.FOCUS_DOWN) } }
@@ -305,7 +304,6 @@ class HomeScreen(host: MainActivity) : Screen(host), Opener {
 
     override fun onBack(): Boolean {
         menu?.let { if (!it.closing) { it.close(); return true } }
-        if (page.scroll.rest > 0f) { page.scroll.unrest(); return true }
         return false
     }
 

@@ -111,11 +111,20 @@ abstract class Screen(val host: MainActivity) : FrameLayout(host) {
     /** Whether back would close something over this screen (or end something in it) rather than leave it. */
     fun keepsBack(): Boolean {
         for (i in 0 until childCount) when (val v = getChildAt(i)) { is MenuPop -> if (!v.closing) return true; is Sheet -> if (!v.closing) return true }
-        return busyWithBack()
+        return lowered() != null || busyWithBack()
     }
 
     /** Back ends something here first (picking files, say), so the screen shouldn't pull away. */
     open fun busyWithBack(): Boolean = false
+
+    /** Its page, pulled down to sit lower (nearer the thumb), if it is. */
+    private fun lowered(): SpringScroll? {
+        for (i in 0 until childCount) (getChildAt(i) as? Page)?.let { p -> return p.scroll.takeIf { it.rest > 0f } }
+        return null
+    }
+
+    /** Back raises a lowered page first. True if it was lowered. */
+    fun raise(): Boolean = lowered()?.let { it.unrest(); true } ?: false
 
     /** Back closes a sheet or menu open over this screen first. True if there was one. */
     fun closeOverlay(): Boolean {
@@ -494,7 +503,7 @@ open class MainActivity : Activity() {
             if (undo.showing && stack.size <= 1) undo.dismiss()
             val top = stack.lastOrNull() ?: return
             // The screen dealt with back itself (closed a sheet or a ring): it stays, so it settles back.
-            if (top.closeOverlay() || top.onBack()) {
+            if (top.closeOverlay() || top.raise() || top.onBack()) {
                 if (stack.lastOrNull() === top) settleTop()
                 return
             }
