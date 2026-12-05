@@ -35,9 +35,10 @@ class TidySwipe(host: MainActivity, found: Tidy.Found, from: RectF?) : GrowScree
 
     init {
         val col = page.content
-        col.setPadding((14 * d).toInt(), (22 * d).toInt(), (14 * d).toInt(), (8 * d).toInt())
+        // The cards run the whole width, so one pulled aside goes off the screen's edge, not a margin's.
+        col.setPadding(0, (22 * d).toInt(), 0, (8 * d).toInt())
         val head = Ui.vbox(context)
-        head.setPadding((6 * d).toInt(), 0, (6 * d).toInt(), (10 * d).toInt())
+        head.setPadding((20 * d).toInt(), 0, (20 * d).toInt(), (10 * d).toInt())
         head.addView(Ui.text(context, "Tidy up · ${found.chore.title}", 13f, Fonts.body, Retro.DIM), Ui.lp())
         head.addView(Ui.title(context, "One by one", 28f), Ui.lp(top = (2 * d).toInt()))
         head.addView(count, Ui.lp(top = (4 * d).toInt()))
@@ -158,7 +159,7 @@ class Deck(ctx: Context, found: Tidy.Found) : View(ctx) {
         return if (Thumbs.can(it)) Thumbs.get(it, px, this) { b -> if (b != null) invalidate() } ?: Thumbs.any(it) else null
     }
 
-    private fun place(out: RectF) { out.set(6 * d, 6 * d, width - 6 * d, height - 10 * d) }
+    private fun place(out: RectF) { out.set(16 * d, 6 * d, width - 16 * d, height - 10 * d) }
     private fun pictureIn(c: RectF, out: RectF) { out.set(c.left + 10 * d, c.top + 10 * d, c.right - 10 * d, c.bottom - 92 * d) }
     private val pull get() = (abs(dx) / (width * 0.3f)).coerceIn(0f, 1f)
 
@@ -305,6 +306,7 @@ class Deck(ctx: Context, found: Tidy.Found) : View(ctx) {
             note("None of these ${b.picks.size} is kept now: all go to the trash")
             Buzz.buzz(this, Buzz.Kind.LONG)
         } else Buzz.buzz(this, if (keep) Buzz.Kind.SOFT else Buzz.Kind.CONFIRM)
+        invalidate()
         moved()
     }
 
