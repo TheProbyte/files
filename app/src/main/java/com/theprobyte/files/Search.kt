@@ -1,5 +1,11 @@
 package com.theprobyte.files
 
+import java.io.File
+import java.nio.file.FileVisitResult
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.SimpleFileVisitor
+import java.nio.file.attribute.BasicFileAttributes
 import java.text.Normalizer
 
 /**
@@ -136,5 +142,60 @@ object Search {
             while (p[0] > 0 && t[p[0] - 1].isLetterOrDigit()) p[0]--
             while (p[1] < t.length && t[p[1]].isLetterOrDigit()) p[1]++
         }
+    }
+}
+
+/**
+ * Every name under a folder, read once in the background when search opens (Android's own app folders and
+ * hidden things left out, as on home), kept in memory while Crate is open and read again each time.
+ * Finding in it is plain JVM ([find]), tested in `FindTest`.
+ */
+object Names {
+    /** At most this many names are kept (a phone rarely has half as many). */
+    const val MOST = 300_000
+
+    /** Every file and folder under [root], [showHidden] or not; [stop] says to give up early. */
+    fun walk(root: File, showHidden: Boolean, phoneRoot: File, stop: () -> Boolean = { false }): List<Item> {
+        val out = ArrayList<Item>()
+        val start = root.toPath()
+        val android = File(phoneRoot, "Android").toPath()
+        try {
+            Files.walkFileTree(start, emptySet(), 40, object : SimpleFileVisitor<Path>() {
+                override fun preVisitDirectory(dir: Path, a: BasicFileAttributes): FileVisitResult {
+                    if (stop() || out.size >= MOST) return FileVisitResult.TERMINATE
+                    if (dir == start) return FileVisitResult.CONTINUE
+                    val name = dir.fileName?.toString() ?: return FileVisitResult.SKIP_SUBTREE
+                    if (dir == android || name.startsWith(Moves.PART) || name == Trash.DIR) return FileVisitResult.SKIP_SUBTREE
+                    if (!showHidden && name.startsWith(".")) return FileVisitResult.SKIP_SUBTREE
+                    out.add(Item(dir.toFile(), name, true, 0L, a.lastModifiedTime().toMillis(), Kind.FOLDER))
+                    return FileVisitResult.CONTINUE
+                }
+                override fun visitFile(file: Path, a: BasicFileAttributes): FileVisitResult {
+                    val name = file.fileName?.toString() ?: return FileVisitResult.CONTINUE
+                    if (name.startsWith(Moves.PART) || (!showHidden && name.startsWith("."))) return FileVisitResult.CONTINUE
+                    if (a.isDirectory) return FileVisitResult.CONTINUE
+                    out.add(Item(file.toFile(), name, false, a.size(), a.lastModifiedTime().toMillis(), Kind.of(name)))
+                    return FileVisitResult.CONTINUE
+                }
+                // A folder Android keeps to itself is passed by, not a reason to stop.
+                override fun visitFileFailed(file: Path, e: java.io.IOException) = FileVisitResult.CONTINUE
+            })
+        } catch (e: Exception) {}
+        return out
+    }
+
+    /**
+     * The best [most] of [items] for [query]: the name itself first, then names starting with it, then the
+     * rest, a forgiven letter last; among equals folders first, then the newest.
+     */
+    fun find(items: List<Item>, query: String, most: Int = 300): List<Item> {
+        if (Search.words(query).isEmpty()) return emptyList()
+        val hits = ArrayList<Pair<Item, Int>>()
+        for (it in items) {
+            val m = Search.match(it.name, query) ?: continue
+            hits.add(it to Search.rank(m))
+        }
+        hits.sortWith(compareBy<Pair<Item, Int>> { it.second }.thenBy { if (it.first.dir) 0 else 1 }.thenByDescending { it.first.modified })
+        return hits.take(most).map { it.first }
     }
 }

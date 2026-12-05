@@ -1,0 +1,53 @@
+package com.theprobyte.files
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+
+class FindTest {
+    @get:Rule val tmp = TemporaryFolder()
+
+    private fun phone(): File {
+        val r = tmp.newFolder("phone")
+        File(r, "Documents/Taxes 2025").mkdirs()
+        File(r, "Download").mkdirs()
+        File(r, "Documents/Taxes 2025/Return 2025.pdf").writeText("x")
+        File(r, "Documents/Lease 2026 signed.pdf").writeText("x")
+        File(r, "Download/Leaflet.pdf").writeText("x")
+        File(r, "Download/.secret.txt").writeText("x")
+        File(r, "Android/data/app/lease.db").also { it.parentFile.mkdirs() }.writeText("x")
+        File(r, ".hidden/lease.txt").also { it.parentFile.mkdirs() }.writeText("x")
+        File(r, "Download/${Moves.PART}abc-Lease.pdf").writeText("x")
+        return r
+    }
+
+    @Test fun walksWhatAPersonWouldSee() {
+        val r = phone()
+        val names = Names.walk(r, showHidden = false, phoneRoot = r).map { it.name }.toSet()
+        assertTrue("Lease 2026 signed.pdf" in names)
+        assertTrue("Taxes 2025" in names)
+        assertFalse("lease.db" in names)
+        assertFalse("lease.txt" in names)
+        assertFalse(".secret.txt" in names)
+        assertTrue(names.none { it.startsWith(Moves.PART) })
+        val all = Names.walk(r, showHidden = true, phoneRoot = r).map { it.name }.toSet()
+        assertTrue(".secret.txt" in all && "lease.txt" in all)
+        assertFalse("lease.db" in all)
+    }
+
+    @Test fun bestFirst() {
+        val r = phone()
+        val items = Names.walk(r, false, r)
+        assertEquals(listOf("Lease 2026 signed.pdf"), Names.find(items, "lease").map { it.name })
+        assertEquals(listOf("Leaflet.pdf"), Names.find(items, "leaflet").map { it.name })
+        // A letter wrong is forgiven in a word of 5 or more.
+        assertEquals("Taxes 2025", Names.find(items, "taxez").first().name)
+        // Both match the same way: the folder first.
+        assertEquals(listOf("Taxes 2025", "Return 2025.pdf"), Names.find(items, "2025").map { it.name })
+        assertTrue(Names.find(items, "  ").isEmpty())
+    }
+}
