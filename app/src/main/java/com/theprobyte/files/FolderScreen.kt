@@ -144,7 +144,7 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
         if (it.dir) host.push(FolderScreen(host, it.file, r))
         // A zip asks what to do (Unzip, or open it in another app) rather than leaving Crate.
         else if (Zips.canOpen(it.name)) holdMenu(it, r)
-        else Outside.open(host, it.file)
+        else Preview.open(host, it, r, items)
     }
 
     // ---- Growing out of (and back into) a row ----
@@ -240,12 +240,12 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
         else tiles.add(MenuPop.Row("Open with", Glyphs.G.OPEN, Retro.MUSTARD) { Outside.openWith(host, f) })
         tiles.add(MenuPop.Row("Share", Glyphs.G.SHARE, Retro.TEAL) { Outside.share(host, listOf(f)) })
         if (it.dir) tiles.add(MenuPop.Row(if (pinned) "Unpin" else "Pin", if (pinned) Glyphs.G.PIN_FILLED else Glyphs.G.PIN, Retro.AVOCADO) { pin(f, !pinned) })
-        val rows = listOf(
+        val rows = listOfNotNull(
             MenuPop.Row("Select", Glyphs.G.CHECK) { startPick(it) },
             MenuPop.Row("Copy", Glyphs.G.COPY) { carry(listOf(f), move = false) },
             MenuPop.Row("Move", Glyphs.G.CUT) { carry(listOf(f), move = true) },
             MenuPop.Row("Rename", Glyphs.G.RENAME) { rename(it) },
-            MenuPop.Row("Zip", Glyphs.G.ZIP) { zipUp(listOf(f)) },
+            if (Zips.canOpen(it.name)) null else MenuPop.Row("Zip", Glyphs.G.ZIP) { zipUp(listOf(f)) },
             MenuPop.Row("Move to trash", Glyphs.G.TRASH, Retro.BRICK, holdMs = 700L) { throwAway(listOf(f)) },
         )
         return showMenu(MenuPop(context, a, rows, { host.note(it) }, { closed() }, tiles, beside = true))
