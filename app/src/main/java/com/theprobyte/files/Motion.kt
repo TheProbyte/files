@@ -87,11 +87,15 @@ object Motion {
         if (!on && quick) q.s = leave(q.s.value).also { it.snap(q.s.value, q.s.speed) }
         else if (on && q.s.target != 1f) q.s = text(q.s.value).also { it.snap(q.s.value, q.s.speed) }
         if (on) v.visibility = View.VISIBLE
+        // The page it's on draws the glass under its buttons: told each frame, or the glass keeps the old
+        // buttons' outlines a few frames (a fading view alone doesn't redraw what's around it).
+        val page = generateSequence(v.parent) { it.parent }.firstOrNull { it is Page } as? View
         val frame: (Float) -> Unit = { k ->
             val c = k.coerceIn(0f, 1f)
             v.alpha = c
             v.translationY = lift * d * (1f - c) * (if (on) 1f else 0.7f)
             if (grow > 0f) { val sc = 1f - grow * (1f - c); v.scaleX = sc; v.scaleY = sc }
+            page?.invalidate()
         }
         if (!this.on) { q.s.snap(if (on) 1f else 0f); frame(q.s.value); if (!on) v.visibility = View.GONE; return }
         val clock = Clock()
