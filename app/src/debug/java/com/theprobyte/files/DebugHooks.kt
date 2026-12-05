@@ -67,6 +67,8 @@ object DebugHooks {
             "carrying" -> { Carry.start(listOf(java.io.File(root, "Download/Concert tickets.pdf"), java.io.File(root, "Download/Lease 2026 signed.pdf")), move = false); folder("Documents") }
             "copied" -> { Carry.start(listOf(java.io.File(root, "Download/Recipe - lemon tart.txt")), move = false); val f = folder("Documents"); f.postDelayed({ f.demoPut() }, 900) }
             "trash" -> { MadeUp.trashSome(); val h = home(a); h.postDelayed({ h.demoTrash() }, 600) }
+            "trash_loading" -> { MadeUp.trashSome(); home(a); val t = TrashScreen(a, null); a.push(t, slide = false); t.postDelayed({ t.demoWaiting() }, 900) }
+            "scroll_bar" -> { val f = folder("Documents/Receipts"); f.postDelayed({ f.demoScrollBar() }, 1500) }
             "trash_menu" -> { MadeUp.trashSome(); home(a); val t = TrashScreen(a, null); a.push(t, slide = false); t.postDelayed({ t.demoMenu() }, 1000) }
             "zip_menu" -> { val f = folder("Download"); f.postDelayed({ f.demoTap("Holiday photos.zip") }, 1200) }
             "unzipped" -> { val f = folder("Download"); f.postDelayed({ f.demoUnzip("Holiday photos.zip") }, 900) }
@@ -105,11 +107,11 @@ object DebugHooks {
                 }, 1400) }, 600)
             }
             "tidy" -> { val h = home(a); h.postDelayed({ h.demoTidy() }, 600) }
-            "tidy_copies", "tidy_chat", "tidy_shots", "tidy_lines", "tidy_bursts", "tidy_look", "tidy_toss", "tidy_view", "tidy_swipe", "tidy_swipe_end", "tidy_one" -> {
+            "tidy_copies", "tidy_chat", "tidy_shots", "tidy_lines", "tidy_bursts", "tidy_look", "tidy_toss", "tidy_view", "tidy_swipe", "tidy_swipe_end", "tidy_one", "tidy_swipe_tall" -> {
                 val h = home(a)
                 h.postDelayed({ h.demoTidy(); h.postDelayed({
                     val ch = when (shot) {
-                        "tidy_chat" -> Tidy.Chore.CHAT; "tidy_shots" -> Tidy.Chore.SCREENSHOTS; "tidy_bursts" -> Tidy.Chore.BURSTS
+                        "tidy_chat" -> Tidy.Chore.CHAT; "tidy_shots", "tidy_swipe_tall" -> Tidy.Chore.SCREENSHOTS; "tidy_bursts" -> Tidy.Chore.BURSTS
                         else -> Tidy.Chore.DUPLICATES
                     }
                     (a.top() as? TidyScreen)?.demoOpen(ch)
@@ -123,11 +125,11 @@ object DebugHooks {
                             "tidy_toss" -> r?.demoToss()
                             "tidy_view" -> r?.demoView()
                             "tidy_one" -> r?.demoOneByOne()
-                            "tidy_swipe", "tidy_swipe_end" -> {
+                            "tidy_swipe", "tidy_swipe_end", "tidy_swipe_tall" -> {
                                 r?.demoOneByOne()
                                 h.postDelayed({
                                     val sw = a.top() as? TidySwipe
-                                    if (shot == "tidy_swipe") sw?.demoDrag(-0.24f) else sw?.demoAll()
+                                    when (shot) { "tidy_swipe" -> sw?.demoDrag(-0.24f); "tidy_swipe_tall" -> sw?.demoDrag(0.08f); else -> sw?.demoAll() }
                                 }, 1400)
                             }
                         }

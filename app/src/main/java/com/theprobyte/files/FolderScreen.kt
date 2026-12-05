@@ -691,6 +691,13 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
         val it = items.firstOrNull { i -> i.name == name } ?: return
         startPick(it)
     }
+
+    /** For screenshots: scrolled to the middle with the scroll bar held, as a thumb dragging it. */
+    fun demoScrollBar() {
+        val sv = page.scroll
+        sv.scrollTo(0, ((sv.getChildAt(0).height - sv.height) * 0.45f).toInt().coerceAtLeast(0))
+        sv.demoBar()
+    }
 }
 
 /**

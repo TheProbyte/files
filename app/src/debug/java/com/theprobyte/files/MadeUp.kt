@@ -84,6 +84,9 @@ object MadeUp {
         pdf(File(taxes, "Return 2025.pdf"), "Tax return 2025", listOf("Filed 28 April"), 220.0)
         pdf(File(taxes, "Receipts January to June.pdf"), "Receipts", listOf("January to June"), 160.0)
         dir(root, "Documents/Notes export")
+        // A long folder (a year of receipts), for the scroll bar.
+        val receipts = dir(root, "Documents/Receipts")
+        for (i in 1..72) text(File(receipts, "Receipt %03d.txt".format(i)), "Receipt $i\nPaid\n", 400.0 - i * 2)
 
         val music = dir(root, "Music")
         sparse(File(music, "Night drive.mp3"), 7_240_000L, 40.0)
