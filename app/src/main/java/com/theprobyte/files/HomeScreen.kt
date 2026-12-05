@@ -48,6 +48,7 @@ class HomeScreen(host: MainActivity) : Screen(host), Opener {
     private val phoneButton = RoundButton(context, Glyphs.G.PHONE, filled = true) { openPhone() }.apply { size = 64; contentDescription = "All files" }
     private val searchButton = RoundButton(context, Glyphs.G.SEARCH) { openSearch() }
     private var menu: MenuPop? = null
+    private val fileMenu = FileMenu(host, this, page)
     private var lifted: String? = null
     private var firstLayout = true
 
@@ -114,6 +115,7 @@ class HomeScreen(host: MainActivity) : Screen(host), Opener {
         col.addView(downHead, Ui.lp(top = (14 * d).toInt(), bottom = (2 * d).toInt()))
         downList.frame = this
         downList.onOpen = { it, r -> if (it.dir) openFolder(it.file, r) else Preview.open(host, it, r, downList.shown) }
+        downList.onHold = { it, r, _, _ -> Buzz.buzz(downList, Buzz.Kind.LONG); fileMenu.open(it, r, { x, rr -> openFolder(x.file, rr) }) { refresh() } }
         col.addView(downList, Ui.lp())
 
         val row = FrameLayout(context)
@@ -278,7 +280,7 @@ class HomeScreen(host: MainActivity) : Screen(host), Opener {
 
     override fun onBack(): Boolean {
         menu?.let { if (!it.closing) { it.close(); return true } }
-        return false
+        return fileMenu.back()
     }
 
     // For screenshots (debug builds only).

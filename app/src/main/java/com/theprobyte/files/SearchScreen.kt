@@ -38,8 +38,7 @@ class SearchScreen(host: MainActivity, val within: File, val kind: Kind?, from: 
     private var shownFor: String? = null
     @Volatile private var gen = 0
     private val later = Runnable { look() }
-    private var menu: MenuPop? = null
-    private var anchor: View? = null
+    private val menu = FileMenu(host, this, page)
     /** Screenshots ask for the keyboard to stay down. */
     private var quiet = false
 
@@ -86,7 +85,7 @@ class SearchScreen(host: MainActivity, val within: File, val kind: Kind?, from: 
         list.frame = this
         list.subOf = { it -> sub(it) }
         list.onOpen = { it, r -> open(it, r) }
-        list.onHold = { it, r, _, _ -> Buzz.buzz(list, Buzz.Kind.LONG); holdMenu(it, r) }
+        list.onHold = { it, r, _, _ -> Buzz.buzz(list, Buzz.Kind.LONG); menu.open(it, r, { x, rr -> open(x, rr) }) { look() } }
         page.scroll.onScrolled { list.scrolled() }
 
         field.addTextChangedListener(object : TextWatcher {
@@ -182,36 +181,8 @@ class SearchScreen(host: MainActivity, val within: File, val kind: Kind?, from: 
     override fun drawSpot(key: String, c: Canvas): Boolean = list.drawRowOf(key, c)
     override fun lift(key: String?) { list.lifted = key }
 
-    // ---- Holding one ----
-
-    private fun holdMenu(it: Item, r: RectF): Held? {
-        if (menu != null) return null
-        host.hideKeyboard()
-        val a = View(context)
-        addView(a, LayoutParams(r.width().toInt(), r.height().toInt()).apply { leftMargin = r.left.toInt(); topMargin = r.top.toInt() })
-        anchor = a
-        val f = it.file
-        val tiles = listOf(
-            if (it.dir) MenuPop.Row("Open", Glyphs.G.OPEN, Retro.MUSTARD) { open(it, r) }
-            else MenuPop.Row("Open with", Glyphs.G.OPEN, Retro.MUSTARD) { Outside.openWith(host, f) },
-            MenuPop.Row("Share", Glyphs.G.SHARE, Retro.TEAL) { Outside.share(host, listOf(f)) },
-        )
-        val parent = f.parentFile
-        val rows = if (parent == null) emptyList() else listOf(
-            MenuPop.Row("Show in ${Folders.nameOf(parent)}", Glyphs.G.FOLDER) { host.push(FolderScreen(host, parent, r)) },
-        )
-        lateinit var m: MenuPop
-        m = MenuPop(context, a, rows, { host.note(it) }, {
-            if (menu === m) { menu = null; Motion.blurBehind(page, false); anchor?.let { v -> Ui.detach(v); anchor = null } }
-        }, tiles, beside = true)
-        menu = m
-        Motion.blurBehind(page, true)
-        m.open(this)
-        return m
-    }
-
     override fun onBack(): Boolean {
-        menu?.let { if (!it.closing) { it.close(); return true } }
+        if (menu.back()) return true
         host.hideKeyboard()
         return false
     }

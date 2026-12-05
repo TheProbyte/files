@@ -24,8 +24,7 @@ class RoomScreen(host: MainActivity, from: RectF?) : GrowScreen(host, KEY, from)
     private val bigLabel = Ui.label(context, "Biggest files")
     private val list = FileList(context)
     private val kindRows = HashMap<Kind, View>()
-    private var menu: MenuPop? = null
-    private var anchor: View? = null
+    private val menu = FileMenu(host, this, page)
     private var grown = false
 
     companion object {
@@ -58,7 +57,7 @@ class RoomScreen(host: MainActivity, from: RectF?) : GrowScreen(host, KEY, from)
         list.frame = this
         list.showWhere = true
         list.onOpen = { it, r -> Preview.open(host, it, r, list.shown) }
-        list.onHold = { it, r, _, _ -> Buzz.buzz(list, Buzz.Kind.LONG); holdMenu(it, r) }
+        list.onHold = { it, r, _, _ -> Buzz.buzz(list, Buzz.Kind.LONG); menu.open(it, r, null) { Library.refresh(context) { s -> if (isAttachedToWindow) show(s, first = false) } } }
         page.scroll.onScrolled { list.scrolled() }
         Library.last?.let { show(it, first = true) }
         Library.refresh(context) { s -> if (isAttachedToWindow || !grown) show(s, first = !grown) }
@@ -135,39 +134,7 @@ class RoomScreen(host: MainActivity, from: RectF?) : GrowScreen(host, KEY, from)
         list.lifted = key
     }
 
-    // ---- Holding a big file ----
-
-    private fun holdMenu(it: Item, r: RectF): Held? {
-        if (menu != null) return null
-        val a = View(context)
-        addView(a, LayoutParams(r.width().toInt(), r.height().toInt()).apply { leftMargin = r.left.toInt(); topMargin = r.top.toInt() })
-        anchor = a
-        val f = it.file
-        val tiles = listOf(
-            MenuPop.Row("Open with", Glyphs.G.OPEN, Retro.MUSTARD) { Outside.openWith(host, f) },
-            MenuPop.Row("Share", Glyphs.G.SHARE, Retro.TEAL) { Outside.share(host, listOf(f)) },
-        )
-        val parent = f.parentFile
-        val rows = listOfNotNull(
-            parent?.let { p -> MenuPop.Row("Show in ${Folders.nameOf(p)}", Glyphs.G.FOLDER) { host.push(FolderScreen(host, p, r)) } },
-            MenuPop.Row("Move to trash", Glyphs.G.TRASH, Retro.BRICK, holdMs = 700L) {
-                Jobs.trash(host, listOf(f)) { Library.refresh(context) { s -> if (isAttachedToWindow) show(s, first = false) } }
-            },
-        )
-        lateinit var m: MenuPop
-        m = MenuPop(context, a, rows, { host.note(it) }, {
-            if (menu === m) { menu = null; Motion.blurBehind(page, false); anchor?.let { v -> Ui.detach(v); anchor = null } }
-        }, tiles, beside = true)
-        menu = m
-        Motion.blurBehind(page, true)
-        m.open(this)
-        return m
-    }
-
-    override fun onBack(): Boolean {
-        menu?.let { if (!it.closing) { it.close(); return true } }
-        return false
-    }
+    override fun onBack(): Boolean = menu.back()
 }
 
 /** A small round dot of colour (a kind's, beside its name). */
