@@ -113,6 +113,7 @@ class HomeScreen(host: MainActivity) : Screen(host), Opener {
         downHead.setOnClickListener { Buzz.buzz(it, Buzz.Kind.TICK); openFolder(downloads, Ui.rectIn(downHead, this)) }
         col.addView(downHead, Ui.lp(top = (14 * d).toInt(), bottom = (2 * d).toInt()))
         downList.frame = this
+        downList.dates = prefs.dates
         downList.onOpen = { it, r -> if (it.dir) openFolder(it.file, r) else Preview.open(host, it, r, downList.shown) }
         downList.onHold = { it, r, _, _ -> Buzz.buzz(downList, Buzz.Kind.LONG); pickIn(it, r); null }
         col.addView(downList, Ui.lp())
@@ -137,6 +138,7 @@ class HomeScreen(host: MainActivity) : Screen(host), Opener {
     private val downloads get() = File(Folders.root, Places.DOWNLOADS)
 
     override fun onShown() {
+        downList.dates = prefs.dates
         refresh()
         // Carrying files back out to home: a word on where they can go from here.
         if (Carry.on) host.undo.note("Still carrying ${Jobs.count(Carry.files)}: open a folder to ${if (Carry.move) "move" else "copy"} them there", 3200L)

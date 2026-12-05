@@ -31,6 +31,7 @@ object SettingsIndex {
         Entry(SettingsPage.LOOK, "wall", "Colours", "colour color wallpaper theme palette photo accent bloom"),
         Entry(SettingsPage.LOOK, "font", "Title font", "font typeface serif retro grotesk mono thin titles"),
         Entry(SettingsPage.LOOK, "black", "Pure black", "black dark amoled oled background"),
+        Entry(SettingsPage.LOOK, "dates", "Dates on lines", "date dates time when changed modified day lines rows right"),
         Entry(SettingsPage.LOOK, "frost", "Frosted dock", "frosted glass blur dock bottom bar"),
         Entry(SettingsPage.FEEL, "buzz", "Vibration", "haptics vibration buzz"),
         Entry(SettingsPage.UPDATES, "update", "Updates", "update new version release download install latest github"),
@@ -351,6 +352,8 @@ class SettingsPageScreen(host: MainActivity, private val which: SettingsPage, pr
         group(
             keep("black", Ui.row(context, "Pure black", "The darkest look, for the deepest blacks",
                 Toggle(context, prefs.pureBlack) { v -> prefs.pureBlack = v; Retro.pureBlack(v); host.recreateToSettings(SettingsPage.LOOK) })),
+            keep("dates", Ui.row(context, "Dates on lines", "Each file's date, small on the right of its line",
+                Toggle(context, prefs.dates) { v -> prefs.dates = v })),
             keep("frost", Ui.row(context, "Frosted dock", "Files scroll under the bottom bar, softly blurred",
                 Toggle(context, prefs.frostedDock) { v -> prefs.frostedDock = v; Page.frosted = v; Page.refreshAll(host.window.decorView) })),
         )

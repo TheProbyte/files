@@ -62,6 +62,11 @@ class Prefs(ctx: Context) {
         get() = int("sort", 0)
         set(v) = put("sort", v)
 
+    /** Each line's date on its right (Settings › Look). */
+    var dates: Boolean
+        get() = bool("dates", false)
+        set(v) = put("dates", v)
+
     /** Files and folders whose names start with a dot. */
     var showHidden: Boolean
         get() = bool("showHidden", false)

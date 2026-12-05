@@ -56,6 +56,7 @@ class RoomScreen(host: MainActivity, from: RectF?) : GrowScreen(host, KEY, from)
 
         list.frame = this
         list.showWhere = true
+        list.dates = CrateApp.prefs(context).dates
         list.onOpen = { it, r -> Preview.open(host, it, r, list.shown) }
         list.onHold = { it, r, _, _ -> Buzz.buzz(list, Buzz.Kind.LONG); menu.open(it, r, null) { Library.refresh(context) { s -> if (isAttachedToWindow) show(s, first = false) } } }
         page.scroll.onScrolled { list.scrolled() }
@@ -63,7 +64,7 @@ class RoomScreen(host: MainActivity, from: RectF?) : GrowScreen(host, KEY, from)
         Library.refresh(context) { s -> if (isAttachedToWindow || !grown) show(s, first = !grown) }
     }
 
-    override fun shownAgain() { Library.refresh(context) { s -> if (isAttachedToWindow) show(s, first = false) } }
+    override fun shownAgain() { list.dates = CrateApp.prefs(context).dates; Library.refresh(context) { s -> if (isAttachedToWindow) show(s, first = false) } }
 
     private fun show(s: Library.Snapshot, first: Boolean) {
         val room = Room.now()

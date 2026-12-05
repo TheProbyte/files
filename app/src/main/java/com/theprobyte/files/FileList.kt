@@ -63,6 +63,10 @@ class FileList(ctx: Context) : View(ctx) {
     /** Files from all over the phone (a kind, from home): each line says which folder it's in. */
     var showWhere = false
 
+    /** Each line's date on its right, small (Settings › Look › Dates on lines); the second line then leaves it out. */
+    var dates = false
+        set(v) { if (field == v) return; field = v; names.fill(null); subs.fill(null); dateWords.fill(null); redrawAll() }
+
     /** 3 across, or lines. */
     var grid = false
         private set
@@ -89,6 +93,7 @@ class FileList(ctx: Context) : View(ctx) {
     // The shortened name and second line of each file, worked out once (not on every frame while scrolling).
     private var names = arrayOfNulls<CharSequence>(0)
     private var subs = arrayOfNulls<CharSequence>(0)
+    private var dateWords = arrayOfNulls<String>(0)
     private var cachedWidth = -1
 
     /** Tapped: the file, and where its row is on the screen (for a folder to grow out of). */
@@ -184,6 +189,7 @@ class FileList(ctx: Context) : View(ctx) {
         for ((i, it) in list.withIndex()) index[it.path] = i
         names = arrayOfNulls(list.size)
         subs = arrayOfNulls(list.size)
+        dateWords = arrayOfNulls(list.size)
         for (n in blocks) n?.discardDisplayList()
         blocks = arrayOfNulls((lines + BLOCK - 1) / BLOCK)
         blockOk = BooleanArray(blocks.size)
@@ -391,7 +397,7 @@ class FileList(ctx: Context) : View(ctx) {
             if (clip.top < bandTop) clip.top = bandTop
             if (clip.bottom > bandBottom) clip.bottom = bandBottom
         } else { bandTop = 0; bandBottom = height }
-        if (cachedWidth != width) { cachedWidth = width; names.fill(null); subs.fill(null); blockOk.fill(false) }
+        if (cachedWidth != width) { cachedWidth = width; names.fill(null); subs.fill(null); dateWords.fill(null); blockOk.fill(false) }
         val firstLine = (clip.top / lineH).coerceAtLeast(0)
         val since = clock.nowMs - cascadeAt
         if (cascadeAt > 0 && since < 900) {
@@ -456,9 +462,13 @@ class FileList(ctx: Context) : View(ctx) {
     private fun sub(it: Item): String = subOf?.invoke(it) ?: if (it.dir) {
         val n = it.count
         val many = when { n < 0 -> ""; n == 0 -> "Empty"; n == 1 -> "1 item"; else -> "$n items" }
-        if (grid) many else listOf(many, Ago.say(it.modified)).filter { s -> s.isNotEmpty() }.joinToString(" · ")
+        if (grid || dates) many else listOf(many, Ago.say(it.modified)).filter { s -> s.isNotEmpty() }.joinToString(" · ")
     } else if (grid) Sizes.words(it.size)
-    else "${Sizes.words(it.size)} · ${if (showWhere) Folders.nameOf(it.file.parentFile ?: it.file) else Ago.say(it.modified)}"
+    else if (showWhere) "${Sizes.words(it.size)} · ${Folders.nameOf(it.file.parentFile ?: it.file)}"
+    else if (dates) Sizes.words(it.size)
+    else "${Sizes.words(it.size)} · ${Ago.say(it.modified)}"
+
+    private val datePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Fonts.body; color = Retro.DIM; fontFeatureSettings = "tnum"; textAlign = Paint.Align.RIGHT }
 
     // Where one row and its picture go (made once, filled in for each row as it's drawn).
     private val cellR = RectF()
@@ -502,7 +512,15 @@ class FileList(ctx: Context) : View(ctx) {
             c.drawText(s, 0, s.length, cx, tile.bottom + 37 * d, subPaint)
         } else {
             val x = tile.right + 14 * d
-            val w = cell.right - x - 12 * d
+            var w = cell.right - x - 12 * d
+            if (dates && subOf == null) {
+                // The date, quiet on the right of the name's line; the name makes room for it.
+                val day = dateWords[i] ?: Ago.short(it.modified).also { s -> dateWords[i] = s }
+                datePaint.textSize = 12f * d * resources.configuration.fontScale.coerceAtMost(1.3f)
+                datePaint.alpha = (a * 0.85f).toInt()
+                c.drawText(day, cell.right - 14 * d, cell.centerY() - 3 * d, datePaint)
+                w -= datePaint.measureText(day) + 12 * d
+            }
             val name = names[i] ?: TextUtils.ellipsize(it.name, namePaint, w, TextUtils.TruncateAt.MIDDLE).also { s -> names[i] = s }
             val s = subs[i] ?: TextUtils.ellipsize(sub(it), subPaint, w, TextUtils.TruncateAt.END).also { s -> subs[i] = s }
             namePaint.textAlign = Paint.Align.LEFT

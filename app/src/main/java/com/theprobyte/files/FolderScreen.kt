@@ -91,6 +91,7 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
 
         list.frame = this
         list.showWhere = kind != null
+        list.dates = prefs.dates
         list.onOpen = { it, r -> if (picking) toggle(it) else open(it, r) }
         // Holding picks it (or lets it go, while picking); sliding on picks every row the finger passes.
         list.onHold = { it, _, _, _ ->
@@ -161,7 +162,7 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
         }
     }
 
-    override fun shownAgain() { load(cascade = false); dock() }
+    override fun shownAgain() { list.dates = prefs.dates; load(cascade = false); dock() }
 
     /** What was asked for once the folder's open: a file to pick (held on home), one to land on. */
     private fun pending() {

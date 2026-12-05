@@ -724,6 +724,15 @@ object Ago {
         }
     }
 
+    /** A date as short as it can be, for the side of a line: "3:06 PM" today, "Nov 9" this year, "Nov 2024" before. */
+    fun short(at: Long, now: Long = System.currentTimeMillis(), zone: java.util.TimeZone = java.util.TimeZone.getDefault(),
+              locale: java.util.Locale = java.util.Locale.getDefault()): String = when {
+        at in (midnight(now, zone))..(now + 60_000L) ->
+            java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT, locale).apply { timeZone = zone }.format(java.util.Date(at))
+        year(at, zone) == year(now, zone) -> java.text.SimpleDateFormat("MMM d", locale).apply { timeZone = zone }.format(java.util.Date(at))
+        else -> java.text.SimpleDateFormat("MMM yyyy", locale).apply { timeZone = zone }.format(java.util.Date(at))
+    }
+
     private fun midnight(t: Long, zone: java.util.TimeZone): Long = java.util.Calendar.getInstance(zone).run {
         timeInMillis = t
         set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0)
