@@ -237,8 +237,8 @@ class PreviewScreen(host: MainActivity, private val items: List<Item>, start: In
         well.addView(body, Ui.lp())
         col.addView(well, Ui.lp())
         val f = item.file
-        Jobs.inBackground({ readText(f) }) { (words, cut) ->
-            if (words == null) { cantShow("This file can't be read"); return@inBackground }
+        Jobs.read({ readText(f) }) { (words, cut) ->
+            if (words == null) { cantShow("This file can't be read"); return@read }
             body.text = words.ifEmpty { "(Empty)" }
             if (cut) meta.text = "${Sizes.words(item.size)} · the first ${Sizes.words(MOST_TEXT.toLong())} shown"
         }

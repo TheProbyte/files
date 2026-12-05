@@ -50,6 +50,16 @@ object Jobs {
         }
     }
 
+    private val reader = Executors.newSingleThreadExecutor()
+
+    /** Reading only (a list, a count, a text): on its own thread, so it never waits behind a long copy. */
+    fun <T> read(work: () -> T, then: (T) -> Unit) {
+        reader.execute {
+            val r = try { Result.success(work()) } catch (e: Exception) { Result.failure(e) }
+            main.post { r.onSuccess(then) }
+        }
+    }
+
     /** Where trouble in the background is said (the activity's pill). */
     var trouble: ((String) -> Unit)? = null
         set(v) { field = v; untold?.let { m -> if (v != null) { untold = null; main.postDelayed({ trouble?.invoke(m) }, 900) } } }

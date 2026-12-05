@@ -62,13 +62,16 @@ class TrashScreen(host: MainActivity, from: RectF?) : GrowScreen(host, KEY, from
     private fun left(e: TrashCan.Entry): String = when (val n = e.daysLeft()) { 0 -> "goes today"; 1 -> "1 day left"; else -> "$n days left" }
 
     private fun load(cascade: Boolean) {
-        Jobs.inBackground({ Trash.list() }) { got ->
+        // Read (and each folder's whole size worked out) away from the main thread.
+        Jobs.read({ Trash.list().let { got -> got to got.map { e ->
+            val dir = e.file.isDirectory
+            Item(e.file, e.name, dir, if (dir) e.file.walkTopDown().onFail { _, _ -> }.filter { it.isFile }.sumOf { it.length() } else e.file.length(), e.at, if (dir) Kind.FOLDER else Kind.of(e.name))
+        } } }) { (got, items) ->
             entries = got
             byPath.clear()
             for (e in got) byPath[e.file.path] = e
-            val items = got.map { e -> Item(e.file, e.name, e.file.isDirectory, if (e.file.isDirectory) 0L else e.file.length(), e.at, Kind.of(e.file)) }
             list.set(items, grid = false, cascade = cascade && items.isNotEmpty())
-            val bytes = items.filter { !it.dir }.sumOf { it.size }
+            val bytes = items.sumOf { it.size }
             meta.text = when (items.size) { 0 -> "Empty"; 1 -> "1 item"; else -> "${items.size} items" } + if (bytes > 0) " · ${Sizes.words(bytes)}" else ""
             val none = items.isEmpty()
             empty.visibility = if (none) View.VISIBLE else View.GONE

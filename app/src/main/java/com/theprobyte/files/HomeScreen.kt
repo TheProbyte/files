@@ -159,7 +159,7 @@ class HomeScreen(host: MainActivity) : Screen(host), Opener {
         if (!Motion.on) { ringFill.snap(r.usedK); ring.progress = r.usedK } else ringRun = Motion.run(ring, ringFill, { k -> ring.progress = k })
         Folders.findDrives(context)
         pins()
-        Jobs.inBackground({ Trash.list().size }) { n -> trashTile.set(n) }
+        Jobs.read({ Trash.list().size }) { n -> trashTile.set(n) }
         Library.refresh(context) { if (isAttachedToWindow) show(it) }
         Folders.list(downloads, false, Order.NEWEST) { l ->
             if (!isAttachedToWindow) return@list
