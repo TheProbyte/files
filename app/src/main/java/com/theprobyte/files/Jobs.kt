@@ -65,13 +65,21 @@ object Jobs {
         set(v) { field = v; untold?.let { m -> if (v != null) { untold = null; main.postDelayed({ trouble?.invoke(m) }, 900) } } }
 
     /** Throws [files] away (into Crate's trash), with Undo to put them back. */
-    fun trash(a: MainActivity, files: List<File>, after: () -> Unit) {
-        inBackground({ Trash.put(files).filterNotNull() }) { gone ->
+    fun trash(a: MainActivity, all: List<File>, after: () -> Unit) {
+        // The Android folder (apps' own files) stays, whoever asks.
+        val files = all.filterNot { Guard.kept(it) }
+        if (files.isEmpty()) { a.note("The Android folder stays: apps keep their files in it"); return }
+        inBackground({
+            // How many files go with the folders, so it's said (a folder can hold more than it looks).
+            val inside = files.filter { it.isDirectory }.sumOf { d -> d.walkTopDown().onFail { _, _ -> }.count { it.isFile } }
+            Trash.put(files).filterNotNull() to inside
+        }) { (gone, inside) ->
             after()
             if (gone.isEmpty()) { a.note("Couldn't move that to the trash"); return@inBackground }
             Buzz.buzz(a.window.decorView, Buzz.Kind.CONFIRM)
             val what = if (gone.size == 1) gone[0].name.let { if (it.length > 24) "1 item" else it } else "${gone.size} items"
-            a.undo.show("$what moved to the trash") {
+            val with = when (inside) { 0 -> ""; 1 -> ", 1 file in it"; else -> ", $inside files in ${if (gone.size == 1) "it" else "them"}" }
+            a.undo.show("$what moved to the trash$with", forMs = if (inside > 0) 8000L else 5000L) {
                 inBackground({ gone.mapNotNull { Trash.putBack(it) } }) { after() }
             }
         }
