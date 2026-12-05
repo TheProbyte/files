@@ -123,6 +123,69 @@ object Jobs {
         }
     }
 
+    /**
+     * Something long with a line on the pill: [work] gets a step to call with each chunk's bytes (out of
+     * [total], worked out in the background first); [done] hears the result, or what went wrong.
+     */
+    private fun <T> withProgress(a: MainActivity, words: String, into: File, total: () -> Long,
+                                 work: ((Long) -> Boolean) -> T, done: (T?, String?) -> Unit) {
+        val prefs = CrateApp.prefs(a)
+        prefs.partsIn = (prefs.partsIn + into.path).distinct()
+        running++
+        a.undo.progress(words, 0f)
+        pool.execute {
+            val all = try { total().coerceAtLeast(1L) } catch (e: Exception) { 1L }
+            var sent = 0L
+            var shownAt = 0L
+            var wrong: String? = null
+            val r = try {
+                work { b ->
+                    sent += b
+                    val now = SystemClock.uptimeMillis()
+                    if (now - shownAt > 90) {
+                        shownAt = now
+                        val k = sent.toFloat() / all
+                        main.post { a.undo.progress("$words · ${(k * 100).toInt().coerceIn(0, 99)}%", k) }
+                    }
+                    true
+                }
+            } catch (e: Moves.Stopped) { wrong = "Stopped"; null
+            } catch (e: Exception) { wrong = "Couldn't finish: the phone may be full, or the file is damaged"; null }
+            main.post {
+                running--
+                prefs.partsIn = prefs.partsIn - into.path
+                Buzz.buzz(a.window.decorView, if (wrong != null) Buzz.Kind.REJECT else Buzz.Kind.CONFIRM)
+                done(r, wrong)
+            }
+        }
+    }
+
+    /** Zips [files] into one .zip beside them; Undo takes the zip away. */
+    fun zip(a: MainActivity, files: List<File>, into: File, after: () -> Unit) {
+        val dest = File(into, Zips.nameFor(files, into))
+        withProgress(a, "Zipping " + (if (files.size == 1) files[0].name.take(24) else "${files.size} items"), into,
+            { Moves.bytesOf(files) }, { step -> Zips.zip(files, dest, step) }) { r, wrong ->
+            after()
+            if (r == null) { a.undo.note(wrong ?: "Couldn't zip it", 4000L); return@withProgress }
+            a.undo.show("Made ${dest.name} · ${Sizes.words(dest.length())}") { inBackground({ dest.delete() }) { after() } }
+        }
+    }
+
+    /** Unzips [zip] into a new folder beside it, named after it; Undo takes the folder away. */
+    fun unzip(a: MainActivity, zip: File, after: () -> Unit) {
+        val into = zip.parentFile ?: return
+        val dest = File(into, Moves.freeName(into, zip.name.substringBeforeLast('.')))
+        withProgress(a, "Unzipping ${zip.name.take(24)}", into, { Zips.sizeInside(zip) }, { step -> Zips.unzip(zip, dest, step) }) { r, wrong ->
+            after()
+            if (r == null) { a.undo.note(wrong ?: "Couldn't unzip it", 4000L); return@withProgress }
+            val (n, refused) = r
+            val what = if (n == 1) "1 file" else "$n files"
+            a.undo.show(if (refused > 0) "$what into ${dest.name} · $refused left out" else "$what into ${dest.name}") {
+                inBackground({ dest.deleteRecursively() }) { after() }
+            }
+        }
+    }
+
     /** Takes a copy away again, or moves things back where they were. */
     private fun undo(a: MainActivity, made: List<Pair<File, File>>, move: Boolean, after: () -> Unit) {
         pool.execute {

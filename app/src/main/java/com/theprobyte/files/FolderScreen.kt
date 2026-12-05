@@ -140,6 +140,8 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
 
     private fun open(it: Item, r: RectF) {
         if (it.dir) host.push(FolderScreen(host, it.file, r))
+        // A zip asks what to do (Unzip, or open it in another app) rather than leaving Crate.
+        else if (Zips.canOpen(it.name)) holdMenu(it, r)
         else Outside.open(host, it.file)
     }
 
@@ -222,6 +224,7 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
         val pinned = f.path in prefs.pinned
         val tiles = ArrayList<MenuPop.Row>()
         if (it.dir) tiles.add(MenuPop.Row("Open", Glyphs.G.OPEN, Retro.MUSTARD) { open(it, r) })
+        else if (Zips.canOpen(it.name)) tiles.add(MenuPop.Row("Unzip", Glyphs.G.ZIP, Retro.MUSTARD) { Jobs.unzip(host, f) { load(cascade = false) } })
         else tiles.add(MenuPop.Row("Open with", Glyphs.G.OPEN, Retro.MUSTARD) { Outside.openWith(host, f) })
         tiles.add(MenuPop.Row("Share", Glyphs.G.SHARE, Retro.TEAL) { Outside.share(host, listOf(f)) })
         if (it.dir) tiles.add(MenuPop.Row(if (pinned) "Unpin" else "Pin", if (pinned) Glyphs.G.PIN_FILLED else Glyphs.G.PIN, Retro.AVOCADO) { pin(f, !pinned) })
@@ -230,6 +233,7 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
             MenuPop.Row("Copy", Glyphs.G.COPY) { carry(listOf(f), move = false) },
             MenuPop.Row("Move", Glyphs.G.CUT) { carry(listOf(f), move = true) },
             MenuPop.Row("Rename", Glyphs.G.RENAME) { rename(it) },
+            MenuPop.Row("Zip", Glyphs.G.ZIP) { zipUp(listOf(f)) },
             MenuPop.Row("Move to trash", Glyphs.G.TRASH, Retro.BRICK, holdMs = 700L) { throwAway(listOf(f)) },
         )
         return showMenu(MenuPop(context, a, rows, { host.note(it) }, { closed() }, tiles, beside = true))
@@ -328,6 +332,7 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
         act(Glyphs.G.COPY, "Copy", Retro.TEAL) { carry(pickedFiles(), move = false) }
         act(Glyphs.G.CUT, "Move", Retro.MUSTARD) { carry(pickedFiles(), move = true) }
         act(Glyphs.G.SHARE, "Share", Retro.AVOCADO) { Outside.share(host, pickedFiles()) }
+        act(Glyphs.G.ZIP, "Zip", Retro.ORANGE) { val f = pickedFiles(); endPick(); zipUp(f) }
         // Held, not tapped: a ring fills round it.
         val bin = Ui.vbox(context)
         bin.gravity = Gravity.CENTER_HORIZONTAL
@@ -376,6 +381,13 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
         pickWords.text = listOfNotNull("${picks.size} picked", if (bytes > 0) Sizes.words(bytes) else null,
             if (folders > 0) (if (folders == 1) "1 folder" else "$folders folders") else null).joinToString(" · ")
         dock()
+    }
+
+    /** Zipped beside them (in a kind's list, beside the first: there's no one folder). */
+    private fun zipUp(files: List<File>) {
+        if (files.isEmpty()) return
+        val into = if (kind == null) dir else files[0].parentFile ?: return
+        Jobs.zip(host, files, into) { load(cascade = false) }
     }
 
     private fun throwAway(files: List<File>) {
@@ -444,6 +456,11 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
         val it = items.firstOrNull { i -> i.name == name } ?: return
         list.spotOf(it.path)?.let { r -> open(it, r) }
     }
+    fun demoTap(name: String) {
+        val it = items.firstOrNull { i -> i.name == name } ?: return
+        list.spotOf(it.path)?.let { r -> open(it, r) }
+    }
+    fun demoUnzip(name: String) { Jobs.unzip(host, File(dir, name)) { load(cascade = false) } }
     fun demoHold(name: String) {
         val it = items.firstOrNull { i -> i.name == name } ?: return
         list.spotOf(it.path)?.let { r -> holdMenu(it, r) }
