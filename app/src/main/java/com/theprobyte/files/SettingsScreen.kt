@@ -37,6 +37,7 @@ object SettingsIndex {
         Entry(SettingsPage.UPDATES, "update", "Updates", "update new version release download install latest github"),
         Entry(SettingsPage.HELP, "access", "All files access", "permission access files storage allow manage"),
         Entry(SettingsPage.HELP, "crash", "Crash log", "crash log error bug claude"),
+        Entry(SettingsPage.HELP, "kept", "Kept from Tidy up", "tidy keep kept wanted suggest screenshots forget again"),
         Entry(SettingsPage.HELP, "smooth", "Show smoothness", "smoothness smooth frames fps jank slow lag meter performance"),
     )
 
@@ -475,6 +476,16 @@ class SettingsPageScreen(host: MainActivity, private val which: SettingsPage, pr
                 SettingsUi.link(context, "Clear it", null) { CrashLog.clear(context); build() },
             )
         } else group(keep("crash", Ui.row(context, "No crashes", "If Crate ever crashes, what went wrong shows here to copy")))
+        gap()
+        // What you told Tidy up to keep, and a way to let it suggest them again.
+        val kept = prefs.wanted.size
+        group(keep("kept", if (kept == 0) Ui.row(context, "Kept from Tidy up: none", "Files you keep for good in Tidy up show here, and aren't suggested again")
+            else SettingsUi.link(context, "Kept from Tidy up: $kept", "Tidy up doesn't suggest ${if (kept == 1) "it" else "them"}. Tap to let it suggest ${if (kept == 1) "it" else "them"} again") {
+                val was = prefs.wanted
+                prefs.wanted = emptySet()
+                host.undo.show("Tidy up can suggest ${if (was.size == 1) "it" else "them"} again") { prefs.wanted = was; build() }
+                build()
+            }))
         gap()
         group(keep("smooth", Ui.row(context, "Show smoothness", "A small meter at the top: how many frames were slow in the last 5 seconds",
             Toggle(context, prefs.showSmoothness) { v -> Smoothness.set(host, v) })))

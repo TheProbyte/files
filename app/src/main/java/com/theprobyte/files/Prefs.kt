@@ -72,6 +72,11 @@ class Prefs(ctx: Context) {
         get() = bool("showHidden", false)
         set(v) = put("showHidden", v)
 
+    /** Files you told Tidy up to keep (their paths): it doesn't suggest them again. */
+    var wanted: Set<String>
+        get() = (sp.getString("wanted", "") ?: "").split('\n').filter { it.isNotEmpty() }.toSet()
+        set(v) = sp.edit().putString("wanted", v.joinToString("\n")).apply()
+
     /** Folders pinned to the home screen, in the order you pinned them (their paths). */
     var pinned: List<String>
         get() = (sp.getString("pinned", "") ?: "").split('\n').filter { it.isNotEmpty() }

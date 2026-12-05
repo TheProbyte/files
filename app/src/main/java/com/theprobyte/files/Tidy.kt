@@ -39,10 +39,15 @@ object Tidy {
     /** One file (or folder) a chore found. [go]: whether it's to go to the trash; changed in the review. */
     class Pick(val file: File, val size: Long, val modified: Long, var go: Boolean, val why: String? = null) {
         val dir get() = file.isDirectory
+        /** Whether Tidy up suggested it go (before any change in the review). */
+        val suggested = go
     }
 
     /** Things found together (copies of one file, a month of screenshots). [oneStays]: one of them always stays. */
-    class Bunch(val title: String, val picks: List<Pick>, val oneStays: Boolean = false)
+    class Bunch(val title: String, val picks: List<Pick>, val oneStays: Boolean = false) {
+        /** Could be kept for good: anything but the one of copies or a burst that always stays. */
+        fun keepable(p: Pick) = p.suggested || !oneStays
+    }
 
     class Found(val chore: Chore, val bunches: List<Bunch>) {
         val picks get() = bunches.flatMap { it.picks }
@@ -64,7 +69,7 @@ object Tidy {
     }
 
     fun find(chore: Chore, files: List<Item>, root: File, apps: Apps, now: Long = System.currentTimeMillis(),
-             hash: (File) -> String? = ::sha256): Found {
+             hash: (File) -> String? = ::sha256, wanted: Set<String> = emptySet()): Found {
         val seen = files.filter { !it.dir && ordinary(it.file, root) }
         val b = when (chore) {
             Chore.DUPLICATES -> duplicates(seen, hash)
@@ -77,7 +82,21 @@ object Tidy {
             Chore.LEFTOVERS -> leftovers(root, apps)
             Chore.BURSTS -> bursts(seen)
         }
-        return Found(chore, b)
+        return Found(chore, if (wanted.isEmpty()) b else without(b, wanted))
+    }
+
+    /**
+     * [bunches] with the files you said to keep left out. A bunch of copies or a burst with nothing left that
+     * could go isn't suggested any more; nor is a bunch with nothing left at all.
+     */
+    fun without(bunches: List<Bunch>, wanted: Set<String>): List<Bunch> = bunches.mapNotNull { b ->
+        val left = b.picks.filter { !(it.file.path in wanted && b.keepable(it)) }
+        when {
+            left.size == b.picks.size -> b
+            left.isEmpty() -> null
+            b.oneStays && left.none { it.suggested } -> null
+            else -> Bunch(b.title, left, b.oneStays)
+        }
     }
 
     /** Not hidden, not in the Android folder, not in Crate's trash. */

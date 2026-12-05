@@ -131,8 +131,15 @@ class TidyScreen(host: MainActivity, from: RectF?) : GrowScreen(host, KEY, from)
             if (pool.isShutdown) return@refresh
             val files = s.shelves.values.flatMap { it.items }
             val apps = PhoneApps(context)
+            val prefs = CrateApp.prefs(context)
+            val wanted = prefs.wanted
+            pool.execute {
+                // Kept files that are gone (moved, deleted elsewhere) are forgotten.
+                val here = wanted.filter { File(it).exists() }.toSet()
+                if (here.size != wanted.size) prefs.wanted = here
+            }
             for (ch in ORDER) pool.execute {
-                val f = try { Tidy.find(ch, files, Folders.root, apps, hash = { hash(it) }) } catch (e: Exception) { Tidy.Found(ch, emptyList()) }
+                val f = try { Tidy.find(ch, files, Folders.root, apps, hash = { hash(it) }, wanted = wanted) } catch (e: Exception) { Tidy.Found(ch, emptyList()) }
                 last[ch] = f
                 main.post { if (isAttachedToWindow || !pool.isShutdown) { cards[ch]?.found(f, again = false); said() } }
             }
@@ -240,6 +247,8 @@ class TidyReview(host: MainActivity, private val found: Tidy.Found, from: RectF?
     private val list = TidyList(context, found)
     private val button = HoldPill(context, "", Retro.BRICK, 1000L, { host.note(it) }) { go() }.apply { glyph = Glyphs.G.TRASH }
     private val sizeButton = RoundButton(context, Glyphs.G.ROWS) { openView() }
+    // With nothing marked to go, the held button gives way to keeping what's here for good.
+    private val keepButton = Ui.button(context, "", accent = Retro.TEAL, glyph = Glyphs.G.CHECK) { keepForGood() }.apply { glyphColor = Retro.TEAL }
     private var menu: MenuPop? = null
     private val hint = Ui.text(context, "", 12.5f, Fonts.body, Retro.DIM)
     private var tossing = false
@@ -269,6 +278,7 @@ class TidyReview(host: MainActivity, private val found: Tidy.Found, from: RectF?
         row.addView(RoundButton(context, Glyphs.G.BACK) { host.pop() })
         row.addView(sizeButton, LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP).apply { leftMargin = (10 * d).toInt() })
         row.addView(button, LinearLayout.LayoutParams(0, Ui.WRAP, 1f).apply { leftMargin = (12 * d).toInt() })
+        row.addView(keepButton, LinearLayout.LayoutParams(0, Ui.WRAP, 1f).apply { leftMargin = (12 * d).toInt() })
         page.dock.addView(row, Ui.lp())
 
         // Pictures (copies of photos, bursts, screenshots) come big; files and folders as lines.
@@ -303,7 +313,7 @@ class TidyReview(host: MainActivity, private val found: Tidy.Found, from: RectF?
         sizeButton.glyph = if (list.big) Glyphs.G.GRID else Glyphs.G.ROWS
         sizeButton.contentDescription = "How they're shown"
         sizeButton.invalidate()
-        hint.text = "Tap one to change it. Hold one to see it full size and swipe through the rest."
+        hint.text = "Tap one to change it. Hold one to see it full size and swipe through the rest. What you keep isn't suggested again."
     }
 
     private fun setBig(on: Boolean) {
@@ -319,7 +329,10 @@ class TidyReview(host: MainActivity, private val found: Tidy.Found, from: RectF?
             MenuPop.Row("Lines", Glyphs.G.ROWS, Retro.MUSTARD) { setBig(false) },
             MenuPop.Row("One by one", Glyphs.G.CARD, Retro.ORANGE) { oneByOne() },
         )
-        val m = MenuPop(context, sizeButton, emptyList(), { host.note(it) }, { menu = null; Motion.blurBehind(page, false) }, tiles)
+        val n = keepers().size
+        val rows = if (n == 0) emptyList() else listOf(
+            MenuPop.Row("Keep what stays for good", Glyphs.G.CHECK, Retro.TEAL, detail = "$n won't be suggested again") { keepForGood() })
+        val m = MenuPop(context, sizeButton, rows, { host.note(it) }, { menu = null; Motion.blurBehind(page, false) }, tiles)
         menu = m
         Motion.blurBehind(page, true)
         m.open(this)
@@ -350,7 +363,32 @@ class TidyReview(host: MainActivity, private val found: Tidy.Found, from: RectF?
         button.text = if (g == 0) "Nothing picked to go" else "Hold to move ${if (g == 1) "1" else "$g"} to the trash"
         button.isEnabled = g > 0
         button.alpha = if (g > 0) 1f else 0.4f
+        val n = keepers().size
+        val swap = g == 0 && n > 0
+        if (swap != (keepButton.visibility == View.VISIBLE)) {
+            if (Motion.on && isLaidOut) Motion.retell(listOf(button, keepButton)) { button.visibility = if (swap) View.GONE else View.VISIBLE; keepButton.visibility = if (swap) View.VISIBLE else View.GONE }
+            else { button.visibility = if (swap) View.GONE else View.VISIBLE; keepButton.visibility = if (swap) View.VISIBLE else View.GONE }
+        }
+        keepButton.text = if (n == 1) "Keep it for good" else "Keep these $n for good"
     }
+
+    /** What stays here and could be kept for good (not the one of copies that always stays). */
+    private fun keepers(): List<Tidy.Pick> = found.bunches.flatMap { b -> b.picks.filter { !it.go && b.keepable(it) } }
+
+    /** Every one marked Stays is remembered as wanted: Tidy up doesn't suggest them again (Undo forgets). */
+    private fun keepForGood() {
+        val paths = keepers().map { it.file.path }.toSet()
+        if (paths.isEmpty()) return
+        remember(paths)
+        Buzz.buzz(this, Buzz.Kind.CONFIRM)
+        val n = paths.size
+        host.undo.show("$n kept: Tidy up won't suggest ${if (n == 1) "it" else "them"} again") { forget(paths) }
+        done()
+        if (found.goCount == 0) host.pop()
+    }
+
+    private fun remember(paths: Set<String>) { val p = CrateApp.prefs(context); p.wanted = p.wanted + paths }
+    private fun forget(paths: Set<String>) { val p = CrateApp.prefs(context); p.wanted = p.wanted - paths; done() }
 
     /** Held: what's going flies into the bin, one after another, the bin bobs as each lands, then off to the trash. */
     private fun go() {
@@ -358,6 +396,9 @@ class TidyReview(host: MainActivity, private val found: Tidy.Found, from: RectF?
         val files = found.picks.filter { it.go }.map { it.file }
         if (files.isEmpty()) return
         tossing = true
+        // What you changed to Stays here is kept for good: it isn't suggested again.
+        val kept = found.picks.filter { it.suggested && !it.go }.map { it.file.path }.toSet()
+        if (kept.isNotEmpty()) remember(kept)
         val at = Ui.rectIn(list, this)
         val flying = list.going().map { (pick, r, bmp) ->
             r.offset(at.left, at.top)
@@ -394,6 +435,7 @@ class TidyReview(host: MainActivity, private val found: Tidy.Found, from: RectF?
     fun demoView() = openView()
     fun demoToss() { go() }
     fun demoTrashAll() = list.demoTrashAll()
+    fun demoKeepAll() { found.picks.forEach { it.go = false }; list.invalidate(); said() }
     fun demoLook(i: Int) = list.demoLook(i)
 }
 

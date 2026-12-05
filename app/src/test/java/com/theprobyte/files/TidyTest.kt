@@ -39,6 +39,24 @@ class TidyTest {
         assertEquals(5000L, found.goBytes)
     }
 
+    @Test fun filesYouKeptAreNotSuggestedAgain() {
+        val root = tmp.newFolder("phone")
+        val a = file(root, "Pictures/Screenshots/a.png")
+        val b = file(root, "Pictures/Screenshots/b.png", fill = 2)
+        val shots = listOf(item(a, now - 40 * day), item(b, now - 41 * day))
+        assertEquals(2, Tidy.find(Tidy.Chore.SCREENSHOTS, shots, root, noApps, now).picks.size)
+        val one = Tidy.find(Tidy.Chore.SCREENSHOTS, shots, root, noApps, now, wanted = setOf(a.path))
+        assertEquals(listOf(b), one.picks.map { it.file })
+        assertTrue(Tidy.find(Tidy.Chore.SCREENSHOTS, shots, root, noApps, now, wanted = setOf(a.path, b.path)).empty)
+
+        // A copy kept for good: with no other copy left to go, the bunch isn't suggested; the camera's own one can't be "kept".
+        val cam = file(root, "DCIM/Camera/IMG_1.jpg", fill = 3)
+        val dl = file(root, "Download/IMG_1.jpg", fill = 3)
+        val copies = listOf(item(cam), item(dl, now - day))
+        assertTrue(Tidy.find(Tidy.Chore.DUPLICATES, copies, root, noApps, now, wanted = setOf(dl.path)).empty)
+        assertEquals(2, Tidy.find(Tidy.Chore.DUPLICATES, copies, root, noApps, now, wanted = setOf(cam.path)).picks.size)
+    }
+
     @Test fun appFilesGoOnlyWhenThatVersionOrNewerIsInstalled() {
         val root = tmp.newFolder("phone")
         val a = file(root, "Download/here.apk")
