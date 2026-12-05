@@ -35,9 +35,27 @@ class FileList(ctx: Context) : View(ctx) {
         set(v) {
             val was = field
             field = v
-            for (p in was) if (p !in v) redrawItem(p)
-            for (p in v) if (p !in was) redrawItem(p)
+            // Each one picked (or let go) pops: its check springs in, a grid tile draws in a little.
+            val now = clock.nowMs
+            val few = Motion.on && (v.size - was.size).let { kotlin.math.abs(it) } <= 24
+            for (p in was) if (p !in v) { if (few) pickAnim[p] = now; redrawItem(p) }
+            for (p in v) if (p !in was) { if (few) pickAnim[p] = now; redrawItem(p) }
+            if (pickAnim.isNotEmpty()) postInvalidateOnAnimation()
         }
+    private val pickAnim = HashMap<String, Long>()
+    private val PICK_MS = 260f
+
+    /** How far [path] is into being picked: 0 not, 1 picked; [pop] overshoots a little on the way in. */
+    private fun pickK(path: String, on: Boolean, pop: Boolean = false): Float {
+        val at = pickAnim[path] ?: return if (on) 1f else 0f
+        val t = ((clock.nowMs - at) / PICK_MS).coerceIn(0f, 1f)
+        val e = if (pop && on) {
+            // Ease out with a little overshoot ("back").
+            val c1 = 1.9f; val c3 = c1 + 1f; val u = t - 1f
+            1f + c3 * u * u * u + c1 * u * u
+        } else 1f - (1f - t) * (1f - t) * (1f - t)
+        return if (on) e else 1f - e
+    }
 
     /** A second line of the screen's own (the trash: where it was, days left); null for the usual one. */
     var subOf: ((Item) -> String)? = null
@@ -93,6 +111,35 @@ class FileList(ctx: Context) : View(ctx) {
 
     /** Where [path]'s row starts, down from the list's top (null if it isn't here). */
     fun rowTop(path: String): Int? = index[path]?.let { (it / cols) * lineH }
+
+    /** Picks still popping are drawn again next frame; done ones are let go. */
+    private fun stepPicks() {
+        if (pickAnim.isEmpty()) return
+        val now = clock.nowMs
+        val it = pickAnim.entries.iterator()
+        while (it.hasNext()) {
+            val (p, at) = it.next()
+            redrawItemQuiet(p)
+            if (now - at > PICK_MS) it.remove()
+        }
+        postInvalidateOnAnimation()
+    }
+
+    private fun redrawItemQuiet(path: String) {
+        val i = index[path] ?: return
+        val b = (i / cols) / BLOCK
+        if (b in blockOk.indices) blockOk[b] = false
+    }
+
+    /** The row under a finger at [rawX], [rawY] on the screen, or -1. */
+    fun indexAtRaw(rawX: Float, rawY: Float): Int {
+        val at = IntArray(2)
+        getLocationOnScreen(at)
+        return indexAt(rawX - at[0], rawY - at[1])
+    }
+
+    /** The item at [i] (for a finger sliding over the list). */
+    fun itemAt(i: Int): Item? = items.getOrNull(i)
 
     private fun drawGlow(c: Canvas) {
         val gp = glowPath ?: return
@@ -355,6 +402,7 @@ class FileList(ctx: Context) : View(ctx) {
             while (i < items.size && (i / cols) * lineH < clip.bottom) { drawItem(c, i, 1f, pressed = i == pressed); i++ }
         }
         drawGlow(c)
+        stepPicks()
         still = true
         android.os.Looper.myQueue().removeIdleHandler(ahead)
         android.os.Looper.myQueue().addIdleHandler(ahead)
@@ -379,8 +427,9 @@ class FileList(ctx: Context) : View(ctx) {
         val a = (255 * alpha).toInt()
         val cell = cellRect(i, cellR)
         val on = it.path in picked
-        if (on) {
-            pressPaint.color = Retro.withAlpha(Retro.MUSTARD, 0.1f * alpha)
+        val pk = pickK(it.path, on)
+        if (pk > 0.01f) {
+            pressPaint.color = Retro.withAlpha(Retro.MUSTARD, 0.1f * alpha * pk)
             if (grid) { tileRect(i, rf); rf.inset(-4 * d, -4 * d); c.drawRoundRect(rf, 22 * d, 22 * d, pressPaint) }
             else { rf.set(cell.left + 2 * d, cell.top + 2 * d, cell.right - 2 * d, cell.bottom - 2 * d); c.drawRoundRect(rf, 20 * d, 20 * d, pressPaint) }
         }
@@ -391,8 +440,10 @@ class FileList(ctx: Context) : View(ctx) {
             else { rf.set(cell.left + 2 * d, cell.top + 2 * d, cell.right - 2 * d, cell.bottom - 2 * d); c.drawRoundRect(rf, 20 * d, 20 * d, pressPaint) }
         }
         val tile = tileRect(i, tileR)
+        // Picked in the grid, a tile draws in a little, like a photo set aside.
+        if (grid && pk > 0f) tile.inset(7 * d * pk, 7 * d * pk)
         drawTile(c, it, tile, if (grid) 18 * d else 14 * d, alpha)
-        if (on) drawCheck(c, tile, if (grid) 18 * d else 14 * d, alpha)
+        if (pk > 0.01f) drawCheck(c, tile, if (grid) 18 * d else 14 * d, alpha * pk.coerceAtMost(1f), pickK(it.path, on, pop = true))
         namePaint.textSize = (if (grid) 13.5f else 16f) * d * resources.configuration.fontScale.coerceAtMost(1.3f)
         subPaint.textSize = (if (grid) 11.5f else 13f) * d * resources.configuration.fontScale.coerceAtMost(1.3f)
         namePaint.alpha = a
@@ -472,14 +523,14 @@ class FileList(ctx: Context) : View(ctx) {
     private val checkPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
 
     /** Picked: a mustard ring round the tile and a round check at its corner. */
-    private fun drawCheck(c: Canvas, r: RectF, rad: Float, alpha: Float) {
+    private fun drawCheck(c: Canvas, r: RectF, rad: Float, alpha: Float, grow: Float = 1f) {
         rimPaint.color = Retro.withAlpha(Retro.MUSTARD, alpha)
         rimPaint.strokeWidth = 2.2f * d
         c.drawRoundRect(r.left + d, r.top + d, r.right - d, r.bottom - d, rad, rad, rimPaint)
         rimPaint.strokeWidth = d
-        val cr = (if (grid) 13f else 10f) * d
-        val cx = r.right - cr * 0.55f
-        val cy = r.top + cr * 0.55f
+        val cr = (if (grid) 13f else 10f) * d * grow.coerceAtLeast(0f)
+        val cx = r.right - (if (grid) 13f else 10f) * d * 0.55f
+        val cy = r.top + (if (grid) 13f else 10f) * d * 0.55f
         checkPaint.style = Paint.Style.FILL
         checkPaint.color = Retro.withAlpha(Retro.MUSTARD, alpha)
         c.drawCircle(cx, cy, cr, checkPaint)
@@ -541,7 +592,7 @@ class FileList(ctx: Context) : View(ctx) {
                 }
                 held = null
             }
-            MotionEvent.ACTION_CANCEL -> { unpress(); held = null }
+            MotionEvent.ACTION_CANCEL -> { unpress(); held?.cancel(); held = null }
         }
         return true
     }

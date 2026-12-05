@@ -771,6 +771,8 @@ class HoldPill(ctx: Context, text: String, private val accent: Int, private val 
 /** Something opened by holding (see [Hold]) that follows the same finger until it lifts. */
 interface Held {
     fun track(rawX: Float, rawY: Float, up: Boolean)
+    /** The touch was taken away (the list scrolled, say): stop without choosing anything. */
+    fun cancel() {}
 }
 
 /**
