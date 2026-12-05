@@ -27,7 +27,10 @@ interface Opener {
  * a back gesture pulls it aside, rounded, as the screen behind clears.
  */
 @SuppressLint("ViewConstructor")
-abstract class GrowScreen(host: MainActivity, val key: String, private val from: RectF?, bottomAlign: Boolean = true) : Screen(host) {
+abstract class GrowScreen(host: MainActivity, key: String, private val from: RectF?, bottomAlign: Boolean = true) : Screen(host) {
+    /** What it grew out of (and shrinks back into): a row's path, or a button's key. */
+    var key = key
+        private set
     protected val d = resources.displayMetrics.density
     /** Bottom-aligned by default: a short folder sits low, in thumb reach, its name above it (Notes' board). */
     protected val page = Page(context, bottomAlign)
@@ -67,6 +70,13 @@ abstract class GrowScreen(host: MainActivity, val key: String, private val from:
 
     /** It's in place (grown, or shown at once). */
     protected open fun landed() {}
+
+    /** Now about something else (a photo swiped to): back shrinks it into that row instead, if it's showing. */
+    protected fun rekey(k: String) {
+        if (k == key) return
+        key = k
+        if (opened && from != null) (under as? Opener)?.lift(k)
+    }
 
     /** Remembers how the row looks ([r]: where it is), to grow out of (or shrink back into). */
     private fun keep(r: RectF): Boolean {

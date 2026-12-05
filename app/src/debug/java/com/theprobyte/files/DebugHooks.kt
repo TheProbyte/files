@@ -72,6 +72,10 @@ object DebugHooks {
             "search_results" -> { val h = home(a); h.postDelayed({ h.demoSearch("2026") }, 600) }
             "search_none" -> { val h = home(a); h.postDelayed({ h.demoSearch("passport") }, 600) }
             "folder_search" -> { val f = folder("Documents"); f.postDelayed({ f.demoSearch("tax") }, 900) }
+            "photo" -> { val f = folder("DCIM/Camera"); f.postDelayed({ f.demoTap("IMG_20261128_143022.jpg") }, 1200) }
+            "photo_next" -> { val f = folder("DCIM/Camera"); f.postDelayed({ f.demoTap("IMG_20261128_143022.jpg"); f.postDelayed({ (a.top() as? PreviewScreen)?.demoNext() }, 1500) }, 1200) }
+            "pdf" -> { val f = folder("Download"); f.postDelayed({ f.demoTap("Lease 2026 signed.pdf") }, 1200) }
+            "text" -> { val f = folder("Documents"); f.postDelayed({ f.demoTap("Budget.csv") }, 1200) }
             "picking_bin" -> { val f = folder("Download"); f.postDelayed({ f.demoPick("Holiday photos.zip", "pixel-factory-image.zip") }, 900) }
             "phone" -> { val h = home(a); h.postDelayed({ h.demoPhone() }, 500) }
             "downloads" -> folder("Download")

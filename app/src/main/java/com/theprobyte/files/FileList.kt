@@ -26,6 +26,8 @@ import kotlin.math.hypot
 class FileList(ctx: Context) : View(ctx) {
     private val d = resources.displayMetrics.density
     private var items: List<Item> = emptyList()
+    /** What it shows, in order. */
+    val shown: List<Item> get() = items
     private val index = HashMap<String, Int>()
 
     /** The files picked (while selecting): each one's tile shows a check, its row a faint light. */

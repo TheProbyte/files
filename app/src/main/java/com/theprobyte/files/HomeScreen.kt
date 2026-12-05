@@ -109,7 +109,7 @@ class HomeScreen(host: MainActivity) : Screen(host), Opener {
         downHead.setOnClickListener { Buzz.buzz(it, Buzz.Kind.TICK); openFolder(downloads, Ui.rectIn(downHead, this)) }
         col.addView(downHead, Ui.lp(top = (14 * d).toInt(), bottom = (2 * d).toInt()))
         downList.frame = this
-        downList.onOpen = { it, r -> if (it.dir) openFolder(it.file, r) else Outside.open(host, it.file) }
+        downList.onOpen = { it, r -> if (it.dir) openFolder(it.file, r) else Preview.open(host, it, r, downList.shown) }
         col.addView(downList, Ui.lp())
 
         val row = FrameLayout(context)
@@ -160,7 +160,7 @@ class HomeScreen(host: MainActivity) : Screen(host), Opener {
             recentRow.removeAllViews()
             recentTiles.clear()
             for (it in keep) {
-                val t = RecentTile(context, it) { v -> Outside.open(host, it.file) }
+                val t = RecentTile(context, it) { v -> Preview.open(host, it, Ui.rectIn(v, this), keep) }
                 recentTiles[it.path] = t
                 recentRow.addView(t, LinearLayout.LayoutParams((84 * d).toInt(), Ui.WRAP))
             }
@@ -206,7 +206,7 @@ class HomeScreen(host: MainActivity) : Screen(host), Opener {
         key == SearchScreen.keyFor(Folders.root, null) -> searchButton
         key.startsWith(KIND) -> kindTiles[Kind.valueOf(key.removePrefix(KIND))]
         key == downloads.path -> downHead
-        else -> pinChips[key]
+        else -> pinChips[key] ?: recentTiles[key]
     }
 
     override fun spotOf(key: String): RectF? {

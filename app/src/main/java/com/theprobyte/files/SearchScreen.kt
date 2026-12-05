@@ -153,7 +153,10 @@ class SearchScreen(host: MainActivity, val within: File, val kind: Kind?, from: 
         }
     }
 
+    private var shownNow: List<Item> = emptyList()
+
     private fun show(items: List<Item>, none: String?) {
+        shownNow = items
         val nothing = items.isEmpty()
         list.set(items, grid = false, cascade = false)
         list.visibility = if (nothing) View.GONE else View.VISIBLE
@@ -164,7 +167,7 @@ class SearchScreen(host: MainActivity, val within: File, val kind: Kind?, from: 
     private fun open(it: Item, r: RectF) {
         host.hideKeyboard()
         if (it.dir) host.push(FolderScreen(host, it.file, r))
-        else Outside.open(host, it.file)
+        else Preview.open(host, it, r, shownNow)
     }
 
     // ---- Growing out of (and back into) a line ----
