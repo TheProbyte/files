@@ -275,7 +275,7 @@ class PreviewScreen(host: MainActivity, list: List<Item>, start: Int, from: Rect
             val far = bottom < y0 - 3 * h || top > y0 + 4 * h
             if (close && p.bitmap == null && !p.asked && p.width > 0) {
                 p.asked = true
-                doc.render(p.index, min(p.width, 1600)) { b -> p.asked = false; if (pages.contains(p)) { p.bitmap = b; p.invalidate() } else b?.recycle() }
+                doc.render(p.index, min(p.width, 1600)) { b -> p.asked = false; if (pages.contains(p)) p.arrive(b) else b?.recycle() }
             } else if (far && p.bitmap != null) {
                 p.bitmap?.recycle(); p.bitmap = null; p.invalidate()
             }
@@ -360,8 +360,21 @@ class PdfPage(ctx: Context, val index: Int, private val aspect: Float) : View(ct
     private val pic = Paint(Paint.FILTER_BITMAP_FLAG)
     private val r = RectF()
     private val clip = android.graphics.Path()
+    private val number = "Page ${index + 1}"
+    private val fade = Motion.text(1f)
+    private var fadeRun: Motion.Runner? = null
 
     init { contentDescription = "Page ${index + 1}" }
+
+    /** The page, drawn: it fades in over the paper and its number, rather than popping in. */
+    fun arrive(b: Bitmap?) {
+        bitmap = b
+        fadeRun?.cancel()
+        if (b == null || !Motion.on || !isShown) { fade.snap(1f); invalidate(); return }
+        fade.snap(0f)
+        fade.to(1f)
+        fadeRun = Motion.run(this, fade, { invalidate() })
+    }
 
     override fun onMeasure(w: Int, h: Int) {
         val width = MeasureSpec.getSize(w)
@@ -379,8 +392,9 @@ class PdfPage(ctx: Context, val index: Int, private val aspect: Float) : View(ct
         c.clipPath(clip)
         c.drawRect(r, paper)
         val b = bitmap
-        if (b != null && !b.isRecycled) c.drawBitmap(b, null, r, pic)
-        else c.drawText("Page ${index + 1}", r.centerX(), r.centerY(), words)
+        val k = if (b != null && !b.isRecycled) fade.value.coerceIn(0f, 1f) else 0f
+        if (k < 1f) { words.alpha = (255 * (1f - k)).toInt(); c.drawText(number, r.centerX(), r.centerY(), words) }
+        if (b != null && k > 0f) { pic.alpha = (255 * k).toInt(); c.drawBitmap(b, null, r, pic) }
         c.restore()
     }
 }
