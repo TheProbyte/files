@@ -116,7 +116,8 @@ object SettingsUi {
         Buzz.buzz(v, Buzz.Kind.SOFT)
     }
 
-    fun ago(t: Long): String = if (t <= 0L) "never" else android.text.format.DateUtils.getRelativeTimeSpanString(t).toString().lowercase()
+    /** "3 days ago", "today, 3:06 PM": Crate's own date words (Android's relative ones load a moment late, the first time). */
+    fun ago(t: Long): String = if (t <= 0L) "never" else Ago.say(t)
 }
 
 /** A line drawing from [Glyphs], in one colour, for a Settings tile. */
