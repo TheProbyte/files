@@ -220,7 +220,7 @@ class UndoPill(ctx: Context) : TextView(ctx) {
                 dragging = false
                 val fast = 900 * d
                 val away = kotlin.math.abs(translationX) > width * 0.33f || kotlin.math.abs(vx) > fast || translationY > height * 0.9f || vy > fast
-                if (away) flyOff(if (kotlin.math.abs(translationX) > translationY || kotlin.math.abs(vx) > vy) (if (translationX + vx * 0.1f >= 0f) 1 else -1) else 0)
+                if (away) flyOff(if (kotlin.math.abs(translationX) > translationY || kotlin.math.abs(vx) > vy) (if (translationX + vx * 0.1f >= 0f) 1 else -1) else 0, vx, vy)
                 else settleBack()
             }
         }
@@ -228,7 +228,7 @@ class UndoPill(ctx: Context) : TextView(ctx) {
     }
 
     /** Off the side it was flicked to ([dir] -1 or 1), or down (0), then gone; nothing is undone. */
-    private fun flyOff(dir: Int) {
+    private fun flyOff(dir: Int, vx: Float = 0f, vy: Float = 0f) {
         if (progressK >= 0f) progressAway = true
         progressK = -1f
         onUndo = null
@@ -237,6 +237,10 @@ class UndoPill(ctx: Context) : TextView(ctx) {
         val x1 = if (dir == 0) x0 else dir * (width + 40 * d)
         val y1 = if (dir == 0) y0 + height * 2.5f else y0
         val s = Motion.leave(0f)
+        // It carries on at the finger's speed the way it was flicked, rather than stopping and starting again.
+        val far = if (dir == 0) y1 - y0 else x1 - x0
+        val speed = if (dir == 0) vy else vx
+        if (kotlin.math.abs(far) > 1f) s.snap(0f, (speed / far).coerceIn(0f, 12f))
         s.to(1f)
         slider?.cancel()
         slider = Motion.run(this, s, { k ->
