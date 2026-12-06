@@ -571,8 +571,9 @@ open class SpringScroll(ctx: Context) : ScrollView(ctx) {
                     val r = restAt()
                     val keep = when {
                         r <= 0f || e.actionMasked == MotionEvent.ACTION_CANCEL && rest == 0f -> false
-                        // Lowered, a tap on the space above puts it back.
-                        rest > 0f -> moved && over > r * 0.6f
+                        // Lowered, a tap on the space above puts it back, and so does any real push up: a page
+                        // left lowered keeps its end under the dock, so a short push mustn't spring it down again.
+                        rest > 0f -> moved && over > r - minOf(r * 0.12f, 28 * d)
                         else -> over > keepAt(r)
                     }
                     if (keep != (rest > 0f)) { rest = if (keep) r else 0f; onRest?.invoke(keep); if (keep) Buzz.buzz(this, Buzz.Kind.SOFT) }
