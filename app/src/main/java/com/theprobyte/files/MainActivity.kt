@@ -460,6 +460,9 @@ open class MainActivity : Activity() {
         below.onShown()
     }
 
+    /** For CI's tour (debug builds): Back, exactly as the gesture's end does it. */
+    fun demoBack() = backCallback.onBackInvoked()
+
     /** Back down the stack to the first screen that passes [test]. */
     fun popTo(test: (Screen) -> Boolean) {
         while (stack.size > 1 && !test(stack.last())) {

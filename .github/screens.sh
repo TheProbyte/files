@@ -79,9 +79,21 @@ echo "shot first_open"
 "$A" shell am start -n $P/.MainActivity --es shot home > /dev/null
 sleep 6
 
+# The tour: everything opened and closed in turn at normal animation speed, the main thread timed per frame
+# (tour.txt). Started by hand with shots "tour", it's all that runs.
+tour() {
+  alive tour
+  wake
+  for k in window_animation_scale transition_animation_scale animator_duration_scale; do "$A" shell settings put global "$k" 1; done
+  "$A" shell am start -n $P/.MainActivity --es shot tour > /dev/null
+  for i in $(seq 1 90); do sleep 2; "$A" logcat -d -s CrateTour | grep -q "tour done" && break; done
+  "$A" logcat -d -s CrateTour:I | sed 's/^.*CrateTour: //' > "$OUT/tour.txt" || true
+  cat "$OUT/tour.txt"
+}
+
 # Only the screens asked for (SHOTS="home menu"), each given the longest wait any needs.
 if [ -n "${SHOTS:-}" ]; then
-  for s in $SHOTS; do shot "$s" 6; done
+  for s in $SHOTS; do if [ "$s" = tour ]; then tour; else shot "$s" 6; fi; done
   crashes
   exit 0
 fi
@@ -167,6 +179,7 @@ measure() {
     "$A" shell dumpsys gfxinfo $P | grep -E "Total frames rendered|Janky frames|percentile" | head -8
   } >> "$OUT/frames.txt"
 }
+tour
 open_settings() { "$A" shell am start -n $P/.MainActivity --es shot settings > /dev/null; sleep 3; }
 measure settings_open open_settings
 # A folder growing out of its row, over the Phone folder.

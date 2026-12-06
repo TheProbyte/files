@@ -55,6 +55,8 @@ object DebugHooks {
         when (shot) {
             // The real first open: whatever Crate shows by itself (the welcome, before All files access).
             "first_open" -> {}
+            // Every kind of thing opened and closed in turn, the main thread timed throughout (Tour.kt).
+            "tour" -> Tour.run(a) { home(a) }
             "welcome" -> { a.hideKeyboard(); a.replaceAll(WelcomeScreen(a)) }
             "home", "wall" -> home(a)
             "menu" -> { val h = home(a); h.postDelayed({ h.demoMenu() }, 600) }
