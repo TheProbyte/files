@@ -125,6 +125,16 @@ for s in tidy tidy_end tidy_keep photo_hold; do
   mv "$OUT/$s.png" "$OUT/big_$s.png" || true
   [ -f "$OUT/$s.keep" ] && mv "$OUT/$s.keep" "$OUT/$s.png"
 done
+# As on a Pixel: gesture navigation, and Tidy up flicked to its end with a finger (not scrolled by code).
+"$A" shell cmd overlay enable com.android.internal.systemui.navbar.gestural || true
+sleep 4
+"$A" shell am start -n $P/.MainActivity --es shot tidy > /dev/null
+sleep 8
+for i in 1 2 3 4; do "$A" shell input swipe 670 2300 670 500 150; sleep 1; done
+sleep 2
+timeout 30 "$A" exec-out screencap -p > "$OUT/big_tidy_flung.png"; echo "shot big_tidy_flung"
+"$A" shell cmd overlay disable com.android.internal.systemui.navbar.gestural || true
+"$A" shell cmd overlay enable com.android.internal.systemui.navbar.threebutton || true
 "$A" shell wm size reset || true
 "$A" shell wm density reset || true
 "$A" shell settings put system font_scale 1.0 || true
