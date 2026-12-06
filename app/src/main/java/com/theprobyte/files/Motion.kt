@@ -111,22 +111,59 @@ object Motion {
         }
     }
 
+    /** Words on their way out, and what they'll say once they're gone. */
+    private class Telling(var change: (() -> Unit)?) { var run: Runner? = null }
+    private val telling = java.util.WeakHashMap<View, Telling>()
+
     /**
      * Words changing in place ([change] sets them): they dip out quickly and come back as the new ones, rather
-     * than popping. A change while one is under way just changes them.
+     * than popping. A change while one is under way just changes them: still on their way out, they come back
+     * saying the newest; already coming back, they carry on from where they are.
      */
     fun retell(views: List<View>, change: () -> Unit) {
-        if (!on || views.none { it.isShown }) { change(); return }
-        for (v in views) v.animate().cancel()
-        val s = leave(1f)
-        s.to(0f)
-        val first = views[0]
-        run(first, s, { k -> for (v in views) v.alpha = k.coerceIn(0f, 1f) }) {
+        val first = views.firstOrNull()
+        if (first == null || !on || views.none { it.isShown }) {
+            if (first != null) told(first, views)
             change()
+            return
+        }
+        val t = telling[first]
+        if (t != null) {
+            // Still going out: both changes are made when they're gone, in the order they were asked for.
+            val before = t.change
+            if (before != null) t.change = { before(); change() } else change()
+            return
+        }
+        for (v in views) v.animate().cancel()
+        val now = Telling(change)
+        telling[first] = now
+        // Taken off the screen part way: the words are simply the new ones, in full.
+        val gone = object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) {}
+            override fun onViewDetachedFromWindow(v: View) { v.removeOnAttachStateChangeListener(this); told(v, views) }
+        }
+        first.addOnAttachStateChangeListener(gone)
+        val s = leave(first.alpha)
+        s.to(0f)
+        now.run = run(first, s, { k -> for (v in views) v.alpha = k.coerceIn(0f, 1f) }) {
+            now.change?.invoke()
+            now.change = null
             val b = text(0f)
             b.to(1f)
-            run(first, b, { k -> for (v in views) v.alpha = k.coerceIn(0f, 1f) })
+            now.run = run(first, b, { k -> for (v in views) v.alpha = k.coerceIn(0f, 1f) }) {
+                first.removeOnAttachStateChangeListener(gone)
+                telling.remove(first)
+            }
         }
+    }
+
+    /** Ends a [retell] under way on [first] at once: the words changed and showing in full. */
+    private fun told(first: View, views: List<View>) {
+        val t = telling.remove(first) ?: return
+        t.run?.cancel()
+        t.change?.invoke()
+        t.change = null
+        for (v in views) v.alpha = 1f
     }
 
     /** [v] shown or hidden at once, with what [show] remembers about it put right too (so the next show fades). */
