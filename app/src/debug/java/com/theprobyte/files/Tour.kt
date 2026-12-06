@@ -84,6 +84,10 @@ object Tour {
         thread?.quitSafely()
     }
 
+    private var gcAt: Triple<String, Long, Long>? = null
+    private fun gcCount() = android.os.Debug.getRuntimeStat("art.gc.gc-count")?.toLongOrNull() ?: 0L
+    private fun gcMs() = android.os.Debug.getRuntimeStat("art.gc.blocking-gc-time")?.toLongOrNull() ?: 0L
+
     /** One step: [name] while [act] runs and for [ms] after. */
     private class Step(val name: String, val ms: Long, val act: (MainActivity) -> Unit)
 
@@ -129,6 +133,9 @@ object Tour {
         fun next() {
             if (i >= steps.size) { report(a); return }
             val s = steps[i++]
+            // Garbage collection the step waited on (the debug build makes plenty): said apart from Crate's own time.
+            gcAt?.let { (name, n0, t0) -> val n = gcCount() - n0; val t = gcMs() - t0; if (n > 0) synchronized(lock) { stat(name).slow.add("gc: $n, $t ms blocking") } }
+            gcAt = Triple(s.name, gcCount(), gcMs())
             step = s.name
             try { s.act(a) } catch (e: Exception) { Log.w(TAG, "step ${s.name}: $e") }
             h.postDelayed({ next() }, s.ms)

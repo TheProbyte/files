@@ -249,7 +249,7 @@ class Page(ctx: Context, bottomAlign: Boolean = true) : FrameLayout(ctx) {
         }
         contentNode.setPosition(0, 0, width, height)
         val rc = contentNode.beginRecording()
-        drawChild(rc, scroll, drawingTime)
+        Perf.time({ "page content" }) { drawChild(rc, scroll, drawingTime) }
         contentNode.endRecording()
         c.drawRenderNode(contentNode)
         // (No separate shadow above the dock: one eased fade, starting at its top edge, so there's no line.)
@@ -257,7 +257,7 @@ class Page(ctx: Context, bottomAlign: Boolean = true) : FrameLayout(ctx) {
         frostNode.setPosition(0, y, width, height)
         val moved = findShapes(dockTop - y)
         // Made once (it doesn't depend on where the dock is, so the keyboard sliding never rebuilds it); again only when a button moves.
-        if (frostFor < 0 || moved) { frostFor = 1; frostNode.setRenderEffect(frostEffect()) }
+        if (frostFor < 0 || moved) Perf.time({ "page frost made" }) { frostFor = 1; frostNode.setRenderEffect(frostEffect()) }
         val fc = frostNode.beginRecording()
         fc.drawColor(bg())
         fc.translate(0f, -y.toFloat())
@@ -266,7 +266,7 @@ class Page(ctx: Context, bottomAlign: Boolean = true) : FrameLayout(ctx) {
         c.drawRenderNode(frostNode)
 
         for (i in 0 until childCount) getChildAt(i).let { v -> if (v !== scroll && v !== dock) drawChild(c, v, drawingTime) }
-        drawChild(c, dock, drawingTime)
+        Perf.time({ "page dock" }) { drawChild(c, dock, drawingTime) }
     }
 }
 
