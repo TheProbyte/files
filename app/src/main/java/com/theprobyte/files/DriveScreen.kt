@@ -285,7 +285,9 @@ class DriveScreen(host: MainActivity, private val id: String = "root", private v
 
     // ---- Growing out of (and back into) a row ----
 
-    private fun row(key: String) = looking?.takeIf { it.first == key }?.second ?: key
+    // A folder in here opens keyed "drive:<id>"; its row is "/drive/<id>". A file looked at is keyed by its downloaded copy.
+    private fun row(key: String) = looking?.takeIf { it.first == key }?.second
+        ?: if (key.startsWith("drive:")) pathOf(key.removePrefix("drive:")) else key
     override fun spotOf(key: String): RectF? = list.spotOf(row(key))
     override fun drawSpot(key: String, c: Canvas): Boolean = list.drawRowOf(row(key), c)
     override fun lift(key: String?) { list.lifted = key?.let { row(it) } }
