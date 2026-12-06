@@ -350,9 +350,13 @@ class VideoScreen(host: MainActivity, list: List<Item>, start: Int, from: RectF?
         scrub.at = 0f
         playButton.glyph = Glyphs.G.PAUSE; playButton.contentDescription = "Pause"; playButton.invalidate()
         said()
-        // Laid out now, not next frame: its first frame in the old one's shape for a frame was the pop.
+        // Laid out and placed now, not next frame. layout() alone skipped onLayout (nothing was measured), so for a
+        // frame the side picture stayed where the video now is: black when it had no picture yet, later the video
+        // before or after it. Measured, laid out, and the side pictures moved back out of sight at once.
         stage.requestLayout()
+        stage.measure(MeasureSpec.makeMeasureSpec(stage.width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(stage.height, MeasureSpec.EXACTLY))
         stage.layout(stage.left, stage.top, stage.right, stage.bottom)
+        place()
         make()
         frameNear()
     }
