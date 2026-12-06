@@ -116,8 +116,18 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
         val k = kind
         if (k != null) {
             // A kind: every one on the phone, from Android's index (as it was a moment ago at once, then fresh).
-            Library.last?.let { if (!loaded) shown(Folders.Listing(Order.sort(it.shelf(k).items, prefs.sort), true, 0), cascade) }
-            Library.refresh(context) { s -> if (g == looks && (isAttachedToWindow || !loaded)) shown(Folders.Listing(Order.sort(s.shelf(k).items, prefs.sort), true, 0), cascade && !loaded) }
+            // Sorted away from the main thread: only lists already in order are shown, and a fresh one that's
+            // the same as what's showing changes nothing (it often lands while the screen is still growing).
+            val by = prefs.sort
+            Library.last?.sortedNow(k, by)?.let { if (!loaded) shown(Folders.Listing(it, true, 0), cascade) }
+            Library.refresh(context) { s ->
+                val show = { items: List<Item> ->
+                    val l = Folders.Listing(items, true, 0)
+                    val now = showing
+                    if (g == looks && (isAttachedToWindow || !loaded) && (now == null || !Folders.same(now, l))) shown(l, cascade && !loaded)
+                }
+                s.sortedNow(k, by)?.let(show) ?: Jobs.read({ s.sorted(k, by) }, show)
+            }
             return
         }
         // As it looked last time at once (so it grows open already filled in), then as it is now.

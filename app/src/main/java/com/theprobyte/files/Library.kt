@@ -21,6 +21,14 @@ object Library {
 
     class Snapshot(val shelves: Map<Kind, Shelf>, val recent: List<Item>, val at: Long) {
         fun shelf(k: Kind) = shelves[k] ?: Shelf(k, emptyList())
+
+        // A kind's files in a sort's order, worked out once, away from the main thread (thousands of photos
+        // sorted while a screen grows open would stop it for a moment).
+        private val sorted = java.util.concurrent.ConcurrentHashMap<String, List<Item>>()
+        /** [k] in [by]'s order if it's been worked out already, else null. */
+        fun sortedNow(k: Kind, by: Int): List<Item>? = sorted["${k.name}/$by"]
+        /** [k] in [by]'s order: off the main thread. */
+        fun sorted(k: Kind, by: Int): List<Item> = sorted.getOrPut("${k.name}/$by") { Order.sort(shelf(k).items, by) }
     }
 
     @Volatile var last: Snapshot? = null
@@ -38,6 +46,9 @@ object Library {
         val app = ctx.applicationContext
         pool.execute {
             val s = try { read(app) } catch (e: Exception) { last ?: Snapshot(emptyMap(), emptyList(), 0L) }
+            // Every kind ready in the order folders are shown in, so a kind opens already sorted.
+            val by = CrateApp.prefs(app).sort
+            for (k in s.shelves.keys) s.sorted(k, by)
             main.post {
                 reading = false
                 last = s
