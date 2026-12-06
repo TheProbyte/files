@@ -156,7 +156,7 @@ class PreviewScreen(host: MainActivity, list: List<Item>, start: Int, from: Rect
         val i = if (u >= 0.5f) from - (if (k > 0f) 1 else -1) else from
         if (i != told && i in items.indices) said(i)
         val a = Swipes.fade(u)
-        for (v in listOf(trail, title, meta)) v.alpha = a
+        trail.alpha = a; title.alpha = a; meta.alpha = a
     }
 
     // ---- Photos ----

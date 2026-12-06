@@ -94,6 +94,8 @@ class FileList(ctx: Context) : View(ctx) {
     private var names = arrayOfNulls<CharSequence>(0)
     private var subs = arrayOfNulls<CharSequence>(0)
     private var dateWords = arrayOfNulls<String>(0)
+    // Each file's ending as the grid writes it under a glyph ("PDF"), worked out once too.
+    private var endings = arrayOfNulls<String>(0)
     private var cachedWidth = -1
 
     /** Tapped: the file, and where its row is on the screen (for a folder to grow out of). */
@@ -121,15 +123,19 @@ class FileList(ctx: Context) : View(ctx) {
     private fun stepPicks() {
         if (pickAnim.isEmpty() && thumbAt.isEmpty()) return
         val now = clock.nowMs
-        for ((m, ms) in listOf(pickAnim to PICK_MS, thumbAt to 220f)) {
-            val it = m.entries.iterator()
-            while (it.hasNext()) {
-                val (p, at) = it.next()
-                redrawItemQuiet(p)
-                if (now - at > ms) it.remove()
-            }
-        }
+        stepOld(pickAnim, PICK_MS, now)
+        stepOld(thumbAt, 220f, now)
         postInvalidateOnAnimation()
+    }
+
+    /** Each row in [m] is drawn again, and forgotten once its [ms] are up. */
+    private fun stepOld(m: HashMap<String, Long>, ms: Float, now: Long) {
+        val it = m.entries.iterator()
+        while (it.hasNext()) {
+            val e = it.next()
+            redrawItemQuiet(e.key)
+            if (now - e.value > ms) it.remove()
+        }
     }
     private val thumbAt = HashMap<String, Long>()
     /** Drawing rows ahead of the screen in an idle moment: their pictures are asked for after the screen's. */
@@ -192,6 +198,7 @@ class FileList(ctx: Context) : View(ctx) {
         names = arrayOfNulls(list.size)
         subs = arrayOfNulls(list.size)
         dateWords = arrayOfNulls(list.size)
+        endings = arrayOfNulls(list.size)
         for (n in blocks) n?.discardDisplayList()
         blocks = arrayOfNulls((lines + BLOCK - 1) / BLOCK)
         blockOk = BooleanArray(blocks.size)
@@ -594,7 +601,8 @@ class FileList(ctx: Context) : View(ctx) {
         Glyphs.draw(c, it.kind.glyph, r.centerX(), r.centerY(), r.width() * (if (grid) 0.36f else 0.5f), inkPaint)
         if (grid && !it.dir) {
             // In the grid, a file with no picture says what it is: its ending, small, under the glyph.
-            val ext = Kind.ext(it.name).uppercase().take(5)
+            val i = index[it.path] ?: -1
+            val ext = endings.getOrNull(i) ?: Kind.ext(it.name).uppercase().take(5).also { e -> if (i in endings.indices) endings[i] = e }
             if (ext.isNotEmpty()) {
                 subPaint.textAlign = Paint.Align.CENTER
                 subPaint.textSize = 10.5f * d
@@ -866,13 +874,17 @@ class FileList(ctx: Context) : View(ctx) {
         val e = k * k * (3f - 2f * k)
         val sCur = if (zoomOut) 1f - 0.25f * k else 1f + 0.33f * k
         val sAlt = if (zoomOut) 1.33f - 0.33f * k else 0.75f + 0.25f * k
-        for ((n, sc, a) in listOf(Triple(cur, sCur, 1f - e), Triple(alt, sAlt, e))) {
-            n.setPivotX(fx); n.setPivotY(fy)
-            n.setScaleX(sc); n.setScaleY(sc)
-            n.setAlpha(a)
-            if (a > 0.003f) c.drawRenderNode(n)
-        }
+        pinchLayer(c, cur, sCur, 1f - e)
+        pinchLayer(c, alt, sAlt, e)
         stepPicks()
+    }
+
+    /** One of the two layouts, sized about the fingers and as faint as it is just now. */
+    private fun pinchLayer(c: Canvas, n: android.graphics.RenderNode, scale: Float, alpha: Float) {
+        n.setPivotX(fx); n.setPivotY(fy)
+        n.setScaleX(scale); n.setScaleY(scale)
+        n.setAlpha(alpha)
+        if (alpha > 0.003f) c.drawRenderNode(n)
     }
 
     /** Let go: on to the other layout ([to] 1) or back to this one (0), gliding. */
