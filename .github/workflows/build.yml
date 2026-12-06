@@ -50,6 +50,9 @@ jobs:
       # Gradle checks every download against gradle/verification-metadata.xml, and itself against
       # distributionSha256Sum. Fonts are in the repo (assets/fonts), not fetched.
       - name: Build (unsigned release, and a debug build for screenshots)
+        env:
+          # Google Drive's sign-in client: a plain Actions variable (not a secret; it's in the app anyway).
+          DRIVE_CLIENT_ID: ${{ vars.DRIVE_CLIENT_ID }}
         run: ./gradlew --no-daemon assembleRelease assembleDebug || { sleep 30; ./gradlew --no-daemon assembleRelease assembleDebug; }
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -108,6 +111,8 @@ jobs:
             -no-snapshot -camera-back none -camera-front none > emulator.log 2>&1 &
 
       - name: Build the debug app (while the emulator boots)
+        env:
+          DRIVE_CLIENT_ID: ${{ vars.DRIVE_CLIENT_ID }}
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" > /dev/null
           chmod +x gradlew

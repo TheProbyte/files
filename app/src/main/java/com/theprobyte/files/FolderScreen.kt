@@ -314,6 +314,7 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
             MenuPop.Row("Pick", Glyphs.G.CHECK) { startPick(it) },
             MenuPop.Row("Copy", Glyphs.G.COPY) { carry(listOf(f), move = false) },
             MenuPop.Row("Move", Glyphs.G.CUT) { carry(listOf(f), move = true) },
+            if (Drive.signedIn(context)) MenuPop.Row("Copy to Drive", Glyphs.G.CLOUD) { toDrive(listOf(f)) } else null,
             MenuPop.Row("Rename", Glyphs.G.RENAME) { rename(it) },
             MenuPop.Row("Details", Glyphs.G.FILE) { details(it) },
             if (Zips.canOpen(it.name)) null else MenuPop.Row("Zip", Glyphs.G.ZIP) { zipUp(listOf(f)) },
@@ -469,6 +470,7 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
                 else -> rows.add(MenuPop.Row("Duplicate", Glyphs.G.COPY) { endPick(); Jobs.transfer(host, listOf(f), dir, move = false) { load(cascade = false) } })
             }
         } else rows.add(MenuPop.Row("Rename all ${chosen.size}", Glyphs.G.RENAME, detail = "in order") { renameMany(chosen) })
+        if (Drive.signedIn(context)) rows.add(MenuPop.Row("Copy to Drive", Glyphs.G.CLOUD, detail = Jobs.count(files)) { toDrive(files) })
         val all = picks.size == items.size
         rows.add(MenuPop.Row(if (all) "Pick none" else "Pick all ${items.size}", Glyphs.G.CHECK, gap = rows.isNotEmpty()) { pickAll() })
         return showMenu(MenuPop(context, moreButton, rows, { host.note(it) }, { closed() }, tiles))
@@ -622,6 +624,15 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
         host.undo.note(if (move) "Go to where they belong, then Move here" else "Go to where the copies go, then Copy here", 3200L)
     }
 
+    /** Copy to Drive: carried into Drive, which opens to choose where ("Copy 3 here"). Nothing goes up until then. */
+    private fun toDrive(files: List<File>) {
+        if (files.isEmpty()) return
+        Carry.start(files, move = false)
+        endPick()
+        host.push(DriveScreen(host, from = null))
+        host.undo.note("Open the Drive folder they go in, then Copy here", 3200L)
+    }
+
     private fun putHere() {
         if (!Carry.on) return
         val files = Carry.files
@@ -685,6 +696,7 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
         val r = list.spotOf(it.path)
         if (r != null) open(it, r) else if (!it.dir) Preview.open(host, it, null, items)
     }
+    fun demoToDrive(vararg names: String) { toDrive(items.filter { it.name in names }.map { it.file }) }
     fun demoUnzip(name: String) { Jobs.unzip(host, File(dir, name)) { load(cascade = false) } }
     fun demoSearch(q: String) {
         openSearch()

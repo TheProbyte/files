@@ -24,7 +24,7 @@ object Glyphs {
         CHECKLIST, IMAGE, MIC, BELL, PALETTE, PIN, PIN_FILLED, ARCHIVE, UNARCHIVE, LABEL, SHARE, PLAY, PAUSE, STOP, GRID, ROWS,
         TEXT, CAMERA, DOWNLOAD, CLOCK, ROTATE, CROP, UNDO, REDO, PEN, ERASER, LAYERS, WIDTH, BRUSH, LASSO, LOCK_OPEN, FIND, HISTORY, QUOTE, HEADING, RULE, UNTICK,
         TRIM, SORT, GRIP, CALENDAR, PANEL, OPEN, MENU, SPARKLE,
-        CRATE, PHONE, VIDEO, MUSIC, APK, ZIP, FILE, SD, USB, HIDDEN, CUT, RENAME, UP, PIE }
+        CRATE, PHONE, VIDEO, MUSIC, APK, ZIP, FILE, SD, USB, HIDDEN, CUT, RENAME, UP, PIE, CLOUD }
 
     private val path = Path()
     private val r = RectF()
@@ -39,7 +39,7 @@ object Glyphs {
         G.PIN_FILLED -> "Unpin"; G.ARCHIVE -> "Archive"; G.UNARCHIVE -> "Unarchive"; G.SHARE -> "Share"; G.COPY -> "Copy"
         G.ROTATE -> "Turn"; G.CROP -> "Crop"; G.ERASER -> "Eraser"; G.PEN -> "Pen"; G.LASSO -> "Lasso"; G.WIDTH -> "Pen size"
         G.FIND -> "Find"; G.HISTORY -> "Versions"; G.LOCK -> "Lock"; G.LOCK_OPEN -> "Unlock"; G.RESTORE -> "Bring back"
-        G.DOWNLOAD -> "Save"; G.CALENDAR -> "Calendar"; G.TRIM -> "Trim"; G.SORT -> "Sort"; G.PANEL -> "More"; G.VIDEO -> "Videos"; G.MUSIC -> "Audio"; G.APK -> "Apps"; G.ZIP -> "Archives"; G.FILE -> "File"; G.SD -> "SD card"; G.USB -> "USB"; G.HIDDEN -> "Hidden files"; G.CUT -> "Move"; G.RENAME -> "Rename"; G.UP -> "Up"; G.PIE -> "Room"
+        G.DOWNLOAD -> "Save"; G.CALENDAR -> "Calendar"; G.TRIM -> "Trim"; G.SORT -> "Sort"; G.PANEL -> "More"; G.VIDEO -> "Videos"; G.MUSIC -> "Audio"; G.APK -> "Apps"; G.ZIP -> "Archives"; G.FILE -> "File"; G.SD -> "SD card"; G.USB -> "USB"; G.HIDDEN -> "Hidden files"; G.CUT -> "Move"; G.RENAME -> "Rename"; G.UP -> "Up"; G.PIE -> "Room"; G.CLOUD -> "Google Drive"
         G.OPEN -> "Open"; G.SPARKLE -> "Clean up"; G.GRID -> "Grid"; G.ROWS -> "Lines"; G.CLOCK -> "Time"
         else -> g.name.lowercase().replace('_', ' ').replaceFirstChar { it.uppercase() }
     }
@@ -343,6 +343,9 @@ object Glyphs {
                 r.set(x(5f), y(3f), x(21f), y(19f)); c.drawArc(r, 270f, 90f, false, p); line(13f, 11f, 13f, 3f); line(13f, 11f, 21f, 11f) }
             G.CUT -> { circle(7f, 17.5f, 2.6f); circle(17f, 17.5f, 2.6f); line(8.6f, 15.4f, 16f, 4f); line(15.4f, 15.4f, 8f, 4f) }
             G.RENAME -> { rect(3f, 8f, 17f, 16f, 2.5f); line(7f, 12f, 11f, 12f); line(20f, 5f, 20f, 19f); line(18.5f, 5f, 21.5f, 5f); line(18.5f, 19f, 21.5f, 19f) }
+            G.CLOUD -> { path.reset(); path.moveTo(x(7f), y(18.5f)); path.quadTo(x(3f), y(18.5f), x(3.5f), y(14.8f)); path.quadTo(x(4f), y(11.5f), x(7.5f), y(11.8f))
+                path.quadTo(x(8.5f), y(6.5f), x(13f), y(6.8f)); path.quadTo(x(17f), y(7.2f), x(17.5f), y(11f)); path.quadTo(x(21f), y(11.8f), x(20.8f), y(15f))
+                path.quadTo(x(20.4f), y(18.5f), x(17.5f), y(18.5f)); path.close(); c.drawPath(path, p) }
             G.UP -> { line(12f, 19f, 12f, 5.5f); line(6.5f, 11f, 12f, 5.5f); line(12f, 5.5f, 17.5f, 11f) }
             G.RESTORE -> { r.set(x(4.5f), y(4.5f), x(19.5f), y(19.5f)); c.drawArc(r, 200f, 290f, false, p); line(4.5f, 6f, 5f, 10.5f); line(5f, 10.5f, 9.5f, 10f) }
         }

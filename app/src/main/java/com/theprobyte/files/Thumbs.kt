@@ -55,7 +55,7 @@ object Thumbs {
     private val madeAt = HashMap<String, Int>()
 
     /** Whether a file of this kind can have a picture. */
-    fun can(it: Item): Boolean = !it.dir && when (it.kind) {
+    fun can(it: Item): Boolean = !it.dir && !it.path.startsWith("/drive/") && when (it.kind) {
         Kind.PHOTO, Kind.VIDEO, Kind.AUDIO, Kind.APK -> true
         Kind.DOC -> Kind.ext(it.name) == "pdf"
         else -> false

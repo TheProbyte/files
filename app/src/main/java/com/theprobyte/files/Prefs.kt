@@ -77,6 +77,18 @@ class Prefs(ctx: Context) {
         get() = (sp.getString("wanted", "") ?: "").split('\n').filter { it.isNotEmpty() }.toSet()
         set(v) = sp.edit().putString("wanted", v.joinToString("\n")).apply()
 
+    /** Google Drive: what keeps Crate signed in (sealed with the phone's Keystore key, see Drive), whose Drive it is,
+     *  and a sign-in waiting for Google's answer. */
+    var driveSeal: String
+        get() = sp.getString("driveSeal", "") ?: ""
+        set(v) = sp.edit().putString("driveSeal", v).apply()
+    var driveEmail: String
+        get() = sp.getString("driveEmail", "") ?: ""
+        set(v) = sp.edit().putString("driveEmail", v).apply()
+    var drivePending: String
+        get() = sp.getString("drivePending", "") ?: ""
+        set(v) = sp.edit().putString("drivePending", v).commit().let { }
+
     /** Folders pinned to the home screen, in the order you pinned them (their paths). */
     var pinned: List<String>
         get() = (sp.getString("pinned", "") ?: "").split('\n').filter { it.isNotEmpty() }

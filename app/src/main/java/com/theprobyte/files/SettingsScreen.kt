@@ -20,6 +20,7 @@ enum class SettingsPage(val title: String) {
     LOOK("Look"),
     FEEL("Feel"),
     UPDATES("Updates"),
+    DRIVE("Google Drive"),
     HELP("Help"),
 }
 
@@ -35,6 +36,7 @@ object SettingsIndex {
         Entry(SettingsPage.LOOK, "frost", "Frosted dock", "frosted glass blur dock bottom bar"),
         Entry(SettingsPage.FEEL, "buzz", "Vibration", "haptics vibration buzz"),
         Entry(SettingsPage.UPDATES, "update", "Updates", "update new version release download install latest github"),
+        Entry(SettingsPage.DRIVE, "drive", "Google Drive", "google drive cloud sign in account backup upload online"),
         Entry(SettingsPage.HELP, "access", "All files access", "permission access files storage allow manage"),
         Entry(SettingsPage.HELP, "crash", "Crash log", "crash log error bug claude"),
         Entry(SettingsPage.HELP, "kept", "Kept from Tidy up", "tidy keep kept wanted suggest screenshots forget again"),
@@ -250,6 +252,7 @@ class SettingsScreen(host: MainActivity) : Screen(host) {
             SettingsUi.tile(context, Glyphs.G.SPARKLE, Retro.AVOCADO, "Feel", when (prefs.haptics) { 0 -> "Vibration off"; 2 -> "Stronger vibration"; else -> "One buzz" }) { open(SettingsPage.FEEL) },
             SettingsUi.tile(context, Glyphs.G.DOWNLOAD, Retro.MUSTARD, "Updates", if (Updater.found != null) "A new version is ready" else "From GitHub") { open(SettingsPage.UPDATES) },
             SettingsUi.tile(context, Glyphs.G.CODE, Retro.TEAL, "Help", "All files access, crash log") { open(SettingsPage.HELP) },
+            SettingsUi.tile(context, Glyphs.G.CLOUD, Retro.TEAL, "Google Drive", if (Drive.signedIn(context)) Drive.email(context).ifEmpty { "Signed in" } else "Not signed in") { open(SettingsPage.DRIVE) },
         )
         for (i in tiles.indices step 2) {
             val row = Ui.hbox(context)
@@ -324,6 +327,7 @@ class SettingsPageScreen(host: MainActivity, private val which: SettingsPage, pr
             SettingsPage.LOOK -> look()
             SettingsPage.FEEL -> feel()
             SettingsPage.UPDATES -> updates()
+            SettingsPage.DRIVE -> drive()
             SettingsPage.HELP -> help()
         }
     }
@@ -414,6 +418,42 @@ class SettingsPageScreen(host: MainActivity, private val which: SettingsPage, pr
         )
         list.addView(note("Updates come only from Crate's own page on GitHub, and Android checks each one is really Crate before it installs. " +
             "This is all Crate uses the internet for: it never sends your files anywhere, and they stay as they are."), Ui.lp())
+    }
+
+    // ---- Google Drive ----
+
+    private val driveChanged: () -> Unit = { if (isAttachedToWindow) build() }
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); if (which == SettingsPage.DRIVE) Drive.changed.add(driveChanged) }
+    override fun onDetachedFromWindow() { Drive.changed.remove(driveChanged); super.onDetachedFromWindow() }
+
+    private fun drive() {
+        val box = Ui.vbox(context)
+        box.setPadding(0, (14 * d).toInt(), 0, (14 * d).toInt())
+        val on = Drive.signedIn(context)
+        val ready = Drive.ready(context)
+        box.addView(Ui.text(context, when { on -> Drive.email(context).ifEmpty { "Signed in" }; else -> "Not signed in" }, 16f, Fonts.bodyMedium))
+        val said = Ui.text(context, when {
+            on -> "Your whole Drive is in Crate: on home, and wherever you copy files to it"
+            ready -> "Sign in to see your whole Drive in Crate"
+            else -> "This version can't sign in yet: it was made without Google's sign-in client"
+        }, 13.5f, Fonts.body, Retro.DIM)
+        box.addView(said, Ui.lp(top = (2 * d).toInt(), bottom = (12 * d).toInt()))
+        if (on) {
+            val room = Ui.text(context, "", 13.5f, Fonts.body, Retro.DIM).apply { fontFeatureSettings = "tnum" }
+            box.addView(room, Ui.lp(bottom = (12 * d).toInt()))
+            Drive.read(context, { Drive.about(context) }) { a, why ->
+                room.text = if (a != null && a.limit > 0) "${Sizes.words(a.used)} of ${Sizes.words(a.limit)} used" else why ?: ""
+            }
+            box.addView(Ui.button(context, "Open Drive", filled = true, glyph = Glyphs.G.CLOUD) { host.push(DriveScreen(host, from = null)) }, Ui.lp(h = (52 * d).toInt()))
+        } else if (ready) {
+            box.addView(Ui.button(context, "Sign in to Google Drive", filled = true, glyph = Glyphs.G.CLOUD) { Drive.signIn(host) }, Ui.lp(h = (52 * d).toInt()))
+        }
+        if (on) group(keep("drive", box), Ui.row(context, "Sign out", "Crate forgets the sign-in, and Google is told to stop letting it in",
+            Ui.button(context, "Sign out", accent = Retro.BRICK) { Drive.signOut(context); host.undo.note("Signed out of Drive", 2400L) }))
+        else group(keep("drive", box))
+        list.addView(note("Crate talks to Google only while you're in Drive here or a copy is going, and only to Google's own servers. " +
+            "It sends nothing from the phone except files you copy to Drive yourself (Copy to Drive, then Copy here), and their names. " +
+            "Signing in happens at Google, in a browser tab: Crate never sees your password, and what keeps it signed in is locked with a key in the phone's Keystore."), Ui.lp())
     }
 
     private fun sayUpdate() {

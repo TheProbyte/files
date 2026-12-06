@@ -155,11 +155,14 @@ class HomeScreen(host: MainActivity) : Screen(host), Opener {
     private val volumes = object : android.os.storage.StorageManager.StorageVolumeCallback() {
         override fun onStateChanged(v: android.os.storage.StorageVolume) { post { if (Folders.findDrives(context)) pins() } }
     }
+    private val driveChanged: () -> Unit = { pins() }
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        Drive.changed.add(driveChanged)
         context.getSystemService(android.os.storage.StorageManager::class.java)?.registerStorageVolumeCallback(context.mainExecutor, volumes)
     }
     override fun onDetachedFromWindow() {
+        Drive.changed.remove(driveChanged)
         context.getSystemService(android.os.storage.StorageManager::class.java)?.unregisterStorageVolumeCallback(volumes)
         super.onDetachedFromWindow()
     }
@@ -217,11 +220,19 @@ class HomeScreen(host: MainActivity) : Screen(host), Opener {
     private fun pins() {
         val drives = Folders.drives
         val pinned = prefs.pinned.filter { File(it).isDirectory }
-        val paths = drives.map { it.dir.path } + pinned.filter { p -> drives.none { it.dir.path == p } }
+        // Google Drive first, once you've signed in to it (Settings › Google Drive).
+        val cloud = if (Drive.signedIn(context)) listOf(DRIVE) else emptyList()
+        val paths = cloud + drives.map { it.dir.path } + pinned.filter { p -> drives.none { it.dir.path == p } }
         if (paths != pinChips.keys.toList()) {
             pinRow.removeAllViews()
             pinChips.clear()
             for (p in paths) {
+                if (p == DRIVE) {
+                    val c = Chip(context, "Google Drive", Glyphs.G.CLOUD, Retro.TEAL) { v -> host.push(DriveScreen(host, from = Ui.rectIn(v, this))) }
+                    pinChips[p] = c
+                    pinRow.addView(c, LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP).apply { rightMargin = (8 * d).toInt() })
+                    continue
+                }
                 val f = File(p)
                 val drive = Folders.driveAt(f)
                 val glyph = when { drive == null -> Glyphs.G.FOLDER; drive.usb -> Glyphs.G.USB; else -> Glyphs.G.SD }
@@ -232,6 +243,7 @@ class HomeScreen(host: MainActivity) : Screen(host), Opener {
         }
         // In capitals, as every heading on home is.
         pinLabel.text = when {
+            drives.isEmpty() && cloud.isNotEmpty() -> if (pinned.isEmpty()) "Drive" else "Drive and pinned"
             drives.isEmpty() -> "Pinned"
             pinned.isEmpty() -> if (drives.size == 1) "Drive" else "Drives"
             else -> "Drives and pinned"
@@ -331,6 +343,8 @@ class HomeScreen(host: MainActivity) : Screen(host), Opener {
     companion object {
         val PHONE: String get() = Folders.root.path
         const val KIND = "kind:"
+        /** Google Drive's chip (and the key its screen grows out of). */
+        val DRIVE = DriveScreen.keyOf("root")
     }
 }
 

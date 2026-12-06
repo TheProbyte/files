@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Crate can see every file on the phone, so the internet is for one thing only: updates (Updater asks
-  this repo's GitHub releases for a newer build and downloads it). It never sends a file anywhere.
+  Crate can see every file on the phone, so the internet is for two things only: updates (Updater asks
+  this repo's GitHub releases for a newer build and downloads it) and Google Drive once you sign in (Drive
+  and Google in Drive.kt: Google's own hosts only). It never sends a file you didn't copy to Drive yourself.
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
@@ -9,7 +10,7 @@
     <!-- All files access: Crate's whole job is your files (asked for kindly, on first open). -->
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
     <uses-permission android:name="android.permission.VIBRATE" />
-    <!-- Only for updates from Crate's own GitHub releases (Updater). -->
+    <!-- Updates from Crate's own GitHub releases (Updater), and Google Drive once you sign in (Drive). -->
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Tapping an app file (.apk) hands it to Android's installer, which asks you before anything is installed. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
@@ -41,7 +42,16 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- Google's sign-in coming back to Crate (Drive.finish checks it's the sign-in Crate started). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="${driveScheme}" />
+            </intent-filter>
         </activity>
+
+        <meta-data android:name="com.theprobyte.files.drive" android:value="${driveClient}" />
 
         <!-- How another app reads a file Crate opens or shares with it: read only, one file, only that app. -->
         <receiver android:name=".InstallReceiver" android:exported="false" />

@@ -250,6 +250,7 @@ open class MainActivity : Activity() {
             push(SettingsPageScreen(this, p), slide = false)
         }
         DebugHooks.handle(this, intent)
+        driveReturn(intent)
     }
 
     private var imeMoving = false
@@ -271,6 +272,16 @@ open class MainActivity : Activity() {
         super.onNewIntent(intent)
         setIntent(intent)
         DebugHooks.handle(this, intent)
+        driveReturn(intent)
+    }
+
+    /** Google's sign-in coming back (Settings › Google Drive started it). */
+    private fun driveReturn(i: Intent?) {
+        if (!Drive.isReturn(this, i)) return
+        val u = i?.data ?: return
+        // Read once: a later restart mustn't hand the same answer in again.
+        setIntent(Intent(Intent.ACTION_MAIN))
+        Drive.finish(this, u)
     }
 
     private val sayTrouble: (String) -> Unit = { msg -> undo.note(msg, 4000L) }
