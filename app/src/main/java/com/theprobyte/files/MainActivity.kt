@@ -451,7 +451,8 @@ open class MainActivity : Activity() {
             val remove = { if (!gone) { gone = true
                 Perf.time({ "remove " + top.javaClass.simpleName }) { stage.removeView(top) }
                 Perf.time({ "unfrost " + below.javaClass.simpleName }) { Motion.frost(below, 0f) }
-                if (stack.lastOrNull() === below) Perf.time({ "shown again " + below.javaClass.simpleName }) { below.onShown() } } }
+                // Its catching up waits for the frame that lands, so the last step of the way back is never held up.
+                stage.post { if (stack.lastOrNull() === below) Perf.time({ "shown again " + below.javaClass.simpleName }) { below.onShown() } } } }
             top.leave(remove)
             stage.postDelayed({ Perf.time({ "removed late " + top.javaClass.simpleName }) { remove() } }, (1500 * Motion.scale.coerceAtLeast(1f)).toLong())
             top.onLeaving()
