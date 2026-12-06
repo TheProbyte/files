@@ -41,6 +41,8 @@ object DebugHooks {
         p.showHidden = false
         val root = Folders.root
         Carry.stop()
+        // A made-up Google Drive for its own shots (nothing is asked of Google); signed out for the rest.
+        Drive.demo = shot.startsWith("gdrive") || shot == "settings_drive"
         // Two folders pinned to home, as a person might.
         p.pinned = listOf(java.io.File(root, "Documents/Taxes 2025").path, java.io.File(root, "DCIM/Camera").path)
         fun folder(path: String): FolderScreen {
@@ -87,6 +89,12 @@ object DebugHooks {
             "photo_next" -> { val f = folder("DCIM/Camera"); f.postDelayed({ f.demoTap("IMG_20261030_093344.jpg"); f.postDelayed({ (a.top() as? PreviewScreen)?.demoNext() }, 1500) }, 1200) }
             "pdf" -> { val f = folder("Download"); f.postDelayed({ f.demoTap("Lease 2026 signed.pdf") }, 1200) }
             "text" -> { val f = folder("Documents"); f.postDelayed({ f.demoTap("Budget.csv") }, 1200) }
+            "settings_drive" -> { home(a); a.push(SettingsScreen(a), slide = false); a.push(SettingsPageScreen(a, SettingsPage.DRIVE), slide = false) }
+            "gdrive_home" -> home(a)
+            "gdrive" -> { home(a); a.push(DriveScreen(a, from = null), slide = false) }
+            "gdrive_folder" -> { home(a); val s = DriveScreen(a, from = null); a.push(s, slide = false); s.whenLoaded({ s.postDelayed({ s.demoTap("Work") }, 400) }) }
+            "gdrive_menu" -> { home(a); val s = DriveScreen(a, from = null); a.push(s, slide = false); s.whenLoaded({ s.postDelayed({ s.demoHold("Lease.pdf") }, 500) }) }
+            "gdrive_carry" -> { val f = folder("Download"); f.postDelayed({ f.demoToDrive("Holiday photos.zip", "pixel-factory-image.zip") }, 900) }
             "drive_home" -> { Folders.findDrives(a); Folders.drives.firstOrNull()?.let { MadeUp.onDrive(it.dir) }; home(a) }
             "drive" -> {
                 Folders.findDrives(a)

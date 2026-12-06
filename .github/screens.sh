@@ -85,7 +85,7 @@ if [ -n "${SHOTS:-}" ]; then
   crashes
   exit 0
 fi
-for s in welcome home menu photos documents phone downloads camera_grid folder_menu file_menu trail new_folder empty nested picking pick_more rename_many pick_own sort_flip dates pinch_half pinch_grid carrying copied zip_menu zip_inside zip_photo unzipped search search_results search_none folder_search photo photo_next photo_hold photo_more pdf text trash trash_loading trash_menu scroll_bar room details show_in settings settings_search settings_look settings_feel settings_updates settings_help wall wall_look; do
+for s in welcome home menu photos documents phone downloads camera_grid folder_menu file_menu trail new_folder empty nested picking pick_more rename_many pick_own sort_flip dates pinch_half pinch_grid carrying copied zip_menu zip_inside zip_photo unzipped search search_results search_none folder_search photo photo_next photo_hold photo_more pdf text trash trash_loading trash_menu scroll_bar room details show_in settings settings_search settings_look settings_feel settings_updates settings_drive gdrive_home gdrive gdrive_folder gdrive_menu gdrive_carry settings_help wall wall_look; do
   shot "$s"
 done
 # Room's apps (made up: the emulator has none of its own), with and without Usage access, and one's menu.
