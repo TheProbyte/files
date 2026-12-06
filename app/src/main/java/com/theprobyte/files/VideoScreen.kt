@@ -554,6 +554,9 @@ class VideoScreen(host: MainActivity, list: List<Item>, start: Int, from: RectF?
         // Held still on the video: its details.
         private val hold = Runnable { if (mode == 0) { mode = 4; Buzz.buzz(this, Buzz.Kind.LONG); details() } }
 
+        private val shape = android.graphics.Matrix()
+        private val shown = android.graphics.Matrix()
+
         private fun fitIn(w: Float, h: Float, aw: Float, ah: Float) {
             if (aw <= 0f || ah <= 0f) { fit.set(0f, 0f, w, h); return }
             val s = min(w / aw, h / ah)
@@ -571,7 +574,16 @@ class VideoScreen(host: MainActivity, list: List<Item>, start: Int, from: RectF?
             val w = (r - l).toFloat()
             val h = (b - t).toFloat()
             fitIn(w, h, if (vw > 0) vw.toFloat() else poster.bw.toFloat(), if (vh > 0) vh.toFloat() else poster.bh.toFloat())
-            lay(texture); lay(poster)
+            lay(poster)
+            // The video's surface is always the whole stage and never changes size (a surface resized as the
+            // video's shape becomes known misses a frame: the blink); the picture is placed inside it instead.
+            texture.measure(MeasureSpec.makeMeasureSpec(w.toInt(), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h.toInt(), MeasureSpec.EXACTLY))
+            texture.layout(0, 0, w.toInt(), h.toInt())
+            if (w > 0f && h > 0f) {
+                shape.setScale(fit.width() / w, fit.height() / h)
+                shape.postTranslate(fit.left, fit.top)
+                if (shape != shown) { shown.set(shape); texture.setTransform(shape) }
+            }
             for (p in listOf(before, after)) { fitIn(w, h, p.bw.toFloat(), p.bh.toFloat()); lay(p) }
             place()
         }
