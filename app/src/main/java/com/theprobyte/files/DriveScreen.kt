@@ -157,7 +157,8 @@ class DriveScreen(host: MainActivity, private val id: String = "root", private v
 
     /** Just this one, downloaded into the cache, then shown as any file is. */
     private fun look(f: Drive.F, it: Item, r: RectF) {
-        val dest = File(looked(context), f.id + "/" + f.fileName)
+        // Its folder is named for where it is in Drive, so it says where it's from.
+        val dest = File(looked(context), f.id + "/" + (if (id == "root") "My Drive" else name).replace('/', ' ') + "/" + f.fileName)
         if (dest.exists()) { show(dest, it, r); return }
         dest.parentFile?.mkdirs()
         val total = f.size

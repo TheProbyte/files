@@ -104,7 +104,8 @@ class ZipScreen(host: MainActivity, private val zip: File, from: RectF?, private
         if (it.dir) { host.push(ZipScreen(host, zip, r, rel(it), entries, done)); return }
         if (!Preview.can(it)) { host.note("Unzip it to open this one"); return }
         // Just this one, copied out into the cache, then shown as any file is.
-        val dest = File(looked(context), System.nanoTime().toString(36) + "/" + it.name)
+        // Its folder is named for the zip, so the photo or PDF says where it's from (not a made-up name).
+        val dest = File(looked(context), System.nanoTime().toString(36) + "/" + zip.name + "/" + it.name)
         Jobs.read({ try { Zips.one(zip, rel(it), dest); true } catch (e: Exception) { false } }) { ok ->
             if (!ok || !isAttachedToWindow) { host.note("Couldn't read that one"); return@read }
             val copy = Item.of(dest)
