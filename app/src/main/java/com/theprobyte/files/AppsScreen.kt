@@ -318,6 +318,11 @@ class AppsScreen(host: MainActivity, from: RectF?, private val rest: Long) : Gro
         private val r = RectF()
         private val seg = RectF()
         private val clip = android.graphics.Path()
+        private val lenR = RectF()
+        // The name and second line as they fit, worked out once for this width (not on every draw).
+        private var nameFit: String? = null
+        private var subFit: String? = null
+        private var fitWidth = -1
         private val subText: String
         private val idle = Apps.idle(app)
         private val sizeText = Sizes.words(app.total)
@@ -346,8 +351,11 @@ class AppsScreen(host: MainActivity, from: RectF?, private val rest: Long) : Gro
             val mid = height / 2f
             c.drawText(sizeText, right - sw, mid - 7 * d, size)
             val room = right - sw - 12 * d - x
-            c.drawText(TextUtils.ellipsize(app.label, name, room, TextUtils.TruncateAt.END).toString(), x, mid - 7 * d, name)
-            c.drawText(TextUtils.ellipsize(subText, sub, right - x, TextUtils.TruncateAt.END).toString(), x, mid + 11 * d, sub)
+            if (fitWidth != width) { fitWidth = width; nameFit = null; subFit = null }
+            val nameNow = nameFit ?: TextUtils.ellipsize(app.label, name, room, TextUtils.TruncateAt.END).toString().also { nameFit = it }
+            val subNow = subFit ?: TextUtils.ellipsize(subText, sub, right - x, TextUtils.TruncateAt.END).toString().also { subFit = it }
+            c.drawText(nameNow, x, mid - 7 * d, name)
+            c.drawText(subNow, x, mid + 11 * d, sub)
             // Its share of the biggest app, in three parts: the app, what it keeps, its cache.
             val by = mid + 20 * d
             val full = right - x
@@ -355,18 +363,23 @@ class AppsScreen(host: MainActivity, from: RectF?, private val rest: Long) : Gro
             seg.set(x, by, x + full, by + 4 * d)
             bar.color = Retro.withAlpha(Retro.INK, 0.06f)
             c.drawRoundRect(seg, 2 * d, 2 * d, bar)
-            clip.reset(); clip.addRoundRect(RectF(x, by, x + len, by + 4 * d), 2 * d, 2 * d, android.graphics.Path.Direction.CW)
+            lenR.set(x, by, x + len, by + 4 * d)
+            clip.reset(); clip.addRoundRect(lenR, 2 * d, 2 * d, android.graphics.Path.Direction.CW)
             c.save(); c.clipPath(clip)
             val t = app.total.coerceAtLeast(1L).toFloat()
-            var at = x
-            for ((part, col) in listOf(app.app to APP, app.kept to KEPT, app.cache to CACHE)) {
-                if (part <= 0L) continue
-                val w = len * part / t
-                bar.color = col
-                c.drawRect(at, by, at + w, by + 4 * d, bar)
-                at += w
-            }
+            var at = part(c, app.app, APP, x, by, len / t)
+            at = part(c, app.kept, KEPT, at, by, len / t)
+            part(c, app.cache, CACHE, at, by, len / t)
             c.restore()
+        }
+
+        /** One part of the bar, from [at]; says where the next one starts. */
+        private fun part(c: Canvas, bytes: Long, color: Int, at: Float, by: Float, perByte: Float): Float {
+            if (bytes <= 0L) return at
+            val w = bytes * perByte
+            bar.color = color
+            c.drawRect(at, by, at + w, by + 4 * d, bar)
+            return at + w
         }
     }
 }
