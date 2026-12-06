@@ -140,6 +140,12 @@ timeout 30 "$A" exec-out screencap -p > "$OUT/big_alltidy.png"
 for i in 1 2 3 4; do "$A" shell input swipe 670 2300 670 500 150; sleep 1; done
 sleep 2
 timeout 30 "$A" exec-out screencap -p > "$OUT/big_alltidy_flung.png"; echo "shot big_alltidy_flung"
+# Dragged slowly with a finger, as a person reads (a fling reached the end even when a drag couldn't).
+"$A" shell am start -n $P/.MainActivity --es shot tidy_alltidy > /dev/null
+sleep 8
+for i in 1 2 3; do "$A" shell input swipe 670 2200 670 1200 2500; sleep 1; done
+sleep 2
+timeout 30 "$A" exec-out screencap -p > "$OUT/big_alltidy_dragged.png"; echo "shot big_alltidy_dragged"
 "$A" shell cmd overlay disable com.android.internal.systemui.navbar.gestural || true
 "$A" shell cmd overlay enable com.android.internal.systemui.navbar.threebutton || true
 "$A" shell wm size reset || true

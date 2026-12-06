@@ -324,6 +324,11 @@ open class SpringScroll(ctx: Context) : ScrollView(ctx) {
 
     init { overScrollMode = OVER_SCROLL_NEVER }
 
+    // The room it shows is above its padding (above the dock). ScrollView counts its range that way but
+    // leaves View's extent at the whole height, so canScrollVertically said "the end" a dock's height early:
+    // a slow drag stopped with the last card under the dock and gave like rubber there (only flings got by).
+    override fun computeVerticalScrollExtent(): Int = (height - paddingTop - paddingBottom).coerceAtLeast(0)
+
     // ---- The bar on the right of a long page: shows while it scrolls, and can be held and dragged ----
 
     private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG)
