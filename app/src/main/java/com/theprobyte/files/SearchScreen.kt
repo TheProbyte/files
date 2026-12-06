@@ -165,8 +165,13 @@ class SearchScreen(host: MainActivity, val within: File, val kind: Kind?, from: 
         val nothing = items.isEmpty()
         list.set(items, grid = false, cascade = false)
         list.visibility = if (nothing) View.GONE else View.VISIBLE
-        empty.visibility = if (nothing && none != null) View.VISIBLE else View.GONE
-        if (nothing && none != null) { emptyWords.text = none; emptyMark.breathe() }
+        // Nothing found: the mark and its words fade up into place (and stay put while typing on finds nothing still).
+        val say = nothing && none != null
+        if (!say) Motion.put(empty, false)
+        else {
+            emptyWords.text = none
+            if (empty.visibility != View.VISIBLE) { if (isAttachedToWindow) Motion.show(empty, true) else Motion.put(empty, true); emptyMark.breathe() }
+        }
     }
 
     private fun open(it: Item, r: RectF) {

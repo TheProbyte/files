@@ -94,7 +94,8 @@ class TrashScreen(host: MainActivity, from: RectF?) : GrowScreen(host, KEY, from
             val bytes = items.sumOf { it.size }
             meta.text = when (items.size) { 0 -> "Empty"; 1 -> "1 item"; else -> "${items.size} items" } + if (bytes > 0) " · ${Sizes.words(bytes)}" else ""
             val none = items.isEmpty()
-            empty.visibility = if (none) View.VISIBLE else View.GONE
+            // Emptied (or found empty), the mark and its words fade up into place rather than popping in.
+            if (!none) Motion.put(empty, false) else if (empty.visibility != View.VISIBLE) { if (isAttachedToWindow) Motion.show(empty, true) else Motion.put(empty, true) }
             list.visibility = if (none) View.GONE else View.VISIBLE
             emptyButton.isEnabled = !none
             emptyButton.alpha = if (none) 0.4f else 1f
