@@ -182,8 +182,17 @@ class HomeScreen(host: MainActivity) : Screen(host), Opener {
             val files = l.items.filter { !it.dir }
             downCount.text = when (files.size) { 0 -> "Empty"; 1 -> "1 file"; else -> "${files.size} files" }
             downList.set(files.take(3), grid = false)
-            downList.visibility = if (files.isEmpty()) View.GONE else View.VISIBLE
+            appear(downList, files.isNotEmpty())
         }
+    }
+
+    /**
+     * Something found a moment after home opened (what's recent, a drive plugged in, the newest downloads)
+     * fades up into its place rather than popping in; before home has been laid out, it's simply there or not.
+     */
+    private fun appear(v: View, on: Boolean) {
+        if (on == (v.visibility == View.VISIBLE)) return
+        if (isLaidOut && isShown) Motion.show(v, on) else Motion.put(v, on)
     }
 
     /** The kinds' counts and what's new, from Android's index of the phone. */
@@ -200,8 +209,8 @@ class HomeScreen(host: MainActivity) : Screen(host), Opener {
             }
         }
         val none = keep.isEmpty()
-        recentLabel.visibility = if (none) View.GONE else View.VISIBLE
-        recentScroll.visibility = if (none) View.GONE else View.VISIBLE
+        appear(recentLabel, !none)
+        appear(recentScroll, !none)
     }
 
     /** Drives plugged in (first), then pinned folders, as chips in one row. */
@@ -228,8 +237,8 @@ class HomeScreen(host: MainActivity) : Screen(host), Opener {
             else -> "Drives and pinned"
         }.uppercase()
         val none = paths.isEmpty()
-        pinLabel.visibility = if (none) View.GONE else View.VISIBLE
-        pinScroll.visibility = if (none) View.GONE else View.VISIBLE
+        appear(pinLabel, !none)
+        appear(pinScroll, !none)
     }
 
     // ---- Opening things: each grows out of what was tapped ----
