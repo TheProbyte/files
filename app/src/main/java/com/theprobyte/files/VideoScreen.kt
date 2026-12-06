@@ -159,8 +159,9 @@ class VideoScreen(host: MainActivity, list: List<Item>, start: Int, from: RectF?
 
         scrub.onSeek = { k, final -> seek(k, final) }
         said()
-        // Its first frame, and those of the videos either side, made in the background.
-        frameNear()
+        // Its first frame, made in the background; those of the videos either side once it plays (sidesLater).
+        frameNear(sides = false)
+        post { sidesLater() }
 
         texture.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
             override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, h: Int) { surface = Surface(st); make() }
@@ -175,9 +176,18 @@ class VideoScreen(host: MainActivity, list: List<Item>, start: Int, from: RectF?
      * The video has drawn two frames of its own on the screen: it fades in over its first picture, which then
      * goes. (Two, so a black picture left by the last player can't be the one that fades in.)
      */
+    /**
+     * The videos either side are read (their first frames, their lengths) only once this one has been playing a
+     * moment: read at the same time, they took the phone's video decoder from it, and it stuttered as it started.
+     * Until then their pictures from the list stand in. If this one never draws (it can't play), they're read anyway.
+     */
+    private val sides = Runnable { if (isAttachedToWindow) frameNear() }
+    private fun sidesLater(ms: Long = 2500L) { main.removeCallbacks(sides); main.postDelayed(sides, ms) }
+
     private fun reveal() {
         if (revealed || !rendering || framesIn < 2) return
         revealed = true
+        sidesLater(900L)
         poster.animate().cancel()
         poster.alpha = 1f
         texture.animate().cancel()
@@ -230,11 +240,11 @@ class VideoScreen(host: MainActivity, list: List<Item>, start: Int, from: RectF?
     private fun pictureOf(j: Int): Bitmap? = frames[j] ?: items.getOrNull(j)?.let { Thumbs.firstKept(it.file) ?: Thumbs.any(it) }
 
     /** First frames for this video and the ones either side; the rest let go. */
-    private fun frameNear() {
+    private fun frameNear(sides: Boolean = true) {
         frames.keys.retainAll((at - 1..at + 1).toSet())
         framing.retainAll((at - 1..at + 1).toSet())
         val px = (resources.displayMetrics.widthPixels * 0.75f).toInt().coerceIn(360, 1080)
-        for (j in listOf(at, at + 1, at - 1)) {
+        for (j in if (sides) listOf(at, at + 1, at - 1) else listOf(at)) {
             if (j !in items.indices || frames.containsKey(j) || j in framing || framer.isShutdown) continue
             framing.add(j)
             val f = items[j].file
@@ -358,7 +368,8 @@ class VideoScreen(host: MainActivity, list: List<Item>, start: Int, from: RectF?
         stage.layout(stage.left, stage.top, stage.right, stage.bottom)
         place()
         make()
-        frameNear()
+        frameNear(sides = false)
+        sidesLater()
     }
 
     private fun toggle() {
