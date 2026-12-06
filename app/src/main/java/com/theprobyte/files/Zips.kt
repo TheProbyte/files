@@ -115,7 +115,11 @@ object Zips {
             if (e.isDirectory) { if (rel !in out) out[rel] = Entry(rel, 0L, e.time.coerceAtLeast(0L), true) }
             else out[rel] = Entry(rel, e.size.coerceAtLeast(0L), e.time.coerceAtLeast(0L), false)
         }
-        out.values.toList()
+        // A folder with no time of its own says when its newest thing inside changed (not 1970).
+        out.values.map { e ->
+            if (!e.dir || e.time > 0L) e
+            else Entry(e.path, 0L, out.values.filter { !it.dir && it.path.startsWith(e.path + "/") }.maxOfOrNull { it.time } ?: 0L, true)
+        }
     }
 
     /** What sits right in [folder] ("" for the top) of a zip's [entries]. */
