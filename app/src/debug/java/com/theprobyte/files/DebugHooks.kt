@@ -43,6 +43,7 @@ object DebugHooks {
         Carry.stop()
         // A made-up Google Drive for its own shots (nothing is asked of Google); signed out for the rest.
         Drive.demo = shot.startsWith("gdrive") || shot == "settings_drive"
+        TidyScreen.demoNothing = shot == "tidy_alltidy"
         // Two folders pinned to home, as a person might.
         p.pinned = listOf(java.io.File(root, "Documents/Taxes 2025").path, java.io.File(root, "DCIM/Camera").path)
         fun folder(path: String): FolderScreen {
@@ -118,6 +119,7 @@ object DebugHooks {
                 }, 1400) }, 600)
             }
             "tidy" -> { val h = home(a); h.postDelayed({ h.demoTidy() }, 600) }
+            "tidy_alltidy" -> { val h = home(a); h.postDelayed({ h.demoTidy() }, 600) }
             "tidy_end" -> { val h = home(a); h.postDelayed({ h.demoTidy(); h.postDelayed({ (a.top() as? TidyScreen)?.demoEnd() }, 3000) }, 600) }
             "tidy_copies", "tidy_chat", "tidy_shots", "tidy_lines", "tidy_bursts", "tidy_look", "tidy_toss", "tidy_view", "tidy_swipe", "tidy_swipe_end", "tidy_one", "tidy_swipe_tall", "tidy_keep" -> {
                 val h = home(a)

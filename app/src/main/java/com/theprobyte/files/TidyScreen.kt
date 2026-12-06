@@ -77,6 +77,8 @@ class TidyScreen(host: MainActivity, from: RectF?) : GrowScreen(host, KEY, from)
 
     companion object {
         const val KEY = "tidy"
+        /** For screenshots: every chore finds nothing (the page as it is on a tidy phone). */
+        var demoNothing = false
         fun keyOf(c: Tidy.Chore) = "tidy:${c.name}"
         /** What each chore found last (shown at once next time, while it looks again). */
         private val last = ConcurrentHashMap<Tidy.Chore, Tidy.Found>()
@@ -139,7 +141,8 @@ class TidyScreen(host: MainActivity, from: RectF?) : GrowScreen(host, KEY, from)
                 if (here.size != wanted.size) prefs.wanted = here
             }
             for (ch in ORDER) pool.execute {
-                val f = try { Tidy.find(ch, files, Folders.root, apps, hash = { hash(it) }, wanted = wanted) } catch (e: Exception) { Tidy.Found(ch, emptyList()) }
+                val f = if (demoNothing) Tidy.Found(ch, emptyList())
+                    else try { Tidy.find(ch, files, Folders.root, apps, hash = { hash(it) }, wanted = wanted) } catch (e: Exception) { Tidy.Found(ch, emptyList()) }
                 last[ch] = f
                 main.post { if (isAttachedToWindow || !pool.isShutdown) { cards[ch]?.found(f, again = false); said() } }
             }

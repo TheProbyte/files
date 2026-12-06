@@ -133,6 +133,13 @@ sleep 8
 for i in 1 2 3 4; do "$A" shell input swipe 670 2300 670 500 150; sleep 1; done
 sleep 2
 timeout 30 "$A" exec-out screencap -p > "$OUT/big_tidy_flung.png"; echo "shot big_tidy_flung"
+# The same with every card All tidy (a tidy phone), flicked to its end.
+"$A" shell am start -n $P/.MainActivity --es shot tidy_alltidy > /dev/null
+sleep 8
+timeout 30 "$A" exec-out screencap -p > "$OUT/big_alltidy.png"
+for i in 1 2 3 4; do "$A" shell input swipe 670 2300 670 500 150; sleep 1; done
+sleep 2
+timeout 30 "$A" exec-out screencap -p > "$OUT/big_alltidy_flung.png"; echo "shot big_alltidy_flung"
 "$A" shell cmd overlay disable com.android.internal.systemui.navbar.gestural || true
 "$A" shell cmd overlay enable com.android.internal.systemui.navbar.threebutton || true
 "$A" shell wm size reset || true
