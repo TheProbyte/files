@@ -271,14 +271,42 @@ class VideoScreen(host: MainActivity, list: List<Item>, start: Int, from: RectF?
         }
     }
 
+    /** Each player asked for is numbered: one that arrives after a newer one was asked for (or the screen moved on) is let go. */
+    private var makes = 0
+
+    /**
+     * A player for this video. Made on the players' own thread: making one, and giving it the screen and the
+     * file, each ask the phone's video service and can take a while, and this is asked for while the screen
+     * is first drawn (its picture's surface arriving) or a swipe lands. It's listened to from the main thread.
+     */
     private fun make() {
         val s = surface ?: return
         if (player != null || broken) return
-        val mp = MediaPlayer()
-        player = mp
+        val gen = ++makes
         val me = item
-        mp.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MOVIE).build())
-        mp.setSurface(s)
+        players.execute {
+            val mp = try {
+                MediaPlayer().apply {
+                    setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MOVIE).build())
+                    setSurface(s)
+                }
+            } catch (e: Exception) { null }
+            main.post {
+                if (mp == null) { if (gen == makes) cant(); return@post }
+                if (gen != makes || player != null || broken || surface !== s || !isAttachedToWindow || item !== me) { letGoOf(mp); return@post }
+                player = mp
+                listen(mp)
+                players.execute {
+                    try {
+                        mp.setDataSource(me.path)
+                        mp.prepareAsync()
+                    } catch (e: Exception) { main.post { if (player === mp) cant() } }
+                }
+            }
+        }
+    }
+
+    private fun listen(mp: MediaPlayer) {
         mp.setOnVideoSizeChangedListener { _, w, h -> if (w > 0 && h > 0 && player === mp) { vw = w; vh = h; stage.requestLayout() } }
         mp.setOnPreparedListener { p ->
             if (player !== mp) return@setOnPreparedListener
@@ -305,14 +333,6 @@ class VideoScreen(host: MainActivity, list: List<Item>, start: Int, from: RectF?
             chrome(true)
         }
         mp.setOnErrorListener { _, _, _ -> if (player === mp) cant(); true }
-        // Opening the file asks the phone's video service, which can take a while: done on the players' own
-        // thread (in order with any let go), never holding up a swipe or the screen growing open.
-        players.execute {
-            try {
-                mp.setDataSource(me.path)
-                mp.prepareAsync()
-            } catch (e: Exception) { main.post { if (player === mp) cant() } }
-        }
     }
 
     /** Android's player can't play this one: it says so, and its picture stays. */
@@ -508,6 +528,7 @@ class VideoScreen(host: MainActivity, list: List<Item>, start: Int, from: RectF?
 
     /** This video's player goes (the picture it drew stays on the screen's surface until the next one draws). */
     private fun stopPlayer() {
+        makes++
         ticking = false
         main.removeCallbacks(hideSoon)
         letGo()
