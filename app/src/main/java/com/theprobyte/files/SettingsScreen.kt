@@ -402,7 +402,7 @@ class SettingsPageScreen(host: MainActivity, private val which: SettingsPage, pr
         val top = Ui.hbox(context)
         top.gravity = Gravity.CENTER_VERTICAL
         top.addView(Ui.text(context, "Version ${BuildInfo.version(context)}", 16f, Fonts.bodyMedium), LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
-        updateRing.visibility = if (Updater.busy) View.VISIBLE else View.GONE
+        Motion.put(updateRing, Updater.busy)
         top.addView(updateRing, LinearLayout.LayoutParams((22 * d).toInt(), (22 * d).toInt()))
         box.addView(top)
         box.addView(updateWords, Ui.lp(top = (2 * d).toInt(), bottom = (12 * d).toInt()))
@@ -421,12 +421,18 @@ class SettingsPageScreen(host: MainActivity, private val which: SettingsPage, pr
         when {
             Updater.busy -> {}
             f != null -> {
-                updateWords.text = "Version 0.1.${f.build} is ready." + (whatsNew(f.notes)?.let { " $it" } ?: "")
+                tell("Version 0.1.${f.build} is ready." + (whatsNew(f.notes)?.let { " $it" } ?: ""))
                 updateButton.swap("Update to 0.1.${f.build}", Glyphs.G.DOWNLOAD)
             }
-            prefs.lastUpdateCheck == 0L -> updateWords.text = "Installed " + SettingsUi.ago(Updates.installedAt(context))
-            else -> updateWords.text = "Last looked " + SettingsUi.ago(prefs.lastUpdateCheck)
+            prefs.lastUpdateCheck == 0L -> tell("Installed " + SettingsUi.ago(Updates.installedAt(context)))
+            else -> tell("Last looked " + SettingsUi.ago(prefs.lastUpdateCheck))
         }
+    }
+
+    /** The line under the version says [s] now: the old words dip out and these come back, rather than popping. */
+    private fun tell(s: String) {
+        if (updateWords.text.toString() == s) return
+        Motion.retell(listOf(updateWords)) { updateWords.text = s }
     }
 
     private fun whatsNew(body: String): String? {
@@ -436,20 +442,20 @@ class SettingsPageScreen(host: MainActivity, private val which: SettingsPage, pr
     }
 
     private fun busy(on: Boolean) {
-        updateRing.visibility = if (on) View.VISIBLE else View.GONE
-        updateRing.spinning = on
-        updateRing.invalidate()
+        // The little ring beside the version fades in while Crate looks, and out when it's done.
+        if (on) { updateRing.spinning = true; updateRing.invalidate() }
+        if (on != (updateRing.visibility == View.VISIBLE)) Motion.show(updateRing, on, lift = 0f)
     }
 
     private fun updateTapped() {
         val f = Updater.found
         if (f == null) {
             busy(true)
-            Updater.check(context, force = true, said = { s -> updateWords.text = s; if (s != "Checking…") busy(false) }) { busy(false); sayUpdate() }
+            Updater.check(context, force = true, said = { s -> tell(s); if (s != "Checking…") busy(false) }) { busy(false); sayUpdate() }
             return
         }
         busy(true)
-        Updater.update(context, f, said = { s -> updateWords.text = s }) { k ->
+        Updater.update(context, f, said = { s -> tell(s) }) { k ->
             updateRing.spinning = false
             updateRing.progress = k
             updateRing.invalidate()
