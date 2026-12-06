@@ -85,7 +85,7 @@ if [ -n "${SHOTS:-}" ]; then
   crashes
   exit 0
 fi
-for s in welcome home menu photos documents phone downloads camera_grid folder_menu file_menu trail new_folder empty nested picking pick_more rename_many pick_own sort_flip dates pinch_half pinch_grid carrying copied zip_menu unzipped search search_results search_none folder_search photo photo_next photo_hold photo_more pdf text trash trash_loading trash_menu scroll_bar room details show_in settings settings_search settings_look settings_feel settings_updates settings_help wall wall_look; do
+for s in welcome home menu photos documents phone downloads camera_grid folder_menu file_menu trail new_folder empty nested picking pick_more rename_many pick_own sort_flip dates pinch_half pinch_grid carrying copied zip_menu zip_inside zip_photo unzipped search search_results search_none folder_search photo photo_next photo_hold photo_more pdf text trash trash_loading trash_menu scroll_bar room details show_in settings settings_search settings_look settings_feel settings_updates settings_help wall wall_look; do
   shot "$s"
 done
 # Room's apps (made up: the emulator has none of its own), with and without Usage access, and one's menu.
@@ -113,6 +113,21 @@ echo "disk: $disk"
 if [ -n "$disk" ]; then "$A" shell sm partition "$disk" public || true; sleep 10; fi
 "$A" shell sm list-volumes all || true
 for s in drive_home drive; do shot "$s" 6; done
+# The person's own phone: a bigger screen at a bigger size, words a little bigger (saved as big_*).
+"$A" shell wm size 1344x2992 || true
+"$A" shell wm density 480 || true
+"$A" shell settings put system font_scale 1.15 || true
+sleep 3
+for s in tidy tidy_end tidy_keep photo_hold; do
+  [ -f "$OUT/$s.png" ] && mv "$OUT/$s.png" "$OUT/$s.keep"
+  shot "$s" 7
+  mv "$OUT/$s.png" "$OUT/big_$s.png" || true
+  [ -f "$OUT/$s.keep" ] && mv "$OUT/$s.keep" "$OUT/$s.png"
+done
+"$A" shell wm size reset || true
+"$A" shell wm density reset || true
+"$A" shell settings put system font_scale 1.0 || true
+sleep 3
 for s in ${EXTRA_SHOTS:-}; do shot "$s"; done
 
 # How smooth it is: frame times while things move, at normal animation speed.
