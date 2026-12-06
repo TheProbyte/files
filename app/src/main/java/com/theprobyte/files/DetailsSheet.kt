@@ -65,7 +65,6 @@ class DetailsSheet(private val host: MainActivity, private val item: Item, priva
         fun say(l: String, b: String, s: String) {
             label.text = l.uppercase(); big.text = b; small.text = s
             small.visibility = if (s.isEmpty()) View.GONE else View.VISIBLE
-            box.visibility = View.VISIBLE
         }
     }
 
@@ -168,14 +167,15 @@ class DetailsSheet(private val host: MainActivity, private val item: Item, priva
         val n = field.text.toString().trim()
         val wrong = Rename.one(host, file, n) { now -> file = now; name.text = now.name; renamed(now) }
         if (wrong != null) {
-            why.text = wrong
-            why.visibility = View.VISIBLE
+            // What's wrong fades in under the field (or changes, if it already says something else).
+            if (why.visibility == View.VISIBLE && why.text.toString() != wrong) Motion.retell(listOf(why)) { why.text = wrong }
+            else { why.text = wrong; Motion.show(why, true, lift = 4f) }
             Buzz.buzz(field, Buzz.Kind.REJECT)
             Ui.shake(fieldRow)
             return
         }
         editing = false
-        why.visibility = View.GONE
+        Motion.put(why, false)
         fieldRow.visibility = View.GONE
         name.visibility = View.VISIBLE
         nameHint.visibility = View.VISIBLE
@@ -196,14 +196,14 @@ class DetailsSheet(private val host: MainActivity, private val item: Item, priva
 
     /** What the background found: the third number, the folder's whole size, and the lines. */
     private fun show(found: Found) {
-        found.size?.let { (b, s) -> sizeTile.say("Size", b, s) }
-        found.tile?.let { (l, b, s) -> third.say(l, b, s) }
+        // A folder's whole size takes the place of "counting": the old words dip out and the new come back.
+        found.size?.let { (b, s) -> Motion.retell(listOf(sizeTile.big, sizeTile.small)) { sizeTile.say("Size", b, s) } }
+        // The third number rises into its place on the house spring, as everything that arrives late does.
+        found.tile?.let { (l, b, s) -> third.say(l, b, s); if (isAttachedToWindow) Motion.show(third.box, true, lift = 6f) else Motion.put(third.box, true) }
         if (found.lines.isNotEmpty()) lines.setPadding(0, 0, 0, (8 * d).toInt())
         for ((k, v) in found.lines) line(k, v)
-        if (found.tile != null && Motion.on) {
-            third.box.alpha = 0f
-            third.box.animate().alpha(1f).setStartDelay(0).setDuration(180).start()
-        }
+        // The lines under them come in one after another rather than all at once.
+        if (Motion.on && isShown && lines.childCount > 0) Motion.enter((0 until lines.childCount).map { lines.getChildAt(it) }, step = 26L)
     }
 
     private class Found {
