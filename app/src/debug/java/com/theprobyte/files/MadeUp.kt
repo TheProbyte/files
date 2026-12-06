@@ -207,10 +207,20 @@ object MadeUp {
         age(f, days)
     }
 
+    /** A zip with words at the top and a folder of drawn photos in it, for Look inside. */
     private fun zip(f: File, days: Double) {
+        val tmp = File(f.parentFile, ".made-up-photo.jpg")
         ZipOutputStream(FileOutputStream(f)).use { z ->
             for (i in 1..3) { z.putNextEntry(ZipEntry("beach-$i.txt")); z.write("A day at the beach, part $i\n".repeat(200).toByteArray()); z.closeEntry() }
+            for (i in 1..5) {
+                photo(tmp, 40 + i, days)
+                z.putNextEntry(ZipEntry("Beach/IMG_2026081${i}_10${i}412.jpg")); z.write(tmp.readBytes()); z.closeEntry()
+            }
+            z.putNextEntry(ZipEntry("Beach/Sunsets/")); z.closeEntry()
+            photo(tmp, 51, days)
+            z.putNextEntry(ZipEntry("Beach/Sunsets/IMG_20260814_203010.jpg")); z.write(tmp.readBytes()); z.closeEntry()
         }
+        tmp.delete()
         age(f, days)
     }
 }

@@ -96,6 +96,51 @@ object Zips {
         ZipFile(zip, Charsets.ISO_8859_1)
     }
 
+    /** One thing inside a zip: where it sits (made safe, as unzipping would put it), its size, when it changed. */
+    class Entry(val path: String, val size: Long, val time: Long, val dir: Boolean) {
+        val name get() = path.substringAfterLast('/')
+    }
+
+    /**
+     * Everything in [zip], read from its list (nothing unpacked), folders it only implies included. Entries
+     * that would land outside its folder are left out, as unzipping leaves them out.
+     */
+    fun list(zip: File): List<Entry> = open(zip).use { z ->
+        val out = LinkedHashMap<String, Entry>()
+        for (e in z.entries()) {
+            val rel = safe(e.name) ?: continue
+            // Each folder on the way, even when the zip doesn't list it.
+            var at = rel.substringBeforeLast('/', "")
+            while (at.isNotEmpty() && at !in out) { out[at] = Entry(at, 0L, 0L, true); at = at.substringBeforeLast('/', "") }
+            if (e.isDirectory) { if (rel !in out) out[rel] = Entry(rel, 0L, e.time.coerceAtLeast(0L), true) }
+            else out[rel] = Entry(rel, e.size.coerceAtLeast(0L), e.time.coerceAtLeast(0L), false)
+        }
+        out.values.toList()
+    }
+
+    /** What sits right in [folder] ("" for the top) of a zip's [entries]. */
+    fun inside(entries: List<Entry>, folder: String): List<Entry> {
+        val pre = if (folder.isEmpty()) "" else "$folder/"
+        return entries.filter { it.path.startsWith(pre) && it.path.length > pre.length && '/' !in it.path.substring(pre.length) }
+    }
+
+    /** How many files are under [folder], and their size unzipped. */
+    fun under(entries: List<Entry>, folder: String): Pair<Int, Long> {
+        val pre = if (folder.isEmpty()) "" else "$folder/"
+        val files = entries.filter { !it.dir && it.path.startsWith(pre) }
+        return files.size to files.sumOf { it.size }
+    }
+
+    /** Copies the one entry at [path] out of [zip] into [dest] (for looking at it; nothing else is unpacked). */
+    fun one(zip: File, path: String, dest: File) {
+        open(zip).use { z ->
+            val e = z.entries().asSequence().firstOrNull { !it.isDirectory && safe(it.name) == path } ?: throw IOException("Not in the zip")
+            dest.parentFile?.mkdirs()
+            z.getInputStream(e).use { i -> FileOutputStream(dest).use { o -> i.copyTo(o, 256 * 1024) } }
+            if (e.time > 0) dest.setLastModified(e.time)
+        }
+    }
+
     /** How many bytes unzipping [zip] writes (as far as the zip says). */
     fun sizeInside(zip: File): Long = open(zip).use { z -> z.entries().asSequence().sumOf { it.size.coerceAtLeast(0L) } }
 

@@ -197,8 +197,8 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
 
     private fun open(it: Item, r: RectF) {
         if (it.dir) host.push(FolderScreen(host, it.file, r))
-        // A zip asks what to do (Unzip, or open it in another app) rather than leaving Crate.
-        else if (Zips.canOpen(it.name)) holdMenu(it, r)
+        // A zip opens to show what's in it, with Unzip in its dock.
+        else if (Zips.canOpen(it.name)) host.push(ZipScreen(host, it.file, r) { load(cascade = false) })
         else Preview.open(host, it, r, items)
     }
 
@@ -303,7 +303,10 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
         val pinned = f.path in prefs.pinned
         val tiles = ArrayList<MenuPop.Row>()
         if (it.dir) tiles.add(MenuPop.Row("Open", Glyphs.G.OPEN, Retro.MUSTARD) { open(it, r) })
-        else if (Zips.canOpen(it.name)) tiles.add(MenuPop.Row("Unzip", Glyphs.G.ZIP, Retro.MUSTARD) { Jobs.unzip(host, f) { load(cascade = false) } })
+        else if (Zips.canOpen(it.name)) {
+            tiles.add(MenuPop.Row("Unzip", Glyphs.G.ZIP, Retro.MUSTARD) { Jobs.unzip(host, f) { load(cascade = false) } })
+            tiles.add(MenuPop.Row("Look inside", Glyphs.G.OPEN, Retro.TEAL) { open(it, r) })
+        }
         else tiles.add(MenuPop.Row("Open with", Glyphs.G.OPEN, Retro.MUSTARD) { Outside.openWith(host, f) })
         tiles.add(MenuPop.Row("Share", Glyphs.G.SHARE, Retro.TEAL) { Outside.share(host, listOf(f)) })
         if (it.dir) tiles.add(MenuPop.Row(if (pinned) "Unpin" else "Pin", if (pinned) Glyphs.G.PIN_FILLED else Glyphs.G.PIN, Retro.AVOCADO) { pin(f, !pinned) })

@@ -37,6 +37,27 @@ class ZipsTest {
         assertTrue(d.list()!!.none { it.startsWith(Moves.PART) })
     }
 
+    @Test fun whatsInsideIsListedWithoutUnzipping() {
+        val d = tmp.newFolder("d")
+        val zip = File(d, "Trip.zip")
+        ZipOutputStream(FileOutputStream(zip)).use { z ->
+            for ((n, words) in listOf("Trip/day 1.txt" to "sun", "Trip/notes/plan.txt" to "Pack light", "Budget.csv" to "a,b", "../evil.txt" to "no")) {
+                z.putNextEntry(ZipEntry(n)); z.write(words.toByteArray()); z.closeEntry()
+            }
+        }
+        val all = Zips.list(zip)
+        // Folders it only implies are there; the one pointing outside isn't.
+        assertEquals(setOf("Trip", "Trip/day 1.txt", "Trip/notes", "Trip/notes/plan.txt", "Budget.csv"), all.map { it.path }.toSet())
+        assertEquals(setOf("Trip", "Budget.csv"), Zips.inside(all, "").map { it.path }.toSet())
+        assertEquals(setOf("Trip/day 1.txt", "Trip/notes"), Zips.inside(all, "Trip").map { it.path }.toSet())
+        assertEquals(2 to 13L, Zips.under(all, "Trip"))
+        assertEquals(3, Zips.under(all, "").first)
+        val out = File(d, "look/plan.txt")
+        Zips.one(zip, "Trip/notes/plan.txt", out)
+        assertEquals("Pack light", out.readText())
+        assertFalse(File(d, "Trip").exists())
+    }
+
     @Test fun oneFilesZipIsNamedAfterIt() {
         val d = tmp.newFolder("d")
         val f = File(d, "Lease.pdf").also { it.writeText("x") }
