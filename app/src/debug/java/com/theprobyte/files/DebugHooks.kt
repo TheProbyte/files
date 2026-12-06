@@ -57,6 +57,7 @@ object DebugHooks {
             "first_open" -> {}
             // Every kind of thing opened and closed in turn, the main thread timed throughout (Tour.kt).
             "tour" -> Tour.run(a) { home(a) }
+            "tour_trace" -> Tour.run(a, trace = true) { home(a) }
             "welcome" -> { a.hideKeyboard(); a.replaceAll(WelcomeScreen(a)) }
             "home", "wall" -> home(a)
             "menu" -> { val h = home(a); h.postDelayed({ h.demoMenu() }, 600) }

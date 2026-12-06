@@ -91,7 +91,21 @@ object Tour {
     /** One step: [name] while [act] runs and for [ms] after. */
     private class Step(val name: String, val ms: Long, val act: (MainActivity) -> Unit)
 
-    fun run(a: MainActivity, home: () -> HomeScreen) {
+    /** With [trace], each step's methods are sampled every 1 ms into files/trace/NN.trace (CI's tour_trace). */
+    private var traceDir: File? = null
+    private var tracing = false
+    private fun traceStop() { if (tracing) { tracing = false; try { android.os.Debug.stopMethodTracing() } catch (e: Exception) {} } }
+    private fun traceStart(n: Int, name: String) {
+        val dir = traceDir ?: return
+        try {
+            android.os.Debug.startMethodTracingSampling(File(dir, "%02d.trace".format(n)).path, 32 shl 20, 1000)
+            File(dir, "steps.txt").appendText("%02d\t%s\n".format(n, name))
+            tracing = true
+        } catch (e: Exception) { Log.w(TAG, "trace: $e") }
+    }
+
+    fun run(a: MainActivity, trace: Boolean = false, home: () -> HomeScreen) {
+        if (trace) traceDir = File(a.filesDir, "trace").also { it.deleteRecursively(); it.mkdirs() }
         listen(a)
         fun top() = a.top()
         fun folder() = top() as? FolderScreen
@@ -131,8 +145,10 @@ object Tour {
         var i = 0
         val h = Handler(Looper.getMainLooper())
         fun next() {
+            traceStop()
             if (i >= steps.size) { report(a); return }
             val s = steps[i++]
+            if (s.name != "-") traceStart(i, s.name)
             // Garbage collection the step waited on (the debug build makes plenty): said apart from Crate's own time.
             gcAt?.let { (name, n0, t0) -> val n = gcCount() - n0; val t = gcMs() - t0; if (n > 0) synchronized(lock) { stat(name).slow.add("gc: $n, $t ms blocking") } }
             gcAt = Triple(s.name, gcCount(), gcMs())

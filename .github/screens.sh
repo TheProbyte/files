@@ -82,18 +82,24 @@ sleep 6
 # The tour: everything opened and closed in turn at normal animation speed, the main thread timed per frame
 # (tour.txt). Started by hand with shots "tour", it's all that runs.
 tour() {
+  local how="${1:-tour}"
   alive tour
   wake
   for k in window_animation_scale transition_animation_scale animator_duration_scale; do "$A" shell settings put global "$k" 1; done
-  "$A" shell am start -n $P/.MainActivity --es shot tour > /dev/null
+  "$A" shell am start -n $P/.MainActivity --es shot "$how" > /dev/null
   for i in $(seq 1 90); do sleep 2; "$A" logcat -d -s CrateTour | grep -q "tour done" && break; done
   "$A" logcat -d -s CrateTour:I | sed 's/^.*CrateTour: //' > "$OUT/tour.txt" || true
   cat "$OUT/tour.txt"
+  # tour_trace: each step's sampled methods (files/trace/NN.trace, named in steps.txt), for reading off the phone.
+  if [ "$how" = tour_trace ]; then
+    mkdir -p "$OUT/trace"
+    for f in $("$A" shell run-as $P ls files/trace | tr -d '\r'); do "$A" exec-out run-as $P cat "files/trace/$f" > "$OUT/trace/$f"; done
+  fi
 }
 
 # Only the screens asked for (SHOTS="home menu"), each given the longest wait any needs.
 if [ -n "${SHOTS:-}" ]; then
-  for s in $SHOTS; do if [ "$s" = tour ]; then tour; else shot "$s" 6; fi; done
+  for s in $SHOTS; do case "$s" in tour|tour_trace) tour "$s" ;; *) shot "$s" 6 ;; esac; done
   crashes
   exit 0
 fi
