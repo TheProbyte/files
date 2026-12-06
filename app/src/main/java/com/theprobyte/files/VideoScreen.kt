@@ -119,7 +119,10 @@ class VideoScreen(host: MainActivity, list: List<Item>, start: Int, from: RectF?
         stage.addView(after)
         stage.addView(poster)
         stage.addView(texture)
-        Thumbs.firstKept(item.file)?.let { poster.set(it); frames[at] = it }
+        Thumbs.firstKept(item.file)?.let { poster.set(it); frames[at] = it } ?: poster.set(Thumbs.any(item))
+        // The ones either side are ready to slide in with whatever picture of them there is already.
+        before.set(pictureOf(at - 1))
+        after.set(pictureOf(at + 1))
         page.addView(stage, 1, LayoutParams(Ui.MATCH, Ui.MATCH))
 
         head.addView(trail, Ui.lp())
@@ -222,6 +225,9 @@ class VideoScreen(host: MainActivity, list: List<Item>, start: Int, from: RectF?
     private var atMs = 0
     /** How much of the played part shows mid-swipe: all of it still, none by halfway. */
     private fun back() = (1f - kotlin.math.abs(sw) * 2f).coerceIn(0f, 1f)
+
+    /** The best picture of video [j] there is right now: its first frame, or one already made (the list's). */
+    private fun pictureOf(j: Int): Bitmap? = frames[j] ?: items.getOrNull(j)?.let { Thumbs.firstKept(it.file) ?: Thumbs.any(it) }
 
     /** First frames for this video and the ones either side; the rest let go. */
     private fun frameNear() {
@@ -331,9 +337,11 @@ class VideoScreen(host: MainActivity, list: List<Item>, start: Int, from: RectF?
         poster.animate().cancel()
         poster.visibility = View.VISIBLE
         poster.alpha = 1f
-        poster.set(frames[i])
-        before.set(frames[i - 1])
-        after.set(frames[i + 1])
+        // Never nothing: swiping on before the next one's first frame is read (quick swipes, one after another)
+        // showed an empty stage, the black pop. The list's own picture of it stands in, and the exact frame fades in over it.
+        poster.set(pictureOf(i))
+        before.set(pictureOf(i - 1))
+        after.set(pictureOf(i + 1))
         lengths.keys.retainAll((i - 1..i + 1).toSet())
         sw = 0f
         shownSec = -1
