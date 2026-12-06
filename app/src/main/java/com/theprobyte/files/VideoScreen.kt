@@ -305,10 +305,14 @@ class VideoScreen(host: MainActivity, list: List<Item>, start: Int, from: RectF?
             chrome(true)
         }
         mp.setOnErrorListener { _, _, _ -> if (player === mp) cant(); true }
-        try {
-            mp.setDataSource(me.path)
-            mp.prepareAsync()
-        } catch (e: Exception) { cant() }
+        // Opening the file asks the phone's video service, which can take a while: done on the players' own
+        // thread (in order with any let go), never holding up a swipe or the screen growing open.
+        players.execute {
+            try {
+                mp.setDataSource(me.path)
+                mp.prepareAsync()
+            } catch (e: Exception) { main.post { if (player === mp) cant() } }
+        }
     }
 
     /** Android's player can't play this one: it says so, and its picture stays. */
@@ -507,7 +511,18 @@ class VideoScreen(host: MainActivity, list: List<Item>, start: Int, from: RectF?
         ticking = false
         main.removeCallbacks(hideSoon)
         letGo()
-        player?.let { p -> player = null; ready = false; try { p.release() } catch (e: Exception) {} }
+        player?.let { p -> player = null; ready = false; letGoOf(p) }
+    }
+
+    /**
+     * A player let go of away from the main thread: Android's release waits on the phone's video service, often
+     * for a couple of hundred ms, and on the main thread that stopped the screen closing (and the next video
+     * starting, swiped to) for as long. Nothing it says afterwards is listened to.
+     */
+    private fun letGoOf(p: MediaPlayer) {
+        p.setOnPreparedListener(null); p.setOnInfoListener(null); p.setOnCompletionListener(null)
+        p.setOnErrorListener(null); p.setOnVideoSizeChangedListener(null)
+        players.execute { try { p.release() } catch (e: Exception) {} }
     }
 
     private fun release() {
@@ -716,6 +731,11 @@ class VideoScreen(host: MainActivity, list: List<Item>, start: Int, from: RectF?
             c.drawBitmap(b, null, dst, p)
             p.alpha = 255
         }
+    }
+
+    companion object {
+        /** Players opened and let go of, one thing at a time, away from the main thread. */
+        private val players = java.util.concurrent.Executors.newSingleThreadExecutor()
     }
 }
 
