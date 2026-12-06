@@ -297,13 +297,15 @@ class Waiting(ctx: Context, words: String) : View(ctx) {
 
     override fun onDraw(c: Canvas) {
         val t = android.os.SystemClock.uptimeMillis() - started
+        // With animations off: the rows and the words, still, once the wait is worth saying.
+        val moving = Motion.on
         // Shown only once the wait is worth saying, faded in.
-        val a = ((t - 180L) / 260f).coerceIn(0f, 1f)
+        val a = if (moving) ((t - 180L) / 260f).coerceIn(0f, 1f) else if (t >= 180L) 1f else 0f
         if (a > 0f) {
             text.alpha = (255 * a).toInt()
             c.drawText(words, 14 * d, 22 * d, text)
             // The light: a soft band crossing from left to right every 1.4 s.
-            val sweep = ((t % 1400L) / 1400f) * (width + 240 * d) - 120 * d
+            val sweep = if (moving) ((t % 1400L) / 1400f) * (width + 240 * d) - 120 * d else -1000 * d
             for (i in 0 until rows) {
                 val top = 40 * d + i * rowH
                 val fade = a * (1f - i * 0.16f)
@@ -319,6 +321,7 @@ class Waiting(ctx: Context, words: String) : View(ctx) {
                 bar(72 * d, top + 38 * d, 72 * d + (width - 150 * d) * 0.4f, top + 46 * d, 4 * d)
             }
         }
-        if (isShown) postInvalidateOnAnimation()
+        if (!isShown) return
+        if (moving) postInvalidateOnAnimation() else if (a == 0f) postInvalidateDelayed(190L - t)
     }
 }
