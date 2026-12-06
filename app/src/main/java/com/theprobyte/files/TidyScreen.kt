@@ -129,23 +129,25 @@ class TidyScreen(host: MainActivity, from: RectF?) : GrowScreen(host, KEY, from)
     /** Every chore looked for again, one after another, each card told as it's done. */
     private fun look() {
         if (pool.isShutdown) return
-        Library.refresh(context) { s ->
-            if (pool.isShutdown) return@refresh
-            val files = s.shelves.values.flatMap { it.items }
-            val apps = PhoneApps(context)
-            val prefs = CrateApp.prefs(context)
-            val wanted = prefs.wanted
-            pool.execute {
-                // Kept files that are gone (moved, deleted elsewhere) are forgotten.
-                val here = wanted.filter { File(it).exists() }.toSet()
-                if (here.size != wanted.size) prefs.wanted = here
-            }
-            for (ch in ORDER) pool.execute {
-                val f = if (demoNothing) Tidy.Found(ch, emptyList())
-                    else try { Tidy.find(ch, files, Folders.root, apps, hash = { hash(it) }, wanted = wanted) } catch (e: Exception) { Tidy.Found(ch, emptyList()) }
-                last[ch] = f
-                main.post { if (isAttachedToWindow || !pool.isShutdown) { cards[ch]?.found(f, again = false); said() } }
-            }
+        Library.refresh(context) { s -> Perf.time({ "tidy look" }) { lookIn(s) } }
+    }
+
+    private fun lookIn(s: Library.Snapshot) {
+        if (pool.isShutdown) return
+        val files = s.shelves.values.flatMap { it.items }
+        val apps = PhoneApps(context)
+        val prefs = CrateApp.prefs(context)
+        val wanted = prefs.wanted
+        pool.execute {
+            // Kept files that are gone (moved, deleted elsewhere) are forgotten.
+            val here = wanted.filter { File(it).exists() }.toSet()
+            if (here.size != wanted.size) prefs.wanted = here
+        }
+        for (ch in ORDER) pool.execute {
+            val f = if (demoNothing) Tidy.Found(ch, emptyList())
+                else try { Tidy.find(ch, files, Folders.root, apps, hash = { hash(it) }, wanted = wanted) } catch (e: Exception) { Tidy.Found(ch, emptyList()) }
+            last[ch] = f
+            main.post { Perf.time({ "tidy card found" }) { if (isAttachedToWindow || !pool.isShutdown) { cards[ch]?.found(f, again = false); said() } } }
         }
     }
 

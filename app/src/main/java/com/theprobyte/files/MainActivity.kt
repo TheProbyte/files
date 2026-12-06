@@ -453,7 +453,7 @@ open class MainActivity : Activity() {
                 Perf.time({ "unfrost " + below.javaClass.simpleName }) { Motion.frost(below, 0f) }
                 if (stack.lastOrNull() === below) Perf.time({ "shown again " + below.javaClass.simpleName }) { below.onShown() } } }
             top.leave(remove)
-            stage.postDelayed(remove, (1500 * Motion.scale.coerceAtLeast(1f)).toLong())
+            stage.postDelayed({ Perf.time({ "removed late " + top.javaClass.simpleName }) { remove() } }, (1500 * Motion.scale.coerceAtLeast(1f)).toLong())
             top.onLeaving()
             return
         }

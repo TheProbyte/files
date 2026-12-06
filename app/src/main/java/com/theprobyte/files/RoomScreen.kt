@@ -69,7 +69,9 @@ class RoomScreen(host: MainActivity, from: RectF?) : GrowScreen(host, KEY, from)
 
     override fun shownAgain() { list.dates = CrateApp.prefs(context).dates; Library.refresh(context) { s -> if (isAttachedToWindow) show(s, first = false) } }
 
-    private fun show(s: Library.Snapshot, first: Boolean) {
+    private fun show(s: Library.Snapshot, first: Boolean) = Perf.time({ "room show" }) { showRoom(s, first) }
+
+    private fun showRoom(s: Library.Snapshot, first: Boolean) {
         val room = Room.now()
         meta.text = "${Sizes.words(room.used)} used · ${Sizes.words(room.free)} free of ${Sizes.words(room.total)}"
         val total = room.total.coerceAtLeast(1L).toFloat()
