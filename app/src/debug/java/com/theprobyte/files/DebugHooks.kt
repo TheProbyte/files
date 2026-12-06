@@ -74,7 +74,7 @@ object DebugHooks {
             "trash_menu" -> { MadeUp.trashSome(); home(a); val t = TrashScreen(a, null); a.push(t, slide = false); t.postDelayed({ t.demoMenu() }, 1000) }
             "zip_menu" -> { val f = folder("Download"); f.postDelayed({ f.demoTap("Holiday photos.zip") }, 1200) }
             "zip_inside" -> { val f = folder("Download"); f.postDelayed({ f.demoTap("Holiday photos.zip"); f.postDelayed({ (a.top() as? ZipScreen)?.demoTap("Beach") }, 1500) }, 900) }
-            "zip_photo" -> { val f = folder("Download"); f.postDelayed({ f.demoTap("Holiday photos.zip"); f.postDelayed({ (a.top() as? ZipScreen)?.demoTap("Beach"); f.postDelayed({ (a.top() as? ZipScreen)?.demoTap("IMG_20260812_102412.jpg") }, 1500) }, 1500) }, 900) }
+            "zip_photo" -> { val f = folder("Download"); f.postDelayed({ f.demoTap("Holiday photos.zip"); f.postDelayed({ (a.top() as? ZipScreen)?.demoTap("Beach"); f.postDelayed({ (a.top() as? ZipScreen)?.demoTap("IMG_20260812_102412.jpg") }, 1200) }, 1200) }, 700) }
             "unzipped" -> { val f = folder("Download"); f.postDelayed({ f.demoUnzip("Holiday photos.zip") }, 900) }
             "search" -> { val h = home(a); h.postDelayed({ h.demoSearch("") }, 600) }
             "search_results" -> { val h = home(a); h.postDelayed({ h.demoSearch("2026") }, 600) }
