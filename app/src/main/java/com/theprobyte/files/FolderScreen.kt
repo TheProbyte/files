@@ -630,7 +630,8 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
         Carry.start(files, move = false)
         endPick()
         host.push(DriveScreen(host, from = null))
-        host.undo.note("Open the Drive folder they go in, then Copy here", 3200L)
+        // Said once Drive is up, so the pill sits above its dock.
+        host.undo.postDelayed({ host.undo.note("Open the Drive folder they go in, then Copy here", 3200L) }, 420L)
     }
 
     private fun putHere() {

@@ -178,7 +178,7 @@ class SettingsScreen(host: MainActivity) : Screen(host) {
         val head = Ui.vbox(context)
         head.setPadding((4 * d).toInt(), (28 * d).toInt(), 0, (18 * d).toInt())
         head.addView(Ui.title(context, "Settings", 36f))
-        head.addView(Ui.text(context, "Crate ${BuildInfo.version(context)} · nothing leaves the phone", 13f, Fonts.body, Retro.DIM), Ui.lp(top = (2 * d).toInt()))
+        head.addView(Ui.text(context, "Crate ${BuildInfo.version(context)} · " + if (Drive.signedIn(context)) "only what you copy to Drive leaves the phone" else "nothing leaves the phone", 13f, Fonts.body, Retro.DIM), Ui.lp(top = (2 * d).toInt()))
         page.content.setPadding((14 * d).toInt(), 0, (14 * d).toInt(), (10 * d).toInt())
         page.content.addView(head, Ui.lp())
         page.content.addView(list, Ui.lp())
