@@ -188,7 +188,8 @@ class AppsScreen(host: MainActivity, from: RectF?, private val rest: Long) : Gro
         if (apps.isEmpty()) rows.addView(Ui.text(context, "No apps of your own on the phone, only Android's", 15f, Fonts.body, Retro.DIM).apply {
             setPadding((12 * d).toInt(), (12 * d).toInt(), (12 * d).toInt(), (12 * d).toInt())
         }, Ui.lp())
-        if (fade) Motion.enter((0 until minOf(rows.childCount, 12)).map { rows.getChildAt(it) }, step = 30L)
+        // The three parts at the top rise in first, then the apps under them, rather than the parts popping in.
+        if (fade) Motion.enter(listOf<View>(partsBox) + (0 until minOf(rows.childCount, 12)).map { rows.getChildAt(it) }, step = 30L)
 
         // Android and the apps it comes with: the rest of the room, which can't be removed.
         android.removeAllViews()
