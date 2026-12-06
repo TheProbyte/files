@@ -40,7 +40,7 @@ class FileList(ctx: Context) : View(ctx) {
             val few = Motion.on && (v.size - was.size).let { kotlin.math.abs(it) } <= 24
             for (p in was) if (p !in v) { if (few) pickAnim[p] = now; redrawItem(p) }
             for (p in v) if (p !in was) { if (few) pickAnim[p] = now; redrawItem(p) }
-            if (pickAnim.isNotEmpty()) postInvalidateOnAnimation()
+            if (pickAnim.isNotEmpty()) redrawNextFrame()
         }
     private val pickAnim = HashMap<String, Long>()
     private val PICK_MS = 260f
@@ -125,7 +125,7 @@ class FileList(ctx: Context) : View(ctx) {
         val now = clock.nowMs
         stepOld(pickAnim, PICK_MS, now)
         stepOld(thumbAt, 220f, now)
-        postInvalidateOnAnimation()
+        redrawNextFrame()
     }
 
     /** Each row in [m] is drawn again, and forgotten once its [ms] are up. */
@@ -140,6 +140,22 @@ class FileList(ctx: Context) : View(ctx) {
     private val thumbAt = HashMap<String, Long>()
     /** Drawing rows ahead of the screen in an idle moment: their pictures are asked for after the screen's. */
     private var drawingAhead = false
+
+    // Next frame, only the blocks already marked to change are drawn again. (View's own postInvalidateOnAnimation
+    // ends in invalidate(), which here means "everything changed": each picture fading in had every row near the
+    // screen drawn again, every frame of its fade, so a folder of photos opening stuttered as they arrived.)
+    private var redrawPosted = false
+    private val keptRedraw = Runnable {
+        redrawPosted = false
+        keepBlocks = true
+        invalidate()
+        keepBlocks = false
+    }
+    private fun redrawNextFrame() {
+        if (redrawPosted) return
+        redrawPosted = true
+        postOnAnimation(keptRedraw)
+    }
 
     private fun redrawItemQuiet(path: String) {
         val i = index[path] ?: return
@@ -168,7 +184,7 @@ class FileList(ctx: Context) : View(ctx) {
         rf.inset(2 * d, 2 * d)
         glowPaint.color = Retro.withAlpha(Retro.MUSTARD, 0.2f * a * (2f - a))
         c.drawRoundRect(rf, 16 * d, 16 * d, glowPaint)
-        if (Motion.on) postInvalidateOnAnimation() else postInvalidateDelayed(1610 - t)
+        if (Motion.on) redrawNextFrame() else postInvalidateDelayed(1610 - t)
     }
 
     /** The file whose folder is open over its row: not drawn here while it is (the glass has it). */
@@ -301,9 +317,12 @@ class FileList(ctx: Context) : View(ctx) {
         val sv = port ?: (generateSequence(parent) { it.parent }.firstOrNull { it is ScrollView } as? View)?.also { port = it }
             ?: return false
         if (sv.height == 0 || !isAttachedToWindow) return false
-        getLocationInWindow(atWin)
-        sv.getLocationInWindow(portWin)
-        out[0] = portWin[1] - atWin[1]
+        // Where the list sits in what scrolls, by layout alone: a screen growing open (scaled small at first) or
+        // sliding in would otherwise make the part showing look tiny, or somewhere else.
+        var y = 0
+        var v: View = this
+        while (v.parent !== sv) { y += v.top; v = v.parent as? View ?: return false }
+        out[0] = sv.scrollY - y
         out[1] = out[0] + sv.height
         return true
     }
@@ -311,7 +330,7 @@ class FileList(ctx: Context) : View(ctx) {
     /** The list moved: once the screen nears the edge of what's drawn, the rows around it are drawn. */
     fun scrolled() {
         if (!seen(vis)) return
-        val margin = (vis[1] - vis[0]) / 3
+        val margin = (vis[1] - vis[0]) / 4
         if ((vis[0] < bandTop + margin && bandTop > 0) || (vis[1] > bandBottom - margin && bandBottom < height)) {
             keepBlocks = true
             invalidate()
@@ -393,6 +412,7 @@ class FileList(ctx: Context) : View(ctx) {
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
         android.os.Looper.myQueue().removeIdleHandler(ahead)
+        removeCallbacks(keptRedraw); redrawPosted = false
         for (n in blocks) n?.discardDisplayList()
         blockOk.fill(false)
         removeCallbacks(holdFire)
@@ -403,9 +423,9 @@ class FileList(ctx: Context) : View(ctx) {
     private fun drawList(c: Canvas) {
         if (!c.getClipBounds(clip) || items.isEmpty()) return
         if (pinchOn && c.isHardwareAccelerated) { drawPinch(c); return }
-        // Only the rows near the screen are drawn (a screen's worth either side).
+        // Only the rows near the screen are drawn (half a screen either side; idle moments draw further ahead).
         if (seen(vis)) {
-            val h = vis[1] - vis[0]
+            val h = (vis[1] - vis[0]) / 2
             bandTop = (vis[0] - h).coerceAtLeast(0)
             bandBottom = (vis[1] + h).coerceAtMost(height)
             if (clip.top < bandTop) clip.top = bandTop
@@ -429,7 +449,7 @@ class FileList(ctx: Context) : View(ctx) {
             }
             drawGlow(c)
             still = false
-            postInvalidateOnAnimation()
+            redrawNextFrame()
             return
         }
         cascadeAt = 0L
@@ -452,7 +472,7 @@ class FileList(ctx: Context) : View(ctx) {
                     c.restore()
                 }
                 drawGlow(c)
-                postInvalidateOnAnimation()
+                redrawNextFrame()
                 return
             }
             morphFrom = null
@@ -547,7 +567,7 @@ class FileList(ctx: Context) : View(ctx) {
 
     /** A file's tile: its picture when it has one, else its kind's glyph in a well of its colour. */
     private fun drawTile(c: Canvas, it: Item, r: RectF, rad: Float, alpha: Float) {
-        var bmp: Bitmap? = if (Thumbs.can(it)) Thumbs.get(it, thumbPx, this, later = drawingAhead) { b -> if (b != null) { altOk = false; if (Motion.on) { thumbAt[it.path] = clock.nowMs; postInvalidateOnAnimation() }; redrawItem(it.path) } } else null
+        var bmp: Bitmap? = if (Thumbs.can(it)) Thumbs.get(it, thumbPx, this, later = drawingAhead) { b -> if (b != null) { altOk = false; if (Motion.on) { thumbAt[it.path] = clock.nowMs; redrawNextFrame() }; redrawItem(it.path) } } else null
         // A picture that's just arrived fades in over the kind's glyph (or over the same picture at another
         // size, which stands in while this one is made: lines to the grid, say), rather than popping in.
         val fade = thumbAt[it.path]?.let { at -> ((clock.nowMs - at) / 220f).coerceIn(0f, 1f) } ?: 1f
