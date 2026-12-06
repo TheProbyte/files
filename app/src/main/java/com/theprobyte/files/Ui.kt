@@ -768,3 +768,22 @@ object Ago {
 
     private fun year(t: Long, zone: java.util.TimeZone) = java.util.Calendar.getInstance(zone).run { timeInMillis = t; get(java.util.Calendar.YEAR) }
 }
+
+/**
+ * Debug builds only, in practice: CI's tour turns this on to name what holds the main thread up while things open
+ * and close (a screen's layout, its drawing, a spring's step). Off, each measure is one check of a flag. Labels name
+ * parts of Crate, never a file.
+ */
+object Perf {
+    @JvmField var on = false
+    var heard: ((String, Float) -> Unit)? = null
+
+    inline fun <T> time(label: () -> String, f: () -> T): T {
+        if (!on) return f()
+        val t = System.nanoTime()
+        try { return f() } finally {
+            val ms = (System.nanoTime() - t) / 1e6f
+            if (ms >= 2f) heard?.invoke(label(), ms)
+        }
+    }
+}

@@ -38,11 +38,15 @@ object Tour {
                 if (ms >= 4f) {
                     // ">>>>> Dispatching to Handler (h) {id} callback: what" → the callback's name.
                     val name = what.substringAfter("} ", what).substringBefore('@').substringBefore(": ")
-                    val label = if (name.contains("Choreographer\$FrameDisplayEventReceiver")) "frame" else name.removePrefix("com.theprobyte.files.")
-                    synchronized(lock) { stat(step).slow.add("%.1f ms  %s".format(ms, label)) }
+                    // Frames are timed by their parts (below); the emulator's software drawing makes their whole length meaningless.
+                    if (!name.contains("Choreographer\$FrameDisplayEventReceiver"))
+                        synchronized(lock) { stat(step).slow.add("%.1f ms  %s".format(ms, name.removePrefix("com.theprobyte.files."))) }
                 }
             }
         }
+        // What Crate's own parts took (Perf), each noted with the step it was in.
+        Perf.heard = { label, ms -> synchronized(lock) { stat(step).slow.add("%.1f ms  · %s".format(ms, label)) } }
+        Perf.on = true
         val t = HandlerThread("tour").also { it.start(); thread = it }
         a.window.addOnFrameMetricsAvailableListener({ _, m, _ ->
             fun ms(k: Int) = m.getMetric(k) / 1e6f
@@ -54,6 +58,7 @@ object Tour {
 
     private fun report(a: MainActivity) {
         Looper.getMainLooper().setMessageLogging(null)
+        Perf.on = false
         val out = StringBuilder()
         out.append("step                      frames  >8ms  >16ms  worst main (in/anim/layout/draw)  worst late\n")
         synchronized(lock) {

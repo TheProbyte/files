@@ -49,8 +49,8 @@ object Motion {
             override fun run() {
                 if (r.cancelled) return
                 val moving = s.step(clock.dt(), clock.nowMs)
-                frame(s.value)
-                if (moving) v.postOnAnimation(this) else done()
+                Perf.time({ "spring " + v.javaClass.simpleName }) { frame(s.value) }
+                if (moving) v.postOnAnimation(this) else Perf.time({ "spring done " + v.javaClass.simpleName }) { done() }
             }
         }
         v.postOnAnimation(tick)

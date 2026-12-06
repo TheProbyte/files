@@ -79,7 +79,12 @@ abstract class Screen(val host: MainActivity) : FrameLayout(host) {
         if (r > 0f) setRenderEffect(android.graphics.RenderEffect.createBlurEffect(r, r, android.graphics.Shader.TileMode.CLAMP))
     }
 
-    override fun draw(c: android.graphics.Canvas) {
+    override fun onMeasure(w: Int, h: Int) = Perf.time({ "measure " + javaClass.simpleName }) { super.onMeasure(w, h) }
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) = Perf.time({ "layout " + javaClass.simpleName }) { super.onLayout(changed, l, t, r, b) }
+
+    override fun draw(c: android.graphics.Canvas) = Perf.time({ "draw " + javaClass.simpleName + if (frostK > 0f) " (frosted)" else "" }) { drawFrosted(c) }
+
+    private fun drawFrosted(c: android.graphics.Canvas) {
         if (frostK == 0f || !c.isHardwareAccelerated || width == 0 || height == 0) { super.draw(c); return }
         val d = resources.displayMetrics.density
         val sharp = sharpNode ?: android.graphics.RenderNode("sharp").also { sharpNode = it }
@@ -402,7 +407,7 @@ open class MainActivity : Activity() {
             // Folders in folders: only the one just behind stays drawn (frosted); the rest wait out of sight.
             for (i in 0 until stack.size - 2) stack[i].visibility = View.INVISIBLE
             hideKeyboard()
-            s.onShown()
+            Perf.time({ "shown " + s.javaClass.simpleName }) { s.onShown() }
             return
         }
         val way = if (slide) s.way else Way.FADE
@@ -443,7 +448,10 @@ open class MainActivity : Activity() {
             var gone = false
             // The screen behind catches up (reads its folder again…) only once the glass is gone, so
             // nothing under it moves while it shrinks back into its row.
-            val remove = { if (!gone) { gone = true; stage.removeView(top); Motion.frost(below, 0f); if (stack.lastOrNull() === below) below.onShown() } }
+            val remove = { if (!gone) { gone = true
+                Perf.time({ "remove " + top.javaClass.simpleName }) { stage.removeView(top) }
+                Perf.time({ "unfrost " + below.javaClass.simpleName }) { Motion.frost(below, 0f) }
+                if (stack.lastOrNull() === below) Perf.time({ "shown again " + below.javaClass.simpleName }) { below.onShown() } } }
             top.leave(remove)
             stage.postDelayed(remove, (1500 * Motion.scale.coerceAtLeast(1f)).toLong())
             top.onLeaving()

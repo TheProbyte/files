@@ -222,7 +222,9 @@ class Page(ctx: Context, bottomAlign: Boolean = true) : FrameLayout(ctx) {
         return bottom > top + 1
     }
 
-    override fun dispatchDraw(c: Canvas) {
+    override fun dispatchDraw(c: Canvas) = Perf.time({ "page draw" }) { drawPage(c) }
+
+    private fun drawPage(c: Canvas) {
         wash?.let { it.setBounds(0, 0, width, height); it.draw(c) }
         val dockTop = (dock.top + dock.translationY).toInt()
         val top = dockTop - lift.toInt()

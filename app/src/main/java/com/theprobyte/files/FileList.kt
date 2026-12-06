@@ -176,7 +176,9 @@ class FileList(ctx: Context) : View(ctx) {
         set(v) { if (field != v) { val was = field; field = v; was?.let { redrawItem(it) }; v?.let { redrawItem(it) } } }
 
     /** A new list ([cascade]: the rows rise in from the top down, the way it reads). */
-    fun set(list: List<Item>, grid: Boolean, cascade: Boolean = false) {
+    fun set(list: List<Item>, grid: Boolean, cascade: Boolean = false) = Perf.time({ "list set" }) { setList(list, grid, cascade) }
+
+    private fun setList(list: List<Item>, grid: Boolean, cascade: Boolean) {
         // A press on the old list is let go: its row may be another file now, or gone.
         removeCallbacks(holdFire)
         pressed = -1
@@ -396,7 +398,9 @@ class FileList(ctx: Context) : View(ctx) {
         removeCallbacks(holdFire)
     }
 
-    override fun onDraw(c: Canvas) {
+    override fun onDraw(c: Canvas) = Perf.time({ "list draw" }) { drawList(c) }
+
+    private fun drawList(c: Canvas) {
         if (!c.getClipBounds(clip) || items.isEmpty()) return
         if (pinchOn && c.isHardwareAccelerated) { drawPinch(c); return }
         // Only the rows near the screen are drawn (a screen's worth either side).
