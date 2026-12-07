@@ -55,23 +55,36 @@ class FileShare : ContentProvider() {
 
 /** Files handed to other apps: opened in the app that usually opens them, opened with one you pick, or shared. */
 object Outside {
+    /**
+     * Files another app opened in Crate and Crate only holds a copy of (in its cache, never on the phone's
+     * storage), by that copy's path: the app's own link and type, so Share and Open with pass those on.
+     */
+    val came = java.util.concurrent.ConcurrentHashMap<String, Pair<Uri, String>>()
+
+    /** A copy Crate made only to show something (from another app, from Drive, from inside a zip): not one of your files. */
+    fun copyOnly(f: File) = !Folders.inside(f)
+
+    private fun uriOf(f: File): Uri = came[f.path]?.first ?: FileShare.uriOf(f)
+    private fun mimeOf(f: File): String = came[f.path]?.second ?: Kind.mime(f.name)
+
     private fun view(f: File): Intent = Intent(Intent.ACTION_VIEW)
-        .setDataAndType(FileShare.uriOf(f), Kind.mime(f.name))
+        .setDataAndType(uriOf(f), mimeOf(f))
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
 
     /** Opens [f] the usual way (an app file goes to Android's installer). */
     fun open(a: MainActivity, f: File) = a.launchOutside(view(f))
 
-    /** Android's own list of apps that can open [f]. */
+    /** Android's own list of apps that can open [f] (Crate's own viewer left off it: you're in Crate already). */
     fun openWith(a: MainActivity, f: File) =
-        a.launchOutside(Intent.createChooser(view(f), "Open ${f.name} with").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+        a.launchOutside(Intent.createChooser(view(f), "Open ${f.name} with").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            .putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(android.content.ComponentName(a, ViewActivity::class.java))))
 
     /** Shares [files] (only files: a folder is shared as what's in it, one level down). */
     fun share(a: MainActivity, files: List<File>) {
         val list = files.flatMap { if (it.isDirectory) it.listFiles()?.filter { f -> f.isFile && !f.name.startsWith(".") }.orEmpty() else listOf(it) }
         if (list.isEmpty()) { a.note("Nothing in there to share"); return }
-        val uris = ArrayList(list.map { FileShare.uriOf(it) })
-        val types = list.map { Kind.mime(it.name) }.distinct()
+        val uris = ArrayList(list.map { uriOf(it) })
+        val types = list.map { mimeOf(it) }.distinct()
         val type = types.singleOrNull() ?: types.map { it.substringBefore('/') }.distinct().singleOrNull()?.let { "$it/*" } ?: "*/*"
         val i = if (uris.size == 1) Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, uris[0])
             else Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)

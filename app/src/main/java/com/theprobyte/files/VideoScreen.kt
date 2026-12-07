@@ -505,12 +505,14 @@ class VideoScreen(host: MainActivity, list: List<Item>, start: Int, from: RectF?
         if (menu != null) return null
         main.removeCallbacks(hideSoon)
         val f = item.file
+        // A copy only shown here (from another app, Drive or a zip) isn't one of your files: nothing to find or throw away.
+        val yours = !Outside.copyOnly(f)
         val rows = listOfNotNull(
             MenuPop.Row("Details", Glyphs.G.FILE) { details() },
             MenuPop.Row("Share", Glyphs.G.SHARE) { pause(); Outside.share(host, listOf(item.file)) },
             MenuPop.Row("Open with", Glyphs.G.OPEN) { pause(); Outside.openWith(host, item.file) },
-            f.parentFile?.let { p -> MenuPop.Row("Show in ${Folders.nameOf(p)}", Glyphs.G.FOLDER) { pause(); host.push(FolderScreen(host, p, null).apply { focus = item.path }) } },
-            MenuPop.Row("Move to trash", Glyphs.G.TRASH, Retro.BRICK, holdMs = 700L) { pause(); Jobs.trash(host, listOf(item.file)) {}; host.pop() },
+            f.parentFile?.takeIf { yours }?.let { p -> MenuPop.Row("Show in ${Folders.nameOf(p)}", Glyphs.G.FOLDER) { pause(); host.push(FolderScreen(host, p, null).apply { focus = item.path }) } },
+            if (yours) MenuPop.Row("Move to trash", Glyphs.G.TRASH, Retro.BRICK, holdMs = 700L) { pause(); Jobs.trash(host, listOf(item.file)) {}; host.pop() } else null,
         )
         lateinit var m: MenuPop
         m = MenuPop(context, moreButton, rows, { host.note(it) }, { if (menu === m) menu = null })

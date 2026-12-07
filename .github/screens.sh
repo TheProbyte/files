@@ -118,6 +118,9 @@ for s in tidy_swipe tidy_swipe_tall tidy_swipe_end; do shot "$s" 9; done
 shot video_playing 5
 shot video 8
 shot video_swipe 7
+# Opened from another app ("Open with" Crate): a photo only that app could read (copied), its menu and details,
+# a PDF that's on the phone (read where it is), and a zip (over Download, where Unzip puts what's in it).
+for s in outside_photo outside_more outside_details outside_pdf outside_zip; do shot "$s" 7; done
 # Home pulled down with a real swipe: everything lower, the kinds nearer the thumb.
 shot home 4 > /dev/null
 "$A" shell input swipe 540 520 540 1500 450

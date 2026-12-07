@@ -111,6 +111,9 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
     /** Each look at the folder is numbered: one that lands after a newer one is dropped (it'd show the folder as it was). */
     private var looks = 0
 
+    /** Reads the folder again (after something changed in it from elsewhere). */
+    fun reload() = load(cascade = false)
+
     private fun load(cascade: Boolean) {
         val g = ++looks
         val k = kind

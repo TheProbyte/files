@@ -27,6 +27,22 @@ object DebugHooks {
         return h
     }
 
+    /** Another app handing Crate a file: a link only that app could read (so it's copied), or a PDF on the phone. */
+    private fun outside(a: MainActivity, shot: String) {
+        home(a)
+        val root = Folders.root
+        val (uri, type) = when (shot) {
+            "outside_pdf" -> android.provider.DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Download/Lease 2026 signed.pdf") to "application/pdf"
+            "outside_zip" -> FileShare.uriOf(java.io.File(root, "Download/Holiday photos.zip")) to "application/zip"
+            else -> FileShare.uriOf(java.io.File(root, "DCIM/Camera/IMG_20261030_093344.jpg")) to "image/jpeg"
+        }
+        a.window.decorView.postDelayed({
+            a.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, type).setClass(a, ViewActivity::class.java)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION).putExtra("shot", shot)
+                .putExtra(Intent.EXTRA_REFERRER, android.net.Uri.parse("android-app://com.android.chrome")))
+        }, 600)
+    }
+
     private fun go(a: MainActivity, shot: String) {
         val p = CrateApp.prefs(a)
         // Colours from a made-up wallpaper (a blue sea) for "wall" only; Bloom's for the rest.
@@ -60,6 +76,13 @@ object DebugHooks {
             "tour_trace" -> Tour.run(a, trace = true) { home(a) }
             "welcome" -> { a.hideKeyboard(); a.replaceAll(WelcomeScreen(a)) }
             "home", "wall" -> home(a)
+            // "Open with" Crate from another app (as if from Chrome): the viewer, and what it shows.
+            "outside_photo", "outside_more", "outside_details", "outside_pdf", "outside_zip" ->
+                if (a is ViewActivity) when (shot) {
+                    "outside_more" -> a.window.decorView.postDelayed({ (a.top() as? PreviewScreen)?.demoMore() }, 2500)
+                    "outside_details" -> a.window.decorView.postDelayed({ (a.top() as? PreviewScreen)?.demoDetails() }, 2500)
+                    else -> {}
+                } else outside(a, shot)
             "menu" -> { val h = home(a); h.postDelayed({ h.demoMenu() }, 600) }
             "settings" -> { home(a); a.push(SettingsScreen(a), slide = false) }
             "settings_search" -> { home(a); val s = SettingsScreen(a); a.push(s, slide = false); s.postDelayed({ s.demoSearch("colour") }, 400) }

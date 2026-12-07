@@ -231,8 +231,9 @@ object Jobs {
     }
 
     /** Unzips [zip] into a new folder beside it, named after it; Undo takes the folder away. */
-    fun unzip(a: MainActivity, zip: File, after: () -> Unit) {
-        val into = zip.parentFile ?: return
+    /** Unzips [zip] into a new folder beside it (or in [to]: a zip another app opened in Crate goes to Download). */
+    fun unzip(a: MainActivity, zip: File, to: File? = null, after: () -> Unit) {
+        val into = to ?: zip.parentFile ?: return
         val dest = File(into, Moves.freeName(into, zip.name.substringBeforeLast('.')))
         withProgress(a, "Unzipping ${zip.name.take(24)}", into, { Zips.sizeInside(zip) }, { step -> Zips.unzip(zip, dest, step) }) { r, wrong ->
             after()

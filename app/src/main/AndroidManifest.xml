@@ -51,6 +51,40 @@
             </intent-filter>
         </activity>
 
+        <!-- "Open with" Crate from another app: photos, videos, PDFs, text and zips, shown over that app;
+             Back goes straight back to it. Only what Crate shows itself is offered. -->
+        <activity
+            android:name=".ViewActivity"
+            android:exported="true"
+            android:label="Crate"
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode|density">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:mimeType="image/jpeg" />
+                <data android:mimeType="image/png" />
+                <data android:mimeType="image/gif" />
+                <data android:mimeType="image/webp" />
+                <data android:mimeType="image/heic" />
+                <data android:mimeType="image/heif" />
+                <data android:mimeType="image/bmp" />
+                <data android:mimeType="image/avif" />
+                <data android:mimeType="video/*" />
+                <data android:mimeType="application/pdf" />
+                <data android:mimeType="text/plain" />
+                <data android:mimeType="text/markdown" />
+                <data android:mimeType="text/x-markdown" />
+                <data android:mimeType="text/csv" />
+                <data android:mimeType="text/comma-separated-values" />
+                <data android:mimeType="application/json" />
+                <data android:mimeType="application/zip" />
+                <data android:mimeType="application/x-zip-compressed" />
+                <data android:mimeType="application/x-zip" />
+            </intent-filter>
+        </activity>
+
         <meta-data android:name="com.theprobyte.files.drive" android:value="${driveClient}" />
 
         <!-- How another app reads a file Crate opens or shares with it: read only, one file, only that app. -->

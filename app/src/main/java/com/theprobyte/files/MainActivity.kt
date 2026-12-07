@@ -248,6 +248,11 @@ open class MainActivity : Activity() {
         })
         setContentView(root)
         onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, backCallback)
+        start()
+    }
+
+    /** What shows first: home (or the welcome), Settings again after new colours, or what Android asked for. */
+    protected open fun start() {
         replaceAll(if (Access.granted()) HomeScreen(this) else WelcomeScreen(this))
         reopenSettings?.let { p ->
             reopenSettings = null
@@ -304,6 +309,10 @@ open class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        resumed()
+    }
+
+    protected open fun resumed() {
         // Back from Android's "All files access" page: in to home once it's allowed (and back to the welcome if it was taken away).
         val first = stack.firstOrNull()
         if (first is WelcomeScreen && Access.granted()) first.allowed()
@@ -432,7 +441,10 @@ open class MainActivity : Activity() {
      * is (mid back-swipe, say). It's taken out of the stack straight away and removed once it's gone,
      * or after a moment regardless, so it can never be left stuck on top.
      */
-    fun pop() {
+    /** How many screens are stacked. */
+    protected val depth get() = stack.size
+
+    open fun pop() {
         if (stack.size <= 1) { moveTaskToBack(true); return }
         val top = stack.removeAt(stack.size - 1)
         val below = stack.last()

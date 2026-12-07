@@ -16,7 +16,7 @@ import java.io.File
  */
 @SuppressLint("ViewConstructor")
 class ZipScreen(host: MainActivity, private val zip: File, from: RectF?, private val at: String = "",
-                known: List<Zips.Entry>? = null, private val done: () -> Unit) :
+                known: List<Zips.Entry>? = null, private val into: File? = null, private val done: () -> Unit) :
     GrowScreen(host, if (at.isEmpty()) zip.path else File(zip, at).path, from), Opener {
     private val prefs = CrateApp.prefs(context)
     private val title = Ui.title(context, if (at.isEmpty()) zip.name else at.substringAfterLast('/'), 30f)
@@ -101,7 +101,7 @@ class ZipScreen(host: MainActivity, private val zip: File, from: RectF?, private
     private fun rel(it: Item) = it.file.path.removePrefix(zip.path).trimStart('/')
 
     private fun open(it: Item, r: RectF) {
-        if (it.dir) { host.push(ZipScreen(host, zip, r, rel(it), entries, done)); return }
+        if (it.dir) { host.push(ZipScreen(host, zip, r, rel(it), entries, into, done)); return }
         if (!Preview.can(it)) { host.note("Unzip it to open this one"); return }
         // Just this one, copied out into the cache, then shown as any file is.
         // Its folder is named for the zip, so the photo or PDF says where it's from (not a made-up name).
@@ -116,7 +116,7 @@ class ZipScreen(host: MainActivity, private val zip: File, from: RectF?, private
 
     private fun unzip() {
         Buzz.buzz(this, Buzz.Kind.CONFIRM)
-        Jobs.unzip(host, zip) { done() }
+        Jobs.unzip(host, zip, into) { done() }
         host.popTo { it !is ZipScreen }
     }
 
