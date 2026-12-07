@@ -334,7 +334,7 @@ open class MainActivity : Activity() {
         else top()?.onShown()
         // Every few hours, a quiet look for a newer version: if there is one, the pill offers it.
         if (Access.granted()) Updater.check(this, force = false, onFound = { f ->
-            undo.show("Version 0.1.${f.build} is ready", "UPDATE", forMs = 9000L) { push(SettingsPageScreen(this, SettingsPage.UPDATES)) }
+            undo.show("Version 0.1.${f.build} is ready", "Update", forMs = 9000L) { push(SettingsPageScreen(this, SettingsPage.UPDATES)) }
         })
     }
 
