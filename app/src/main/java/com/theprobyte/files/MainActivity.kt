@@ -256,6 +256,7 @@ open class MainActivity : Activity() {
         }
         DebugHooks.handle(this, intent)
         driveReturn(intent)
+        showDownloads(intent)
     }
 
     private var imeMoving = false
@@ -278,6 +279,17 @@ open class MainActivity : Activity() {
         setIntent(intent)
         DebugHooks.handle(this, intent)
         driveReturn(intent)
+        showDownloads(intent)
+    }
+
+    /** Kite (or anything) asking for the downloads: the Download folder opens over where you were. */
+    private fun showDownloads(i: Intent?) {
+        if (i?.action != "com.theprobyte.files.SHOW_DOWNLOADS") return
+        setIntent(Intent(Intent.ACTION_MAIN))
+        if (!Access.granted()) return
+        val dir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
+        if ((stack.lastOrNull() as? FolderScreen)?.let { it.dir == dir && it.kind == null } == true) return
+        push(FolderScreen(this, dir))
     }
 
     /** Google's sign-in coming back (Settings › Google Drive started it). */

@@ -42,6 +42,11 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- Kite's downloads: its menu and its "Show" open the Download folder here. -->
+            <intent-filter>
+                <action android:name="com.theprobyte.files.SHOW_DOWNLOADS" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
             <!-- Google's sign-in coming back to Crate (Drive.finish checks it's the sign-in Crate started). -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

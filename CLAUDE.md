@@ -71,7 +71,7 @@ in TheProbyte/files. It is Bloom's (TheProbyte/kade-launcher), Vault's (TheProby
 
 | File | What it does |
 |---|---|
-| `MainActivity.kt` | The one activity: a stack of `Screen`s on the house springs (`Way`: SLIDE, RISE, FADE; `glass` screens grow over a frosted one; the screen behind catches up, `onShown`, a frame after the one that lands), back gestures that follow the finger, the system pickers, `note` (the pill) |
+| `MainActivity.kt` | The one activity: a stack of `Screen`s on the house springs (`Way`: SLIDE, RISE, FADE; `glass` screens grow over a frosted one; the screen behind catches up, `onShown`, a frame after the one that lands), back gestures that follow the finger, the system pickers, `note` (the pill); `showDownloads` (`com.theprobyte.files.SHOW_DOWNLOADS`, from Kite: the Download folder opens) |
 | `CrateApp.kt`, `Prefs.kt` | Start-up, `Buzz` kinds, `CrashLog`, `BuildInfo`; settings (look, vibration, lines or grid, sort, hidden files, pinned folders) |
 | `Phone.kt`, `Updater.kt` | `Access` (All files access), `Room` (how full the phone is), `Sizes` (sizes in words), `Updates` (when this version was installed); `Updater` (Notes' own: every few hours while open, or from Settings › Updates, asks GitHub for the newest release, downloads its APK into the cache and installs it with PackageInstaller; `InstallReceiver`; the pill offers a found version; screenshots switch it off) |
 | `WelcomeScreen.kt` | First open: what Crate is, why it asks, and the button to Android's page |
