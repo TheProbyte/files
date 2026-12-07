@@ -66,6 +66,8 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
         col.addView(head, Ui.lp())
         empty.gravity = Gravity.CENTER_HORIZONTAL
         empty.addView(emptyMark, Ui.lp())
+        emptyMark.setOnClickListener { if (emptyMark.asks && !picking) { Buzz.buzz(it, Buzz.Kind.TICK); newFolder() } }
+        emptyMark.isClickable = false
         empty.addView(emptyWords, Ui.lp(top = (10 * d).toInt()))
         empty.visibility = View.GONE
         col.addView(empty, Ui.lp(top = (40 * d).toInt(), bottom = (40 * d).toInt()))
@@ -172,6 +174,9 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
                     else -> "Nothing in here yet"
                 }
                 emptyMark.glyph = kind?.glyph ?: Glyphs.G.FOLDER
+                // A folder with nothing in it can have one made: the mark is lit, and a tap on it is New folder.
+                emptyMark.asks = l.ok && l.hidden == 0 && kind == null
+                emptyMark.contentDescription = if (emptyMark.asks) "New folder" else null
                 emptyMark.breathe()
             }
         }
