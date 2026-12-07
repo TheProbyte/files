@@ -291,6 +291,9 @@ open class SpringScroll(ctx: Context) : ScrollView(ctx) {
     /** Told each time it scrolls (its own, so they go with it: the window's would outlive the screen). */
     private val heard = ArrayList<() -> Unit>()
     fun onScrolled(f: () -> Unit) { heard.add(f) }
+    /** Told each time what it holds is pulled past an end or sits lower (it moves without scrolling). */
+    private val pulled = ArrayList<() -> Unit>()
+    fun onMoved(f: () -> Unit) { pulled.add(f) }
     private val d = resources.displayMetrics.density
     private val slop = android.view.ViewConfiguration.get(ctx).scaledTouchSlop
     private var downX = 0f
@@ -433,6 +436,7 @@ open class SpringScroll(ctx: Context) : ScrollView(ctx) {
     private fun put(v: Float) {
         over = v
         getChildAt(0)?.translationY = v
+        for (f in pulled) f()
         if (v >= 0f) onPull?.invoke(v, false)
     }
 

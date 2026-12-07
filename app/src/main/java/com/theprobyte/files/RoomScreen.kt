@@ -74,11 +74,11 @@ class RoomScreen(host: MainActivity, from: RectF?) : GrowScreen(host, KEY, from)
     private fun showRoom(s: Library.Snapshot, first: Boolean) {
         val room = Room.now()
         meta.text = "${Sizes.words(room.used)} used · ${Sizes.words(room.free)} free of ${Sizes.words(room.total)}"
-        val total = room.total.coerceAtLeast(1L).toFloat()
         val mine = ORDER.sumOf { s.shelf(it).bytes }
         val rest = (room.used - mine).coerceAtLeast(0L)
-        bar.set(ORDER.map { RoomBar.Part(s.shelf(it).bytes / total, it.color) } +
-            RoomBar.Part(rest / total, Retro.withAlpha(Retro.INK, 0.3f)), grow = first)
+        val fill = Fill.of(s, room)
+        bar.set(ORDER.mapIndexed { i, k -> RoomBar.Part(fill.parts[i], k.color) } +
+            RoomBar.Part(fill.parts[Fill.SIZE - 1], Retro.withAlpha(Retro.INK, 0.3f)), grow = first)
         grown = true
 
         kinds.removeAllViews()
@@ -176,6 +176,32 @@ class RoomScreen(host: MainActivity, from: RectF?) : GrowScreen(host, KEY, from)
     fun demoApps() { host.push(AppsScreen(host, appsRow?.let { Ui.rectIn(it, this) }, Room.now().used / 2)) }
 }
 
+/**
+ * What fills the phone, as parts of the whole of it: each kind of file in [KINDS]' order, then the rest of
+ * what's used (apps and Android's own). The bar, home's sky and Room's tank all read the same numbers.
+ */
+class Fill(val parts: FloatArray) {
+    /** How full the phone is, 0 to 1: every part together. */
+    val used: Float get() { var u = 0f; for (p in parts) u += p; return u }
+
+    companion object {
+        val KINDS = RoomScreen.ORDER
+        val SIZE = KINDS.size + 1
+        /** For screenshots (debug builds only): as if the phone were nearly full. */
+        var demoFull = false
+
+        fun of(s: Library.Snapshot, room: Room): Fill {
+            val total = room.total.coerceAtLeast(1L).toFloat()
+            val parts = FloatArray(SIZE)
+            var mine = 0L
+            for ((i, k) in KINDS.withIndex()) { val b = s.shelf(k).bytes; mine += b; parts[i] = b / total }
+            parts[SIZE - 1] = (room.used - mine).coerceAtLeast(0L) / total
+            if (demoFull) parts[SIZE - 1] += (0.95f - Fill(parts).used).coerceAtLeast(0f)
+            return Fill(parts)
+        }
+    }
+}
+
 /** A small round dot of colour (a kind's, beside its name). */
 @SuppressLint("ViewConstructor")
 class Dot(ctx: Context, color: Int) : View(ctx) {
@@ -202,12 +228,8 @@ class RoomBar(ctx: Context) : View(ctx) {
 
     fun set(p: List<Part>, grow: Boolean) {
         parts = p
-        run?.cancel()
-        if (grow && Motion.on) {
-            this.grow.snap(0f)
-            this.grow.to(1f)
-            run = Motion.run(this, this.grow, { invalidate() })
-        } else { this.grow.snap(1f); invalidate() }
+        if (grow && Motion.on) { clock.rest(); this.grow.start() } else this.grow.end()
+        invalidate()
     }
 
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
@@ -221,6 +243,7 @@ class RoomBar(ctx: Context) : View(ctx) {
         c.clipPath(clip)
         c.drawRect(r, track)
         val w = width.toFloat()
+        if (grow.step(clock.dt())) postInvalidateOnAnimation()
         val g = grow.value
         var x = 0f
         val gap = 2 * d
@@ -237,4 +260,3 @@ class RoomBar(ctx: Context) : View(ctx) {
         c.restore()
     }
 }
-        if (grow.step(clock.dt())) postInvalidateOnAnimation()

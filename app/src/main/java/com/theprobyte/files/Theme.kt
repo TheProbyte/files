@@ -657,6 +657,8 @@ class Frost(private val sky: android.view.View) {
                 val p = v.parent as? android.view.View ?: break
                 x += v.left; y += v.top
                 x -= p.scrollX; y -= p.scrollY
+                // A page pulled past its end, or sitting lower, has moved what it holds without scrolling.
+                if (p is android.widget.ScrollView) y += v.translationY.toInt()
                 v = p
                 found = skies.firstOrNull { it.sky.parent === p }
                 if (found != null) break
