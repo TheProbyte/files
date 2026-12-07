@@ -28,6 +28,7 @@ class RoomScreen(host: MainActivity, from: RectF?) : GrowScreen(host, KEY, from)
     private var tidy: View? = null
     private val menu = FileMenu(host, this, page)
     private var grown = false
+    private val scene = TankSky(context, this)
 
     companion object {
         const val KEY = "room"
@@ -36,6 +37,9 @@ class RoomScreen(host: MainActivity, from: RectF?) : GrowScreen(host, KEY, from)
     }
 
     init {
+        // The tank, behind everything: its floor is the dock's top.
+        addView(scene, 0, LayoutParams(Ui.MATCH, Ui.MATCH))
+        page.dock.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ -> scene.foot = v.height.toFloat() }
         val col = page.content
         col.setPadding((10 * d).toInt(), (22 * d).toInt(), (10 * d).toInt(), (12 * d).toInt())
         val head = Ui.vbox(context)
@@ -67,7 +71,7 @@ class RoomScreen(host: MainActivity, from: RectF?) : GrowScreen(host, KEY, from)
         Library.refresh(context) { s -> if (isAttachedToWindow || !grown) show(s, first = !grown) }
     }
 
-    override fun shownAgain() { list.dates = CrateApp.prefs(context).dates; Library.refresh(context) { s -> if (isAttachedToWindow) show(s, first = false) } }
+    override fun shownAgain() { scene.go(); list.dates = CrateApp.prefs(context).dates; Library.refresh(context) { s -> if (isAttachedToWindow) show(s, first = false) } }
 
     private fun show(s: Library.Snapshot, first: Boolean) = Perf.time({ "room show" }) { showRoom(s, first) }
 
@@ -79,6 +83,7 @@ class RoomScreen(host: MainActivity, from: RectF?) : GrowScreen(host, KEY, from)
         val fill = Fill.of(s, room)
         bar.set(ORDER.mapIndexed { i, k -> RoomBar.Part(fill.parts[i], k.color) } +
             RoomBar.Part(fill.parts[Fill.SIZE - 1], Retro.withAlpha(Retro.INK, 0.3f)), grow = first)
+        scene.set(fill, rise = first)
         grown = true
 
         kinds.removeAllViews()

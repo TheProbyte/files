@@ -76,3 +76,78 @@ class HomeSky(ctx: Context, screen: Screen) : Scene(ctx, screen, frosts = true) 
 
     private companion object { const val BAND = 0.24f }
 }
+
+/**
+ * Room's sky: the page is a tank seen from the side. Its liquid stands as high up the page as the phone is
+ * full, the kinds' colours running through it as soft currents; above it, clear dark. Past 90% the surface
+ * glows brick. Opening, it rises with the bar and sloshes once as it lands; coming back after making room,
+ * it drops to the new level. Still after a few seconds.
+ */
+@SuppressLint("ViewConstructor")
+class TankSky(ctx: Context, screen: Screen) : Scene(ctx, screen) {
+    private val n = Fill.SIZE
+    private val parts = FloatArray(n)
+    private var levelFrom = 0f
+    private var levelTo = 0f
+    private var has = false
+    /** The level's way from where it was to where it is: the bar's own easy rise. */
+    private val glide = Motion.Glide(900f)
+    /** The surface tipping one way and back as the liquid lands. */
+    private val slosh = Motion.hover(0f)
+    private val body = Sky.Tone.stripe()
+    private val glow = Sky.Tone.middle()
+    private val currents = Array(n) { Sky.Tone.middle() }
+
+    private val level: Float get() = levelFrom + (levelTo - levelFrom) * glide.value
+
+    /** How full the phone is now, and with what. [rise]: from empty (the page opening). */
+    fun set(f: Fill, rise: Boolean) {
+        for (i in 0 until n) parts[i] = f.parts[i]
+        val now = f.used.coerceIn(0f, 1f)
+        if (has && !rise && kotlin.math.abs(now - levelTo) < 0.002f) return
+        levelFrom = if (rise || !has) 0f else level
+        levelTo = now
+        has = true
+        if (Motion.on) glide.start() else glide.end()
+        nudge()
+    }
+
+    override fun step(dt: Float, nowMs: Long): Boolean {
+        val was = glide.running
+        val g = glide.step(dt)
+        // Landed: it tips the way it was going and rocks back.
+        if (was && !glide.running) slosh.snap(0f, if (levelTo < levelFrom) -5f else 5f)
+        return slosh.step(dt, nowMs) || g
+    }
+
+    override fun land() { glide.end(); slosh.snap(0f) }
+
+    override fun paint(c: Canvas, t: Float, a: Float) {
+        if (a <= 0.004f || !has) return
+        val h = sky.h
+        val floor = h - foot
+        val lv = level
+        val surf = floor - lv * (floor - h * 0.05f)
+        val lean = slosh.value * 60 * d
+        val amp = 3.5f * d
+        sky.band(c, t, surf, 0f, amp, h, 0f, 0f, body.at(Retro.TEAL, surf, h, a * 0.075f), lean)
+        // The kinds, each a current as deep as its share of what's there.
+        val deep = floor - surf
+        if (deep > 40 * d && lv > 0f) {
+            var y = surf + deep * 0.05f
+            val sway = 8 * d
+            for (i in 0 until n) {
+                val p = parts[i] / lv
+                if (p < 0.012f) continue
+                val th = maxOf(p * deep * 0.92f, 14 * d)
+                val color = if (i == n - 1) Retro.DIM else Fill.KINDS[i].color
+                sky.band(c, t * 1.3f, y, i * 1.7f + 3f, sway, y + th, i * 1.7f + 4.1f, sway, currents[i].at(color, y - sway, y + th + sway, a * 0.13f))
+                y += th
+            }
+        }
+        // The surface: a thin line of light, glowing brick when the phone's nearly full.
+        val over = ((lv - 0.9f) / 0.1f).coerceIn(0f, 1f)
+        if (over > 0f) sky.band(c, t, surf - 22 * d, 0f, amp, surf + 22 * d, 0f, amp, glow.at(Retro.BRICK, surf - 22 * d, surf + 22 * d, a * 0.4f * over))
+        sky.edge(c, t, surf, 0f, amp, lean, Retro.withAlpha(Retro.blend(Retro.INK, Retro.BRICK, over), a * (0.2f + 0.45f * over)), d)
+    }
+}
