@@ -201,6 +201,16 @@ class TidyScreen(host: MainActivity, from: RectF?) : GrowScreen(host, KEY, from)
         private val small = Ui.text(ctx, "Looking…", 12.5f, Fonts.body, Retro.DIM).apply { fontFeatureSettings = "tnum"; gravity = Gravity.END }
         var result: Tidy.Found? = null
         var looking = true
+        // An all-tidy card stays quiet whatever else sets its alpha (rising in, growing out and back):
+        // what they ask for is kept, and shown times this.
+        private var asked = 1f
+        private var quiet = 1f
+            set(v) { field = v; super.setAlpha(asked * v) }
+
+        override fun setAlpha(a: Float) {
+            asked = a
+            super.setAlpha(a * (if (quiet > 0f) quiet else 1f))
+        }
 
         init {
             orientation = HORIZONTAL
@@ -227,10 +237,10 @@ class TidyScreen(host: MainActivity, from: RectF?) : GrowScreen(host, KEY, from)
             looking = again
             val n = f.picks.size
             when {
-                f.empty -> { big.visibility = View.GONE; small.text = if (again) "Looking…" else "All tidy"; alpha = if (again) 1f else 0.55f }
-                f.goBytes == 0L && f.goCount > 0 -> { big.visibility = View.VISIBLE; big.text = "${f.goCount}"; small.text = "nothing in them"; alpha = 1f }
-                f.goCount == 0 -> { big.visibility = View.VISIBLE; big.text = Sizes.words(f.keepBytes); small.text = "$n to look at"; alpha = 1f }
-                else -> { big.visibility = View.VISIBLE; big.text = Sizes.words(f.goBytes); small.text = if (f.goCount == n) "$n ${if (n == 1) "thing" else "things"}" else "${f.goCount} of $n"; alpha = 1f }
+                f.empty -> { big.visibility = View.GONE; small.text = if (again) "Looking…" else "All tidy"; quiet = if (again) 1f else 0.55f }
+                f.goBytes == 0L && f.goCount > 0 -> { big.visibility = View.VISIBLE; big.text = "${f.goCount}"; small.text = "nothing in them"; quiet = 1f }
+                f.goCount == 0 -> { big.visibility = View.VISIBLE; big.text = Sizes.words(f.keepBytes); small.text = "$n to look at"; quiet = 1f }
+                else -> { big.visibility = View.VISIBLE; big.text = Sizes.words(f.goBytes); small.text = if (f.goCount == n) "$n ${if (n == 1) "thing" else "things"}" else "${f.goCount} of $n"; quiet = 1f }
             }
             contentDescription = "${chore.title}: ${big.text} ${small.text}"
         }
