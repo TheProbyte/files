@@ -113,7 +113,7 @@ if [ -n "${SHOTS:-}" ]; then
   crashes
   exit 0
 fi
-for s in welcome home menu photos documents phone downloads camera_grid folder_menu file_menu trail new_folder empty nested picking pick_more rename_many pick_own sort_flip dates pinch_half pinch_grid carrying copied zip_menu zip_inside unzipped search search_results search_none folder_search photo photo_next photo_hold photo_more pdf text trash trash_loading trash_menu scroll_bar room details show_in settings settings_search settings_look settings_feel settings_updates settings_drive gdrive_home gdrive gdrive_folder gdrive_menu gdrive_carry settings_help wall wall_look; do
+for s in welcome home menu photos documents phone downloads camera_grid folder_menu file_menu trail new_folder empty nested picking pick_more rename_many pick_own sort_flip dates pinch_half pinch_grid carrying copied zip_menu zip_inside unzipped search search_results search_none folder_search photo photo_next photo_hold photo_more pdf text trash_empty trash trash_loading trash_menu scroll_bar room room_full home_full details show_in settings settings_search settings_look settings_feel settings_updates settings_drive gdrive_home gdrive gdrive_folder gdrive_menu gdrive_carry settings_help wall wall_look; do
   shot "$s"
 done
 # Room's apps (made up: the emulator has none of its own), with and without Usage access, and one's menu.
@@ -200,6 +200,15 @@ measure() {
   } >> "$OUT/frames.txt"
 }
 tour
+# The skies while they move (home's bands, Room's tank rising, the trash's specks), caught part way, with their frames.
+sky() {
+  "$A" shell am start -n $P/.MainActivity --es shot "$1" > /dev/null; sleep "$2"
+  timeout 30 "$A" exec-out screencap -p > "$OUT/sky_$1.png"; echo "shot sky_$1"
+  sleep 2
+}
+measure sky_home sky home 3
+measure sky_room sky room 2
+measure sky_trash sky trash 3
 open_settings() { "$A" shell am start -n $P/.MainActivity --es shot settings > /dev/null; sleep 3; }
 measure settings_open open_settings
 # A folder growing out of its row, over the Phone folder.

@@ -62,6 +62,8 @@ object DebugHooks {
         // A made-up Google Drive for its own shots (nothing is asked of Google); signed out for the rest.
         Drive.demo = shot.startsWith("gdrive") || shot == "settings_drive"
         TidyScreen.demoNothing = shot == "tidy_alltidy"
+        // A phone that's nearly full, for the brick in home's sky and along Room's surface.
+        Fill.demoFull = shot.endsWith("_full")
         // Two folders pinned to home, as a person might.
         p.pinned = listOf(java.io.File(root, "Documents/Taxes 2025").path, java.io.File(root, "DCIM/Camera").path)
         fun folder(path: String): FolderScreen {
@@ -77,7 +79,7 @@ object DebugHooks {
             "tour" -> Tour.run(a) { home(a) }
             "tour_trace" -> Tour.run(a, trace = true) { home(a) }
             "welcome" -> { a.hideKeyboard(); a.replaceAll(WelcomeScreen(a)) }
-            "home", "wall" -> home(a)
+            "home", "wall", "home_full" -> home(a)
             // Android's "View downloads" (screens.sh sends it with this shot): home first, then Download over it.
             "view_downloads" -> home(a)
             // "Open with" Crate from another app (as if from Chrome): the viewer, and what it shows.
@@ -181,7 +183,8 @@ object DebugHooks {
                     }, 1600)
                 }, 1200) }, 600)
             }
-            "room" -> { val h = home(a); h.postDelayed({ h.demoRoom() }, 600) }
+            "trash_empty" -> { val h = home(a); h.postDelayed({ h.demoTrash() }, 600) }
+            "room", "room_full" -> { val h = home(a); h.postDelayed({ h.demoRoom() }, 600) }
             "details" -> { val f = folder("DCIM/Camera"); f.postDelayed({ f.demoDetails("IMG_20261030_093344.jpg") }, 900) }
             "pick_more" -> { val f = folder("Download"); f.postDelayed({ f.demoPickMore("Lease 2026 signed.pdf") }, 900) }
             "dates" -> { val pr = CrateApp.prefs(a); pr.dates = true; val f = folder("Download"); f.postDelayed({ pr.dates = false }, 3000) }

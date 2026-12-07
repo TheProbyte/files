@@ -30,7 +30,7 @@ object MadeUp {
         try { make(ctx, root) } catch (e: Exception) { android.util.Log.w("MadeUp", "Couldn't lay out made-up files", e) }
     }
 
-    /** A few things thrown away 3, 11 and 26 days ago, so the trash has something in it. */
+    /** A few things thrown away 3, 11 and 29 days ago (the last goes within a day), so the trash has something in it. */
     fun trashSome() {
         if (!Access.granted() || Trash.can.list().isNotEmpty()) return
         val dl = dir(Folders.root, "Download")
@@ -39,7 +39,7 @@ object MadeUp {
         val c = File(dl, "draft notes.txt").also { text(it, "Things to pack\n", 50.0) }
         Trash.can.put(listOf(a), now - 3 * DAY)
         Trash.can.put(listOf(b), now - 11 * DAY)
-        Trash.can.put(listOf(c), now - 26 * DAY)
+        Trash.can.put(listOf(c), now - 29 * DAY)
     }
 
     /** A few things on a plugged-in drive (an SD card from a camera, say), laid out once. */
@@ -96,6 +96,8 @@ object MadeUp {
         sparse(File(music, "Night drive.mp3"), 7_240_000L, 40.0)
         sparse(File(music, "Rain on the roof.flac"), 31_800_000L, 60.0)
         sparse(File(music, "01 Morning light.m4a"), 5_100_000L, 90.0)
+        // A long recording, so sound has a band of its own in home's sky and a current in Room's tank.
+        sparse(File(music, "Sunday rehearsal.wav"), 540_000_000L, 12.0)
         dir(root, "Music/Podcasts")
         sparse(File(dir(root, "Movies"), "Lisbon trip.mp4"), 384_000_000L, 25.0)
         tidyable(root, cam, shots, dl)
