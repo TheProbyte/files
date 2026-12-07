@@ -248,6 +248,11 @@ open class MainActivity : Activity() {
         })
         setContentView(root)
         onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, backCallback)
+        start()
+    }
+
+    /** What shows first: home (or the welcome), Settings again after new colours, or what Android asked for. */
+    protected open fun start() {
         replaceAll(if (Access.granted()) HomeScreen(this) else WelcomeScreen(this))
         reopenSettings?.let { p ->
             reopenSettings = null
@@ -256,7 +261,19 @@ open class MainActivity : Activity() {
         }
         DebugHooks.handle(this, intent)
         driveReturn(intent)
-        showDownloads(intent)
+        downloadsAsked(intent)
+    }
+
+    /** Android's "View downloads" (its Downloads notification, say): Crate's Download folder, over home. */
+    private fun downloadsAsked(i: Intent?) {
+        if (i?.action != android.app.DownloadManager.ACTION_VIEW_DOWNLOADS || !Access.granted()) return
+        // Read once: a later restart mustn't open it again.
+        setIntent(Intent(Intent.ACTION_MAIN))
+        val dl = java.io.File(Folders.root, Places.DOWNLOADS)
+        val now = top() as? FolderScreen
+        if (now != null && now.kind == null && now.dir.path == dl.path) return
+        if (stack.firstOrNull() !is HomeScreen) replaceAll(HomeScreen(this)) else popTo { it is HomeScreen }
+        push(FolderScreen(this, dl, null))
     }
 
     private var imeMoving = false
@@ -279,17 +296,7 @@ open class MainActivity : Activity() {
         setIntent(intent)
         DebugHooks.handle(this, intent)
         driveReturn(intent)
-        showDownloads(intent)
-    }
-
-    /** Kite (or anything) asking for the downloads: the Download folder opens over where you were. */
-    private fun showDownloads(i: Intent?) {
-        if (i?.action != "com.theprobyte.files.SHOW_DOWNLOADS") return
-        setIntent(Intent(Intent.ACTION_MAIN))
-        if (!Access.granted()) return
-        val dir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
-        if ((stack.lastOrNull() as? FolderScreen)?.let { it.dir == dir && it.kind == null } == true) return
-        push(FolderScreen(this, dir))
+        downloadsAsked(intent)
     }
 
     /** Google's sign-in coming back (Settings › Google Drive started it). */
@@ -316,6 +323,10 @@ open class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        resumed()
+    }
+
+    protected open fun resumed() {
         // Back from Android's "All files access" page: in to home once it's allowed (and back to the welcome if it was taken away).
         val first = stack.firstOrNull()
         if (first is WelcomeScreen && Access.granted()) first.allowed()
@@ -323,7 +334,7 @@ open class MainActivity : Activity() {
         else top()?.onShown()
         // Every few hours, a quiet look for a newer version: if there is one, the pill offers it.
         if (Access.granted()) Updater.check(this, force = false, onFound = { f ->
-            undo.show("Version 0.1.${f.build} is ready", "UPDATE", forMs = 9000L) { push(SettingsPageScreen(this, SettingsPage.UPDATES)) }
+            undo.show("Version 0.1.${f.build} is ready", "Update", forMs = 9000L) { push(SettingsPageScreen(this, SettingsPage.UPDATES)) }
         })
     }
 
@@ -444,7 +455,10 @@ open class MainActivity : Activity() {
      * is (mid back-swipe, say). It's taken out of the stack straight away and removed once it's gone,
      * or after a moment regardless, so it can never be left stuck on top.
      */
-    fun pop() {
+    /** How many screens are stacked. */
+    protected val depth get() = stack.size
+
+    open fun pop() {
         if (stack.size <= 1) { moveTaskToBack(true); return }
         val top = stack.removeAt(stack.size - 1)
         val below = stack.last()

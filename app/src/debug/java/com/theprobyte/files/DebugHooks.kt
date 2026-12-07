@@ -27,6 +27,24 @@ object DebugHooks {
         return h
     }
 
+    /** Another app handing Crate a file: a link only that app could read (so it's copied), or a PDF on the phone. */
+    private fun outside(a: MainActivity, shot: String) {
+        home(a)
+        val root = Folders.root
+        val (uri, type) = when (shot) {
+            "outside_pdf" -> android.provider.DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Download/Lease 2026 signed.pdf") to "application/pdf"
+            "outside_zip" -> FileShare.uriOf(java.io.File(root, "Download/Holiday photos.zip")) to "application/zip"
+            else -> FileShare.uriOf(java.io.File(root, "DCIM/Camera/IMG_20261030_093344.jpg")) to "image/jpeg"
+        }
+        a.window.decorView.postDelayed({
+            // Crate can pass on its own links, not Android's storage page's (that one is found by its path, never read through).
+            val i = Intent(Intent.ACTION_VIEW).setDataAndType(uri, type).setClass(a, ViewActivity::class.java)
+            if (uri.authority == FileShare.AUTHORITY) i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            a.startActivity(i.putExtra("shot", shot)
+                .putExtra(Intent.EXTRA_REFERRER, android.net.Uri.parse("android-app://com.android.chrome")))
+        }, 600)
+    }
+
     private fun go(a: MainActivity, shot: String) {
         val p = CrateApp.prefs(a)
         // Colours from a made-up wallpaper (a blue sea) for "wall" only; Bloom's for the rest.
@@ -44,6 +62,8 @@ object DebugHooks {
         // A made-up Google Drive for its own shots (nothing is asked of Google); signed out for the rest.
         Drive.demo = shot.startsWith("gdrive") || shot == "settings_drive"
         TidyScreen.demoNothing = shot == "tidy_alltidy"
+        // A phone that's nearly full, for the brick in home's sky and along Room's surface.
+        Fill.demoFull = shot.endsWith("_full")
         // Two folders pinned to home, as a person might.
         p.pinned = listOf(java.io.File(root, "Documents/Taxes 2025").path, java.io.File(root, "DCIM/Camera").path)
         fun folder(path: String): FolderScreen {
@@ -59,7 +79,16 @@ object DebugHooks {
             "tour" -> Tour.run(a) { home(a) }
             "tour_trace" -> Tour.run(a, trace = true) { home(a) }
             "welcome" -> { a.hideKeyboard(); a.replaceAll(WelcomeScreen(a)) }
-            "home", "wall" -> home(a)
+            "home", "wall", "home_full" -> home(a)
+            // Android's "View downloads" (screens.sh sends it with this shot): home first, then Download over it.
+            "view_downloads" -> home(a)
+            // "Open with" Crate from another app (as if from Chrome): the viewer, and what it shows.
+            "outside_photo", "outside_more", "outside_details", "outside_pdf", "outside_zip" ->
+                if (a is ViewActivity) when (shot) {
+                    "outside_more" -> a.window.decorView.postDelayed({ (a.top() as? PreviewScreen)?.demoMore() }, 2500)
+                    "outside_details" -> a.window.decorView.postDelayed({ (a.top() as? PreviewScreen)?.demoDetails() }, 2500)
+                    else -> {}
+                } else outside(a, shot)
             "menu" -> { val h = home(a); h.postDelayed({ h.demoMenu() }, 600) }
             "settings" -> { home(a); a.push(SettingsScreen(a), slide = false) }
             "settings_search" -> { home(a); val s = SettingsScreen(a); a.push(s, slide = false); s.postDelayed({ s.demoSearch("colour") }, 400) }
@@ -154,7 +183,8 @@ object DebugHooks {
                     }, 1600)
                 }, 1200) }, 600)
             }
-            "room" -> { val h = home(a); h.postDelayed({ h.demoRoom() }, 600) }
+            "trash_empty" -> { val h = home(a); h.postDelayed({ h.demoTrash() }, 600) }
+            "room", "room_full" -> { val h = home(a); h.postDelayed({ h.demoRoom() }, 600) }
             "details" -> { val f = folder("DCIM/Camera"); f.postDelayed({ f.demoDetails("IMG_20261030_093344.jpg") }, 900) }
             "pick_more" -> { val f = folder("Download"); f.postDelayed({ f.demoPickMore("Lease 2026 signed.pdf") }, 900) }
             "dates" -> { val pr = CrateApp.prefs(a); pr.dates = true; val f = folder("Download"); f.postDelayed({ pr.dates = false }, 3000) }

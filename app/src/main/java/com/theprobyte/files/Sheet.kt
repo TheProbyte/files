@@ -291,6 +291,9 @@ open class SpringScroll(ctx: Context) : ScrollView(ctx) {
     /** Told each time it scrolls (its own, so they go with it: the window's would outlive the screen). */
     private val heard = ArrayList<() -> Unit>()
     fun onScrolled(f: () -> Unit) { heard.add(f) }
+    /** Told each time what it holds is pulled past an end or sits lower (it moves without scrolling). */
+    private val pulled = ArrayList<() -> Unit>()
+    fun onMoved(f: () -> Unit) { pulled.add(f) }
     private val d = resources.displayMetrics.density
     private val slop = android.view.ViewConfiguration.get(ctx).scaledTouchSlop
     private var downX = 0f
@@ -433,6 +436,7 @@ open class SpringScroll(ctx: Context) : ScrollView(ctx) {
     private fun put(v: Float) {
         over = v
         getChildAt(0)?.translationY = v
+        for (f in pulled) f()
         if (v >= 0f) onPull?.invoke(v, false)
     }
 
@@ -861,6 +865,10 @@ class HoldPill(ctx: Context, text: String, private val accent: Int, private val 
     private val rf = RectF()
     /** How full it looks (0 to 1): the hold's progress, or draining back after an early let-go. */
     private var k = 0f
+    /** How far it's held, 0 to 1. */
+    val held: Float get() = k
+    /** Told each time that changes (the trash's sky hurries with it). */
+    var onMove: (() -> Unit)? = null
     private var drain: Motion.Runner? = null
     private var start = 0L
     private var holding = false
@@ -904,6 +912,7 @@ class HoldPill(ctx: Context, text: String, private val accent: Int, private val 
 
     private fun show(v: Float) {
         k = v
+        onMove?.invoke()
         lens.lit = v
         lens.tint = 0.32f + 0.68f * v
         invalidate()
@@ -997,31 +1006,28 @@ object Hold {
                 MotionEvent.ACTION_DOWN -> {
                     held = null; fired = false
                     downX = e.rawX; downY = e.rawY; lastX = e.rawX; lastY = e.rawY
-                    Motion.squeeze(v, 0.9f)
-                    Press.light(v, e.x, e.y, true)
+                    Press.down(v, e.x, e.y, 0.9f)
                     v.postDelayed(fire, Motion.HOLD_MS)
                 }
                 MotionEvent.ACTION_MOVE -> {
                     lastX = e.rawX; lastY = e.rawY
                     val h = held
                     if (h != null) h.track(e.rawX, e.rawY, false)
-                    else if (!fired && kotlin.math.hypot(e.rawX - downX, e.rawY - downY) > slop) { v.removeCallbacks(fire); Motion.squeeze(v, 1f) }
+                    else if (!fired && kotlin.math.hypot(e.rawX - downX, e.rawY - downY) > slop) { v.removeCallbacks(fire); Press.up(v, e.x, e.y, false) }
                 }
                 MotionEvent.ACTION_UP -> {
                     v.removeCallbacks(fire)
-                    Press.light(v, e.x, e.y, false)
                     val h = held
+                    Press.up(v, e.x, e.y, h == null && !fired && kotlin.math.hypot(e.rawX - downX, e.rawY - downY) <= slop)
                     if (h != null) h.track(e.rawX, e.rawY, true)
                     else if (!fired) {
-                        Motion.squeeze(v, 1f)
                         if (kotlin.math.hypot(e.rawX - downX, e.rawY - downY) <= slop) v.performClick()
                     }
                     held = null
                 }
                 MotionEvent.ACTION_CANCEL -> {
                     v.removeCallbacks(fire)
-                    Press.light(v, e.x, e.y, false)
-                    Motion.squeeze(v, 1f)
+                    Press.up(v, e.x, e.y, false)
                     held = null
                 }
             }
@@ -1065,7 +1071,8 @@ class MenuPop(ctx: Context, private val anchor: View, rows: List<Row>, private v
         // A choice swells under a sliding finger: it can grow past its row.
         card.clipChildren = false
         card.clipToPadding = false
-        card.background = Glass(24 * d, d, Retro.withAlpha(Retro.SHEET, 0.94f), Glass.Depth.FLOAT)
+        // Nearly solid: whatever is under it (rows, pictures) mustn't read through the choices.
+        card.background = Glass(24 * d, d, Retro.withAlpha(Retro.SHEET, 0.985f), Glass.Depth.FLOAT)
         card.setPadding((6 * d).toInt(), (6 * d).toInt(), (6 * d).toInt(), (6 * d).toInt())
         if (tiles.isNotEmpty()) {
             val strip = Ui.hbox(ctx)
@@ -1090,7 +1097,15 @@ class MenuPop(ctx: Context, private val anchor: View, rows: List<Row>, private v
         val many = (if (grid) (rows.size + 1) / 2 else rows.size) > room
         val into = if (many) Ui.vbox(ctx) else card
         // [grid]: two to a line, half as tall (the places).
-        if (grid) for (pair in rows.chunked(2)) {
+        // In a grid, a row with [Row.gap] starts a new group under a hairline.
+        val groups = if (!grid) emptyList() else rows.fold(ArrayList<ArrayList<Row>>()) { acc, r ->
+            if (acc.isEmpty() || r.gap) acc.add(ArrayList()); acc.last().add(r); acc
+        }
+        if (grid) for ((g, group) in groups.withIndex()) for ((p, pair) in group.chunked(2).withIndex()) {
+            if (g > 0 && p == 0) into.addView(View(ctx).apply { setBackgroundColor(Retro.withAlpha(Retro.INK, 0.08f)) },
+                LinearLayout.LayoutParams(Ui.MATCH, d.toInt().coerceAtLeast(1)).apply {
+                    topMargin = (4 * d).toInt(); bottomMargin = (4 * d).toInt(); leftMargin = (14 * d).toInt(); rightMargin = (14 * d).toInt()
+                })
             val line = Ui.hbox(ctx)
             for (r in pair) {
                 val v = MenuRow(ctx, r, note, compact = true) { close(); r.run() }
@@ -1144,12 +1159,14 @@ class MenuPop(ctx: Context, private val anchor: View, rows: List<Row>, private v
         anchor.getLocationInWindow(at)
         val right = (at[0] - me[0] + anchor.width).toFloat()
         val top = (at[1] - me[1]).toFloat()
+        // Never under the phone's own bar at the bottom.
+        val floor = height - (rootWindowInsets?.getInsets(android.view.WindowInsets.Type.systemBars())?.bottom ?: 0) - 12 * d
         if (beside) {
             // Centred on the card; under it if it's high on the screen, over it if it's low.
             val mid = at[0] - me[0] + anchor.width / 2f
             card.x = (mid - card.width / 2f).coerceIn(12 * d, width - card.width - 12 * d)
             val below = top + anchor.height * anchor.scaleY + 10 * d
-            card.y = if (top + anchor.height / 2f < height / 2f) below.coerceAtMost(height - card.height - 12 * d)
+            card.y = if (top + anchor.height / 2f < height / 2f) below.coerceAtMost(floor - card.height)
                 else (top - 10 * d - card.height).coerceAtLeast(12 * d)
             card.pivotX = mid - card.x
             card.pivotY = if (card.y > top) 0f else card.height.toFloat()
@@ -1164,8 +1181,13 @@ class MenuPop(ctx: Context, private val anchor: View, rows: List<Row>, private v
         card.pivotY = top + anchor.height / 2f - card.y
     }
 
+    /** How dark the screen behind goes while it's open (it softens what's under it, so the menu reads first). */
+    private var shade = 0f
+        set(v) { field = v; setBackgroundColor(Retro.withAlpha(0xFF000000.toInt(), 0.38f * v.coerceIn(0f, 1f))) }
+
     private fun frame(v: Float) {
         val k = v.coerceAtLeast(0f)
+        shade = k
         card.scaleX = 0.35f + 0.65f * v
         card.scaleY = 0.35f + 0.65f * v
         card.alpha = (k * 2.5f).coerceAtMost(1f)
@@ -1220,6 +1242,7 @@ class MenuPop(ctx: Context, private val anchor: View, rows: List<Row>, private v
         runner?.cancel()
         onClosed()
         card.animate().scaleX(0.9f).scaleY(0.9f).alpha(0f).setDuration(140).setStartDelay(0)
+            .setUpdateListener { shade = card.alpha }
             .withEndAction { (parent as? ViewGroup)?.removeView(this) }.start()
     }
 

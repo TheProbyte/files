@@ -51,10 +51,14 @@ class HomeScreen(host: MainActivity) : Screen(host), Opener {
     private var menu: MenuPop? = null
     private var lifted: String? = null
     private var firstLayout = true
+    private val born = android.os.SystemClock.uptimeMillis()
+    private val scene = HomeSky(context, this)
 
     override val way: Way get() = Way.FADE
 
     init {
+        // The sky of what fills the phone, behind everything.
+        addView(scene, LayoutParams(Ui.MATCH, Ui.MATCH))
         addView(page, LayoutParams(Ui.MATCH, Ui.MATCH))
         val col = page.content
         col.setPadding((14 * d).toInt(), (30 * d).toInt(), (14 * d).toInt(), (4 * d).toInt())
@@ -130,7 +134,9 @@ class HomeScreen(host: MainActivity) : Screen(host), Opener {
         row.addView(cluster, FrameLayout.LayoutParams(Ui.WRAP, Ui.WRAP, Gravity.CENTER))
         page.dock.addView(row, Ui.lp())
         Hold.attach(menuButton) { _, _ -> Buzz.buzz(menuButton, Buzz.Kind.LONG); openMenu() }
-        page.scroll.onScrolled { downList.scrolled() }
+        // The kinds' glass shows the sky behind it: as they scroll, each is drawn again over where it is now.
+        page.scroll.onScrolled { downList.scrolled(); for (t in tiles) t.invalidate() }
+        page.scroll.onMoved { for (t in tiles) t.invalidate() }
         // Pulled down past the top and let go, everything stays lower, the kinds nearer the thumb (the top
         // left empty); pushed back up, a tap on the space above, or back puts it in its place.
         // Opened low: if it's taller than the screen, what's nearest the thumb shows first.
@@ -145,6 +151,7 @@ class HomeScreen(host: MainActivity) : Screen(host), Opener {
     private val downloads get() = File(Folders.root, Places.DOWNLOADS)
 
     override fun onShown() {
+        scene.go()
         downList.dates = prefs.dates
         refresh()
         // Carrying files back out to home: a word on where they can go from here.
@@ -195,12 +202,18 @@ class HomeScreen(host: MainActivity) : Screen(host), Opener {
      */
     private fun appear(v: View, on: Boolean) {
         if (on == (v.visibility == View.VISIBLE)) return
-        if (isLaidOut && isShown) Motion.show(v, on) else Motion.put(v, on)
+        if (!isLaidOut || !isShown) { Motion.put(v, on); return }
+        // Coming in once home has settled, what's under it glides down to make room rather than jumping.
+        val col = page.content
+        if (on && android.os.SystemClock.uptimeMillis() - born > 900L)
+            Motion.flip((0 until col.childCount).map { col.getChildAt(it) }.filter { it !== v }) { Motion.show(v, true) }
+        else Motion.show(v, on)
     }
 
     /** The kinds' counts and what's new, from Android's index of the phone. */
     private fun show(s: Library.Snapshot) {
         for ((k, t) in kindTiles) t.set(s.shelf(k).count)
+        scene.set(Fill.of(s, Room.now()))
         val keep = s.recent.take(20)
         if (keep.map { it.path } != recentTiles.keys.toList()) {
             recentRow.removeAllViews()

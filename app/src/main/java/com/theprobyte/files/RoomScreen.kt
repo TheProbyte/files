@@ -28,6 +28,7 @@ class RoomScreen(host: MainActivity, from: RectF?) : GrowScreen(host, KEY, from)
     private var tidy: View? = null
     private val menu = FileMenu(host, this, page)
     private var grown = false
+    private val scene = TankSky(context, this)
 
     companion object {
         const val KEY = "room"
@@ -36,6 +37,9 @@ class RoomScreen(host: MainActivity, from: RectF?) : GrowScreen(host, KEY, from)
     }
 
     init {
+        // The tank, behind everything: its floor is the dock's top.
+        addView(scene, 0, LayoutParams(Ui.MATCH, Ui.MATCH))
+        page.dock.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ -> scene.foot = v.height.toFloat() }
         val col = page.content
         col.setPadding((10 * d).toInt(), (22 * d).toInt(), (10 * d).toInt(), (12 * d).toInt())
         val head = Ui.vbox(context)
@@ -67,18 +71,19 @@ class RoomScreen(host: MainActivity, from: RectF?) : GrowScreen(host, KEY, from)
         Library.refresh(context) { s -> if (isAttachedToWindow || !grown) show(s, first = !grown) }
     }
 
-    override fun shownAgain() { list.dates = CrateApp.prefs(context).dates; Library.refresh(context) { s -> if (isAttachedToWindow) show(s, first = false) } }
+    override fun shownAgain() { scene.go(); list.dates = CrateApp.prefs(context).dates; Library.refresh(context) { s -> if (isAttachedToWindow) show(s, first = false) } }
 
     private fun show(s: Library.Snapshot, first: Boolean) = Perf.time({ "room show" }) { showRoom(s, first) }
 
     private fun showRoom(s: Library.Snapshot, first: Boolean) {
         val room = Room.now()
         meta.text = "${Sizes.words(room.used)} used · ${Sizes.words(room.free)} free of ${Sizes.words(room.total)}"
-        val total = room.total.coerceAtLeast(1L).toFloat()
         val mine = ORDER.sumOf { s.shelf(it).bytes }
         val rest = (room.used - mine).coerceAtLeast(0L)
-        bar.set(ORDER.map { RoomBar.Part(s.shelf(it).bytes / total, it.color) } +
-            RoomBar.Part(rest / total, Retro.withAlpha(Retro.INK, 0.3f)), grow = first)
+        val fill = Fill.of(s, room)
+        bar.set(ORDER.mapIndexed { i, k -> RoomBar.Part(fill.parts[i], k.color) } +
+            RoomBar.Part(fill.parts[Fill.SIZE - 1], Retro.withAlpha(Retro.INK, 0.3f)), grow = first)
+        scene.set(fill, rise = first)
         grown = true
 
         kinds.removeAllViews()
@@ -176,6 +181,32 @@ class RoomScreen(host: MainActivity, from: RectF?) : GrowScreen(host, KEY, from)
     fun demoApps() { host.push(AppsScreen(host, appsRow?.let { Ui.rectIn(it, this) }, Room.now().used / 2)) }
 }
 
+/**
+ * What fills the phone, as parts of the whole of it: each kind of file in [KINDS]' order, then the rest of
+ * what's used (apps and Android's own). The bar, home's sky and Room's tank all read the same numbers.
+ */
+class Fill(val parts: FloatArray) {
+    /** How full the phone is, 0 to 1: every part together. */
+    val used: Float get() { var u = 0f; for (p in parts) u += p; return u }
+
+    companion object {
+        val KINDS = RoomScreen.ORDER
+        val SIZE = KINDS.size + 1
+        /** For screenshots (debug builds only): as if the phone were nearly full. */
+        var demoFull = false
+
+        fun of(s: Library.Snapshot, room: Room): Fill {
+            val total = room.total.coerceAtLeast(1L).toFloat()
+            val parts = FloatArray(SIZE)
+            var mine = 0L
+            for ((i, k) in KINDS.withIndex()) { val b = s.shelf(k).bytes; mine += b; parts[i] = b / total }
+            parts[SIZE - 1] = (room.used - mine).coerceAtLeast(0L) / total
+            if (demoFull) parts[SIZE - 1] += (0.95f - Fill(parts).used).coerceAtLeast(0f)
+            return Fill(parts)
+        }
+    }
+}
+
 /** A small round dot of colour (a kind's, beside its name). */
 @SuppressLint("ViewConstructor")
 class Dot(ctx: Context, color: Int) : View(ctx) {
@@ -185,7 +216,7 @@ class Dot(ctx: Context, color: Int) : View(ctx) {
 
 /**
  * The phone's room as one bar: a part per kind in its colour, the rest of what's used in grey, what's free
- * left empty. Opening, the parts grow in from the left, one after another.
+ * left empty. Opening, the parts grow in from the left, one after another, easing in and out.
  */
 class RoomBar(ctx: Context) : View(ctx) {
     class Part(val k: Float, val color: Int)
@@ -196,17 +227,14 @@ class RoomBar(ctx: Context) : View(ctx) {
     private val track = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Retro.withAlpha(Retro.INK, 0.08f) }
     private val clip = Path()
     private val r = RectF()
-    private val grow = Motion.sheet(1f)
-    private var run: Motion.Runner? = null
+    // Drawing itself in: an easy start and an easy end, as Chime's rings draw in.
+    private val grow = Motion.Glide(900f)
+    private val clock = Motion.Clock()
 
     fun set(p: List<Part>, grow: Boolean) {
         parts = p
-        run?.cancel()
-        if (grow && Motion.on) {
-            this.grow.snap(0f)
-            this.grow.to(1f)
-            run = Motion.run(this, this.grow, { invalidate() })
-        } else { this.grow.snap(1f); invalidate() }
+        if (grow && Motion.on) { clock.rest(); this.grow.start() } else this.grow.end()
+        invalidate()
     }
 
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
@@ -220,6 +248,7 @@ class RoomBar(ctx: Context) : View(ctx) {
         c.clipPath(clip)
         c.drawRect(r, track)
         val w = width.toFloat()
+        if (grow.step(clock.dt())) postInvalidateOnAnimation()
         val g = grow.value
         var x = 0f
         val gap = 2 * d

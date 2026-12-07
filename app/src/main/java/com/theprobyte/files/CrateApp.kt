@@ -30,6 +30,7 @@ class CrateApp : Application() {
         CrashLog.install(this)
         // A copy cut short when the phone turned off left only hidden parts: they go now.
         if (Access.granted()) Jobs.sweep(this)
+        Opened.sweep(this)
     }
 
     companion object {

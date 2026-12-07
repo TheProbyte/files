@@ -31,6 +31,8 @@ object Motion {
     /** Something landing back where it came from (the item page into its row): smooth, no bounce. */
     fun settle(v: Float = 0f) = Spring(v, 380f, 1f)
     /** How long a hold takes to count as a hold (the ring around your thumb). */
+    /** Things coming in as a page opens: slower and softer than a sheet, settling without a bounce (as in Chime). */
+    fun gentle(v: Float = 0f) = Spring(v, 150f, 0.94f)
     const val HOLD_MS = 300L
 
     /** The phone's animation speed (Developer options, or Remove animations in Accessibility): 0 means off. */
@@ -193,6 +195,26 @@ object Motion {
         val nowMs get() = System.nanoTime() / 1_000_000
     }
 
+    /**
+     * A move that takes [ms] and eases in and out (smootherstep), 0 → 1: for things drawing themselves in, where a
+     * spring's quick start shows. Stepped with a [Clock]'s dt, so it follows the phone's animation speed.
+     */
+    class Glide(private val ms: Float) {
+        private var t = 1f
+        private var wait = 0f
+        fun start(delayMs: Long = 0L) { t = 0f; wait = delayMs / 1000f }
+        fun end() { t = 1f; wait = 0f }
+        val running get() = t < 1f
+        /** True while it's still moving. */
+        fun step(dt: Float): Boolean {
+            if (t >= 1f) return false
+            if (wait > 0f) { wait -= dt; return true }
+            t = (t + dt * 1000f / ms).coerceAtMost(1f)
+            return true
+        }
+        val value: Float get() = t * t * t * (t * (t * 6f - 15f) + 10f)
+    }
+
     /** [t] counts from [from] up (or down) to [to] on the text spring, written by [format]. */
     fun count(t: android.widget.TextView, from: Int, to: Int, format: (Int) -> String = { it.toString() }) {
         t.text = format(from)
@@ -205,20 +227,49 @@ object Motion {
         }, { t.text = format(to) })
     }
 
-    /** New content rises into place: each view comes up 18dp and fades in on the sheet spring, 34ms after the one before. */
-    fun enter(views: List<View>, step: Long = 34L, startDelay: Long = 0L) {
+    /** New content rises into place: each view comes up 24dp and fades in on the gentle spring, 46ms after the one before. */
+    fun enter(views: List<View>, step: Long = 46L, startDelay: Long = 0L) {
         val now = System.nanoTime() / 1_000_000
         for ((i, v) in views.withIndex()) {
             val d = v.resources.displayMetrics.density
             v.alpha = 0f
-            v.translationY = 18 * d
-            val s = sheet(0f)
+            v.translationY = 24 * d
+            val s = gentle(0f)
             s.to(1f, startDelay + i * step, now)
             run(v, s, { k ->
-                v.alpha = (k * 1.4f).coerceIn(0f, 1f)
-                v.translationY = 18 * d * (1f - k)
+                v.alpha = (k * 1.25f).coerceIn(0f, 1f)
+                v.translationY = 24 * d * (1f - k)
             })
         }
+    }
+
+    /**
+     * Something comes or goes and what's around it moves: [change] runs, then each of [views] that moved
+     * glides from where it was to where it is now (nothing jumps).
+     */
+    fun flip(views: List<View>, change: () -> Unit) {
+        val at = IntArray(2)
+        val before = HashMap<View, Int>()
+        for (v in views) if (v.isAttachedToWindow && v.isShown) { v.getLocationInWindow(at); before[v] = at[1] - v.translationY.toInt() }
+        change()
+        if (!on || before.isEmpty()) return
+        val root = before.keys.first().rootView
+        root.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                root.viewTreeObserver.removeOnPreDrawListener(this)
+                for ((v, y0) in before) {
+                    if (!v.isAttachedToWindow) continue
+                    v.getLocationInWindow(at)
+                    val dy = (y0 - (at[1] - v.translationY.toInt())).toFloat()
+                    if (kotlin.math.abs(dy) < 1f) continue
+                    val s = sheet(dy)
+                    s.to(0f)
+                    v.translationY = dy
+                    run(v, s, { k -> v.translationY = k })
+                }
+                return true
+            }
+        })
     }
 
     private class Squeeze(val s: Spring) { var run: Runner? = null }

@@ -97,13 +97,23 @@ tour() {
   fi
 }
 
+# Android's "View downloads" (its Downloads notification): Crate's Download folder, over home.
+view_downloads() {
+  alive view_downloads
+  wake
+  "$A" shell am start -a android.intent.action.VIEW_DOWNLOADS -n $P/.MainActivity --es shot view_downloads > /dev/null
+  sleep 5
+  timeout 30 "$A" exec-out screencap -p > "$OUT/view_downloads.png"
+  echo "shot view_downloads"
+}
+
 # Only the screens asked for (SHOTS="home menu"), each given the longest wait any needs.
 if [ -n "${SHOTS:-}" ]; then
-  for s in $SHOTS; do case "$s" in tour|tour_trace) tour "$s" ;; *) shot "$s" 6 ;; esac; done
+  for s in $SHOTS; do case "$s" in tour|tour_trace) tour "$s" ;; view_downloads) view_downloads ;; *) shot "$s" 6 ;; esac; done
   crashes
   exit 0
 fi
-for s in welcome home menu photos documents phone downloads camera_grid folder_menu file_menu trail new_folder empty nested picking pick_more rename_many pick_own sort_flip dates pinch_half pinch_grid carrying copied zip_menu zip_inside unzipped search search_results search_none folder_search photo photo_next photo_hold photo_more pdf text trash trash_loading trash_menu scroll_bar room details show_in settings settings_search settings_look settings_feel settings_updates settings_drive gdrive_home gdrive gdrive_folder gdrive_menu gdrive_carry settings_help wall wall_look; do
+for s in welcome home menu photos documents phone downloads camera_grid folder_menu file_menu trail new_folder empty nested picking pick_more rename_many pick_own sort_flip dates pinch_half pinch_grid carrying copied zip_menu zip_inside unzipped search search_results search_none folder_search photo photo_next photo_hold photo_more pdf text trash_empty trash trash_loading trash_menu scroll_bar room room_full home_full details show_in settings settings_search settings_look settings_feel settings_updates settings_drive gdrive_home gdrive gdrive_folder gdrive_menu gdrive_carry settings_help wall wall_look; do
   shot "$s"
 done
 # Room's apps (made up: the emulator has none of its own), with and without Usage access, and one's menu.
@@ -118,6 +128,10 @@ for s in tidy_swipe tidy_swipe_tall tidy_swipe_end; do shot "$s" 9; done
 shot video_playing 5
 shot video 8
 shot video_swipe 7
+# Opened from another app ("Open with" Crate): a photo only that app could read (copied), its menu and details,
+# a PDF that's on the phone (read where it is), and a zip (over Download, where Unzip puts what's in it).
+for s in outside_photo outside_more outside_details outside_pdf outside_zip; do shot "$s" 7; done
+view_downloads
 # Home pulled down with a real swipe: everything lower, the kinds nearer the thumb.
 shot home 4 > /dev/null
 "$A" shell input swipe 540 520 540 1500 450
@@ -186,6 +200,15 @@ measure() {
   } >> "$OUT/frames.txt"
 }
 tour
+# The skies while they move (home's bands, Room's tank rising, the trash's specks), caught part way, with their frames.
+sky() {
+  "$A" shell am start -n $P/.MainActivity --es shot "$1" > /dev/null; sleep "$2"
+  timeout 30 "$A" exec-out screencap -p > "$OUT/sky_$1.png"; echo "shot sky_$1"
+  sleep 2
+}
+measure sky_home sky home 3
+measure sky_room sky room 2
+measure sky_trash sky trash 3
 open_settings() { "$A" shell am start -n $P/.MainActivity --es shot settings > /dev/null; sleep 3; }
 measure settings_open open_settings
 # A folder growing out of its row, over the Phone folder.

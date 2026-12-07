@@ -124,10 +124,12 @@ class PreviewScreen(host: MainActivity, list: List<Item>, start: Int, from: Rect
         if (menu != null) return null
         val it = item
         val f = it.file
+        // A copy only shown here (from another app, Drive or a zip) isn't one of your files: nothing to find or throw away.
+        val yours = !Outside.copyOnly(f)
         val rows = listOfNotNull(
             MenuPop.Row("Details", Glyphs.G.FILE) { details() },
-            f.parentFile?.let { p -> MenuPop.Row("Show in ${Folders.nameOf(p)}", Glyphs.G.FOLDER) { host.push(FolderScreen(host, p, null).apply { focus = f.path }) } },
-            MenuPop.Row("Move to trash", Glyphs.G.TRASH, Retro.BRICK, holdMs = 700L) { Jobs.trash(host, listOf(f)) {}; host.pop() },
+            f.parentFile?.takeIf { yours }?.let { p -> MenuPop.Row("Show in ${Folders.nameOf(p)}", Glyphs.G.FOLDER) { host.push(FolderScreen(host, p, null).apply { focus = f.path }) } },
+            if (yours) MenuPop.Row("Move to trash", Glyphs.G.TRASH, Retro.BRICK, holdMs = 700L) { Jobs.trash(host, listOf(f)) {}; host.pop() } else null,
         )
         lateinit var m: MenuPop
         m = MenuPop(context, moreButton, rows, { host.note(it) }, { if (menu === m) menu = null })

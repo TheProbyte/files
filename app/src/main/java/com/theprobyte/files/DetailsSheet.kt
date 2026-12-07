@@ -84,8 +84,12 @@ class DetailsSheet(private val host: MainActivity, private val item: Item, priva
         col.addView(nameHint, Ui.lp(top = (2 * d).toInt()))
         head.addView(col, LinearLayout.LayoutParams(0, Ui.WRAP, 1f).apply { leftMargin = (16 * d).toInt() })
         body.addView(head, Ui.lp(bottom = (16 * d).toInt()))
-        Ui.pressable(name, 0.98f)
-        name.setOnClickListener { Buzz.buzz(it, Buzz.Kind.TICK); edit() }
+        // A copy only shown here (from another app, Drive or a zip) keeps its name, and has no place of its own on the phone.
+        val yours = !Outside.copyOnly(item.file)
+        if (yours) {
+            Ui.pressable(name, 0.98f)
+            name.setOnClickListener { Buzz.buzz(it, Buzz.Kind.TICK); edit() }
+        } else nameHint.visibility = View.GONE
 
         what.text = if (item.dir) "Folder" else item.kind.one + Kind.ext(item.name).takeIf { it.isNotEmpty() }?.let { " · ${it.uppercase()}" }.orEmpty()
 
@@ -111,7 +115,7 @@ class DetailsSheet(private val host: MainActivity, private val item: Item, priva
             Buzz.buzz(it, Buzz.Kind.CONFIRM)
             host.undo.note("Its location is copied")
         }.apply { size = 44; contentDescription = "Copy its location" })
-        body.addView(where, Ui.lp(top = (4 * d).toInt()))
+        if (yours) body.addView(where, Ui.lp(top = (4 * d).toInt()))
         whereWords.text = Folders.trail(file.parentFile ?: file).joinToString("  ›  ") { Folders.nameOf(it) }
 
         // The field: Done renames; the field's listeners only once it's built.
