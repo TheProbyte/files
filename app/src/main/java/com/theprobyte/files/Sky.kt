@@ -212,6 +212,8 @@ abstract class Scene(ctx: Context, private val screen: Screen, frosts: Boolean =
     /** The sky's own time, in seconds: it runs only while the sky is lively, so going still never jumps. */
     private var t = 0f
     private var began = false
+    /** A next frame is already on its way. */
+    private var running = false
     private val node = android.graphics.RenderNode("sky")
     private val frost: Frost? = if (frosts) Frost(this) else null
     /** How much of the bottom is under the dock (nothing worth seeing is drawn there). */
@@ -226,6 +228,7 @@ abstract class Scene(ctx: Context, private val screen: Screen, frosts: Boolean =
     /** Something changed: it moves a while longer. */
     fun nudge() {
         awakeUntil = SystemClock.uptimeMillis() + awakeMs
+        if (running) return
         clock.rest()
         postInvalidateOnAnimation()
     }
@@ -279,6 +282,7 @@ abstract class Scene(ctx: Context, private val screen: Screen, frosts: Boolean =
             c.drawRenderNode(node)
             frost?.update(node)
         } else paint(c, t, a)
-        if (may && (moving || ms < awakeUntil)) postInvalidateOnAnimation() else clock.rest()
+        running = may && (moving || ms < awakeUntil)
+        if (running) postInvalidateOnAnimation() else clock.rest()
     }
 }

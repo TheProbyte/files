@@ -60,7 +60,7 @@ class HomeSky(ctx: Context, screen: Screen) : Scene(ctx, screen, frosts = true) 
             if (first) {
                 // Under the horizon the lowest band thins away to nothing, so there's no line across the page.
                 first = false
-                sky.band(c, t, y, edge, amp, y + h * 0.16f, 0f, 0f, ground.at(color, y, y + h * 0.16f, a * BAND * 0.42f))
+                sky.band(c, t, y, edge, amp, y + h * 0.12f, 0f, 0f, ground.at(color, y, y + h * 0.12f, a * BAND * 0.42f))
             }
             val top = y - maxOf(p * span, 3 * d)
             sky.band(c, t, top, edge + 1f, amp, y, edge, amp, stripes[i].at(color, top - amp, y + amp, a * BAND))
@@ -92,8 +92,9 @@ class TankSky(ctx: Context, screen: Screen) : Scene(ctx, screen) {
     private var has = false
     /** The level's way from where it was to where it is: the bar's own easy rise. */
     private val glide = Motion.Glide(900f)
-    /** The surface tipping one way and back as the liquid lands. */
-    private val slosh = Motion.hover(0f)
+    /** The surface tipping one way and back, twice and less each time, as the liquid lands. */
+    private val slosh = Motion.Glide(2400f)
+    private var tip = 1f
     private val body = Sky.Tone.stripe()
     private val glow = Sky.Tone.middle()
     private val currents = Array(n) { Sky.Tone.middle() }
@@ -116,11 +117,11 @@ class TankSky(ctx: Context, screen: Screen) : Scene(ctx, screen) {
         val was = glide.running
         val g = glide.step(dt)
         // Landed: it tips the way it was going and rocks back.
-        if (was && !glide.running) slosh.snap(0f, if (levelTo < levelFrom) -5f else 5f)
-        return slosh.step(dt, nowMs) || g
+        if (was && !glide.running) { tip = if (levelTo < levelFrom) -1f else 1f; slosh.start() }
+        return slosh.step(dt) || g
     }
 
-    override fun land() { glide.end(); slosh.snap(0f) }
+    override fun land() { glide.end(); slosh.end() }
 
     override fun paint(c: Canvas, t: Float, a: Float) {
         if (a <= 0.004f || !has) return
@@ -128,7 +129,8 @@ class TankSky(ctx: Context, screen: Screen) : Scene(ctx, screen) {
         val floor = h - foot
         val lv = level
         val surf = floor - lv * (floor - h * 0.05f)
-        val lean = slosh.value * 60 * d
+        val rock = slosh.value
+        val lean = tip * 12 * d * (1f - rock) * (1f - rock) * kotlin.math.sin(rock * 12.566f)
         val amp = 3.5f * d
         sky.band(c, t, surf, 0f, amp, h, 0f, 0f, body.at(Retro.TEAL, surf, h, a * 0.075f), lean)
         // The kinds, each a current as deep as its share of what's there.
@@ -148,7 +150,7 @@ class TankSky(ctx: Context, screen: Screen) : Scene(ctx, screen) {
         // The surface: a thin line of light, glowing brick when the phone's nearly full.
         val over = ((lv - 0.9f) / 0.1f).coerceIn(0f, 1f)
         if (over > 0f) sky.band(c, t, surf - 22 * d, 0f, amp, surf + 22 * d, 0f, amp, glow.at(Retro.BRICK, surf - 22 * d, surf + 22 * d, a * 0.4f * over))
-        sky.edge(c, t, surf, 0f, amp, lean, Retro.withAlpha(Retro.blend(Retro.INK, Retro.BRICK, over), a * (0.2f + 0.45f * over)), d)
+        sky.edge(c, t, surf, 0f, amp, lean, Retro.withAlpha(Retro.blend(Retro.INK, Retro.BRICK, over), a * (0.2f + 0.25f * over)), d)
     }
 }
 
@@ -195,7 +197,7 @@ class TrashSky(ctx: Context, screen: Screen) : Scene(ctx, screen) {
         if (f <= 0.004f) return
         val hold = pill?.held ?: 0f
         val cool = Retro.blend(Retro.BRICK, Retro.blend(Retro.TEAL, Retro.BG, 0.45f), 0.5f)
-        sky.wash(c, wash, cool, a * f * (0.2f + 0.12f * hold), h, floor - h * 0.46f)
+        sky.wash(c, wash, cool, a * f * (0.3f + 0.12f * hold), h, floor - h * 0.46f)
         sky.specks(c, phase, t, a * f, (10 + count).coerceAtMost(25), h * 0.1f, floor - 4 * d,
             Retro.blend(Retro.BRICK, Retro.INK, 0.3f), Retro.DIM, if (soon) 1 else 0)
     }
