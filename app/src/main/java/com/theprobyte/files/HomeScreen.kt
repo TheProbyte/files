@@ -51,6 +51,8 @@ class HomeScreen(host: MainActivity) : Screen(host), Opener {
     private var menu: MenuPop? = null
     private var lifted: String? = null
     private var firstLayout = true
+    private val born = android.os.SystemClock.uptimeMillis()
+    private val scene = HomeSky(context, this)
 
     override val way: Way get() = Way.FADE
 
@@ -195,7 +197,12 @@ class HomeScreen(host: MainActivity) : Screen(host), Opener {
      */
     private fun appear(v: View, on: Boolean) {
         if (on == (v.visibility == View.VISIBLE)) return
-        if (isLaidOut && isShown) Motion.show(v, on) else Motion.put(v, on)
+        if (!isLaidOut || !isShown) { Motion.put(v, on); return }
+        // Coming in once home has settled, what's under it glides down to make room rather than jumping.
+        val col = page.content
+        if (on && android.os.SystemClock.uptimeMillis() - born > 900L)
+            Motion.flip((0 until col.childCount).map { col.getChildAt(it) }.filter { it !== v }) { Motion.show(v, true) }
+        else Motion.show(v, on)
     }
 
     /** The kinds' counts and what's new, from Android's index of the phone. */

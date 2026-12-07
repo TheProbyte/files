@@ -185,7 +185,7 @@ class Dot(ctx: Context, color: Int) : View(ctx) {
 
 /**
  * The phone's room as one bar: a part per kind in its colour, the rest of what's used in grey, what's free
- * left empty. Opening, the parts grow in from the left, one after another.
+ * left empty. Opening, the parts grow in from the left, one after another, easing in and out.
  */
 class RoomBar(ctx: Context) : View(ctx) {
     class Part(val k: Float, val color: Int)
@@ -196,8 +196,9 @@ class RoomBar(ctx: Context) : View(ctx) {
     private val track = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Retro.withAlpha(Retro.INK, 0.08f) }
     private val clip = Path()
     private val r = RectF()
-    private val grow = Motion.sheet(1f)
-    private var run: Motion.Runner? = null
+    // Drawing itself in: an easy start and an easy end, as Chime's rings draw in.
+    private val grow = Motion.Glide(900f)
+    private val clock = Motion.Clock()
 
     fun set(p: List<Part>, grow: Boolean) {
         parts = p
@@ -236,3 +237,4 @@ class RoomBar(ctx: Context) : View(ctx) {
         c.restore()
     }
 }
+        if (grow.step(clock.dt())) postInvalidateOnAnimation()
