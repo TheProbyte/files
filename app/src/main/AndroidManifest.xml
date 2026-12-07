@@ -49,6 +49,11 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="${driveScheme}" />
             </intent-filter>
+            <!-- Android's "View downloads" (its Downloads notification): Crate's Download folder. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW_DOWNLOADS" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
         </activity>
 
         <!-- "Open with" Crate from another app: photos, videos, PDFs, text and zips, shown over that app;

@@ -76,6 +76,8 @@ object DebugHooks {
             "tour_trace" -> Tour.run(a, trace = true) { home(a) }
             "welcome" -> { a.hideKeyboard(); a.replaceAll(WelcomeScreen(a)) }
             "home", "wall" -> home(a)
+            // Android's "View downloads" (screens.sh sends it with this shot): home first, then Download over it.
+            "view_downloads" -> home(a)
             // "Open with" Crate from another app (as if from Chrome): the viewer, and what it shows.
             "outside_photo", "outside_more", "outside_details", "outside_pdf", "outside_zip" ->
                 if (a is ViewActivity) when (shot) {

@@ -261,6 +261,19 @@ open class MainActivity : Activity() {
         }
         DebugHooks.handle(this, intent)
         driveReturn(intent)
+        downloadsAsked(intent)
+    }
+
+    /** Android's "View downloads" (its Downloads notification, say): Crate's Download folder, over home. */
+    private fun downloadsAsked(i: Intent?) {
+        if (i?.action != android.app.DownloadManager.ACTION_VIEW_DOWNLOADS || !Access.granted()) return
+        // Read once: a later restart mustn't open it again.
+        setIntent(Intent(Intent.ACTION_MAIN))
+        val dl = java.io.File(Folders.root, Places.DOWNLOADS)
+        val now = top() as? FolderScreen
+        if (now != null && now.kind == null && now.dir.path == dl.path) return
+        if (stack.firstOrNull() !is HomeScreen) replaceAll(HomeScreen(this)) else popTo { it is HomeScreen }
+        push(FolderScreen(this, dl, null))
     }
 
     private var imeMoving = false
@@ -283,6 +296,7 @@ open class MainActivity : Activity() {
         setIntent(intent)
         DebugHooks.handle(this, intent)
         driveReturn(intent)
+        downloadsAsked(intent)
     }
 
     /** Google's sign-in coming back (Settings › Google Drive started it). */

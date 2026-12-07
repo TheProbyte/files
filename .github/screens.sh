@@ -121,6 +121,13 @@ shot video_swipe 7
 # Opened from another app ("Open with" Crate): a photo only that app could read (copied), its menu and details,
 # a PDF that's on the phone (read where it is), and a zip (over Download, where Unzip puts what's in it).
 for s in outside_photo outside_more outside_details outside_pdf outside_zip; do shot "$s" 7; done
+# Android's "View downloads": Crate's Download folder, over home.
+alive view_downloads
+wake
+"$A" shell am start -a android.intent.action.VIEW_DOWNLOADS -n $P/.MainActivity --es shot view_downloads > /dev/null
+sleep 5
+timeout 30 "$A" exec-out screencap -p > "$OUT/view_downloads.png"
+echo "shot view_downloads"
 # Home pulled down with a real swipe: everything lower, the kinds nearer the thumb.
 shot home 4 > /dev/null
 "$A" shell input swipe 540 520 540 1500 450
