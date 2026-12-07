@@ -37,8 +37,10 @@ object DebugHooks {
             else -> FileShare.uriOf(java.io.File(root, "DCIM/Camera/IMG_20261030_093344.jpg")) to "image/jpeg"
         }
         a.window.decorView.postDelayed({
-            a.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, type).setClass(a, ViewActivity::class.java)
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION).putExtra("shot", shot)
+            // Crate can pass on its own links, not Android's storage page's (that one is found by its path, never read through).
+            val i = Intent(Intent.ACTION_VIEW).setDataAndType(uri, type).setClass(a, ViewActivity::class.java)
+            if (uri.authority == FileShare.AUTHORITY) i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            a.startActivity(i.putExtra("shot", shot)
                 .putExtra(Intent.EXTRA_REFERRER, android.net.Uri.parse("android-app://com.android.chrome")))
         }, 600)
     }
