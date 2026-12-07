@@ -26,10 +26,16 @@ class TrashScreen(host: MainActivity, from: RectF?) : GrowScreen(host, KEY, from
     private val byPath = HashMap<String, TrashCan.Entry>()
     private var menu: MenuPop? = null
     private var anchor: View? = null
+    private val scene = TrashSky(context, this)
 
     companion object { const val KEY = "trash" }
 
     init {
+        // Things settling, behind everything; the specks hurry while Empty trash is held.
+        addView(scene, 0, LayoutParams(Ui.MATCH, Ui.MATCH))
+        page.dock.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ -> scene.foot = v.height.toFloat() }
+        scene.pill = emptyButton
+        emptyButton.onMove = { scene.nudge() }
         val col = page.content
         col.setPadding((10 * d).toInt(), (22 * d).toInt(), (10 * d).toInt(), (12 * d).toInt())
         val head = Ui.vbox(context)
@@ -91,6 +97,8 @@ class TrashScreen(host: MainActivity, from: RectF?) : GrowScreen(host, KEY, from
             byPath.clear()
             for (e in got) byPath[e.file.path] = e
             list.set(items, grid = false, cascade = cascade && items.isNotEmpty())
+            // (A thing's last day reads "1 day left": it's swept the next time Crate starts after that.)
+            scene.set(items.size, got.any { it.daysLeft() <= 1 })
             val bytes = items.sumOf { it.size }
             meta.text = when (items.size) { 0 -> "Empty"; 1 -> "1 item"; else -> "${items.size} items" } + if (bytes > 0) " · ${Sizes.words(bytes)}" else ""
             val none = items.isEmpty()
@@ -105,7 +113,7 @@ class TrashScreen(host: MainActivity, from: RectF?) : GrowScreen(host, KEY, from
         }
     }
 
-    override fun shownAgain() = load(cascade = false)
+    override fun shownAgain() { scene.go(); load(cascade = false) }
 
     private fun entryMenu(e: TrashCan.Entry, r: RectF): Held? {
         if (menu != null) return null

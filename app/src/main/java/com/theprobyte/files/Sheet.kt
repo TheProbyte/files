@@ -865,6 +865,10 @@ class HoldPill(ctx: Context, text: String, private val accent: Int, private val 
     private val rf = RectF()
     /** How full it looks (0 to 1): the hold's progress, or draining back after an early let-go. */
     private var k = 0f
+    /** How far it's held, 0 to 1. */
+    val held: Float get() = k
+    /** Told each time that changes (the trash's sky hurries with it). */
+    var onMove: (() -> Unit)? = null
     private var drain: Motion.Runner? = null
     private var start = 0L
     private var holding = false
@@ -908,6 +912,7 @@ class HoldPill(ctx: Context, text: String, private val accent: Int, private val 
 
     private fun show(v: Float) {
         k = v
+        onMove?.invoke()
         lens.lit = v
         lens.tint = 0.32f + 0.68f * v
         invalidate()

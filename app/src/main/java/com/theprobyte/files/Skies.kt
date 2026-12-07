@@ -151,3 +151,52 @@ class TankSky(ctx: Context, screen: Screen) : Scene(ctx, screen) {
         sky.edge(c, t, surf, 0f, amp, lean, Retro.withAlpha(Retro.blend(Retro.INK, Retro.BRICK, over), a * (0.2f + 0.45f * over)), d)
     }
 }
+
+/**
+ * The trash's sky: things settling. A low, cool, brick-tinged light from the bottom of the page, and
+ * specks drifting down into it, more of them the more there is in the trash; one glows a little brighter
+ * when something goes today. They fall faster while Empty trash is held. An empty trash is a clear night
+ * with a few stars. Still after a few seconds.
+ */
+@SuppressLint("ViewConstructor")
+class TrashSky(ctx: Context, screen: Screen) : Scene(ctx, screen) {
+    private var count = 0
+    private var soon = false
+    /** The Empty trash button: how far it's held hurries the specks along. */
+    var pill: HoldPill? = null
+    /** 1 with something in the trash, 0 with nothing: the light and specks give way to stars. */
+    private val full = Motion.gentle(0f)
+    private var phase = 0f
+    private val wash = Sky.Tone.fading()
+
+    /** What's in the trash now: how many things, and whether any goes today. */
+    fun set(count: Int, soon: Boolean) {
+        if (count == this.count && soon == this.soon) return
+        this.count = count
+        this.soon = soon
+        full.to(if (count > 0) 1f else 0f)
+        nudge()
+    }
+
+    override fun step(dt: Float, nowMs: Long): Boolean {
+        val hold = pill?.held ?: 0f
+        phase = (phase + dt.coerceAtMost(0.1f) * (lively + 4f * hold)) % 10000f
+        return full.step(dt, nowMs)
+    }
+
+    override fun land() { full.snap(if (count > 0) 1f else 0f) }
+
+    override fun paint(c: Canvas, t: Float, a: Float) {
+        if (a <= 0.004f) return
+        val h = sky.h
+        val floor = h - foot
+        val f = full.value.coerceIn(0f, 1f)
+        sky.stars(c, t, a * (1f - f) * 0.85f, 24, h * 0.04f, h * 0.55f)
+        if (f <= 0.004f) return
+        val hold = pill?.held ?: 0f
+        val cool = Retro.blend(Retro.BRICK, Retro.blend(Retro.TEAL, Retro.BG, 0.45f), 0.5f)
+        sky.wash(c, wash, cool, a * f * (0.2f + 0.12f * hold), h, floor - h * 0.46f)
+        sky.specks(c, phase, t, a * f, (10 + count).coerceAtMost(25), h * 0.1f, floor - 4 * d,
+            Retro.blend(Retro.BRICK, Retro.INK, 0.3f), Retro.DIM, if (soon) 1 else 0)
+    }
+}
