@@ -997,31 +997,28 @@ object Hold {
                 MotionEvent.ACTION_DOWN -> {
                     held = null; fired = false
                     downX = e.rawX; downY = e.rawY; lastX = e.rawX; lastY = e.rawY
-                    Motion.squeeze(v, 0.9f)
-                    Press.light(v, e.x, e.y, true)
+                    Press.down(v, e.x, e.y, 0.9f)
                     v.postDelayed(fire, Motion.HOLD_MS)
                 }
                 MotionEvent.ACTION_MOVE -> {
                     lastX = e.rawX; lastY = e.rawY
                     val h = held
                     if (h != null) h.track(e.rawX, e.rawY, false)
-                    else if (!fired && kotlin.math.hypot(e.rawX - downX, e.rawY - downY) > slop) { v.removeCallbacks(fire); Motion.squeeze(v, 1f) }
+                    else if (!fired && kotlin.math.hypot(e.rawX - downX, e.rawY - downY) > slop) { v.removeCallbacks(fire); Press.up(v, e.x, e.y, false) }
                 }
                 MotionEvent.ACTION_UP -> {
                     v.removeCallbacks(fire)
-                    Press.light(v, e.x, e.y, false)
                     val h = held
+                    Press.up(v, e.x, e.y, h == null && !fired && kotlin.math.hypot(e.rawX - downX, e.rawY - downY) <= slop)
                     if (h != null) h.track(e.rawX, e.rawY, true)
                     else if (!fired) {
-                        Motion.squeeze(v, 1f)
                         if (kotlin.math.hypot(e.rawX - downX, e.rawY - downY) <= slop) v.performClick()
                     }
                     held = null
                 }
                 MotionEvent.ACTION_CANCEL -> {
                     v.removeCallbacks(fire)
-                    Press.light(v, e.x, e.y, false)
-                    Motion.squeeze(v, 1f)
+                    Press.up(v, e.x, e.y, false)
                     held = null
                 }
             }
