@@ -134,7 +134,7 @@ class SearchScreen(host: MainActivity, val within: File, val kind: Kind?, from: 
     private fun lately() {
         val snap = Library.last
         val root = within.path + "/"
-        val recent = snap?.recent?.filter { (kind == null || it.kind == kind) && it.path.startsWith(root) }.orEmpty()
+        val recent = snap?.recent?.filter { (kind == null || it.kind == kind) && it.path.startsWith(root) }?.take(24).orEmpty()
         shownFor = ""
         meta.text = if (recent.isEmpty()) "Type a name, or part of one" else "Changed lately"
         show(recent, if (recent.isEmpty()) "Type a name, or part of one, and it's found as you go" else null)

@@ -15,13 +15,16 @@ import java.io.File
  * into the row again. The dock: back (hold it for the folders above, to jump up), the menu (lines or
  * grid, sort, hidden files, pin) and a new folder. Holding a file picks it (slide on to pick more): the
  * dock then has everything to do with them, and for one, opening, renaming and its details too.
+ * With [kind], every file of that kind on the phone; with [recent], everything new in the last 30 days.
  */
 @SuppressLint("ViewConstructor")
-class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val kind: Kind? = null) :
-    GrowScreen(host, if (kind != null) HomeScreen.KIND + kind.name else dir.path, from), Opener {
+class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val kind: Kind? = null, val recent: Boolean = false) :
+    GrowScreen(host, when { recent -> HomeScreen.RECENT; kind != null -> HomeScreen.KIND + kind.name; else -> dir.path }, from), Opener {
+    /** Files from all over the phone (a kind, or what's recent), not one folder's. */
+    private val everywhere = kind != null || recent
     private val prefs = CrateApp.prefs(context)
     private val trail = Ui.text(context, "", 13f, Fonts.body, Retro.DIM).apply { isSingleLine = true; ellipsize = android.text.TextUtils.TruncateAt.START }
-    private val title = Ui.title(context, kind?.all ?: Folders.nameOf(dir), 34f).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.MIDDLE }
+    private val title = Ui.title(context, if (recent) "Recent" else kind?.all ?: Folders.nameOf(dir), 34f).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.MIDDLE }
     private val meta = Ui.text(context, "", 13.5f, Fonts.body, Retro.DIM).apply { fontFeatureSettings = "tnum" }
     private val list = FileList(context)
     private val empty = Ui.vbox(context)
@@ -73,8 +76,8 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
         col.addView(empty, Ui.lp(top = (40 * d).toInt(), bottom = (40 * d).toInt()))
         col.addView(list, Ui.lp())
         val parents = Folders.trail(dir).dropLast(1)
-        trail.text = if (kind != null) "Everywhere on the phone" else parents.joinToString("  ›  ") { Folders.nameOf(it) }
-        trail.visibility = if (parents.isEmpty() && kind == null) View.GONE else View.VISIBLE
+        trail.text = if (recent) "The last 30 days, everywhere on the phone" else if (kind != null) "Everywhere on the phone" else parents.joinToString("  ›  ") { Folders.nameOf(it) }
+        trail.visibility = if (parents.isEmpty() && !everywhere) View.GONE else View.VISIBLE
 
         val row = normalRow
         row.minimumHeight = (66 * d).toInt()
@@ -82,7 +85,7 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
         left.addView(backButton)
         left.addView(menuButton, android.widget.LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP).apply { leftMargin = (10 * d).toInt() })
         row.addView(left, FrameLayout.LayoutParams(Ui.WRAP, Ui.WRAP, Gravity.START or Gravity.CENTER_VERTICAL))
-        if (kind == null) row.addView(newButton, FrameLayout.LayoutParams(Ui.WRAP, Ui.WRAP, Gravity.CENTER))
+        if (!everywhere) row.addView(newButton, FrameLayout.LayoutParams(Ui.WRAP, Ui.WRAP, Gravity.CENTER))
         row.addView(searchButton, FrameLayout.LayoutParams(Ui.WRAP, Ui.WRAP, Gravity.END or Gravity.CENTER_VERTICAL))
         page.dock.addView(dockStack, Ui.lp())
         dockStack.addView(row, FrameLayout.LayoutParams(Ui.MATCH, Ui.WRAP, Gravity.BOTTOM))
@@ -92,8 +95,9 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
         Hold.attach(menuButton) { _, _ -> Buzz.buzz(menuButton, Buzz.Kind.LONG); openMenu() }
 
         list.frame = this
-        list.showWhere = kind != null
-        list.dates = prefs.dates
+        list.showWhere = everywhere
+        // In Recent, when each file came is always said.
+        list.dates = prefs.dates || recent
         // Two fingers: together for the grid, apart for lines.
         list.onPinch = { on -> pinched(on) }
         list.onOpen = { it, r -> if (picking) toggle(it) else open(it, r) }
@@ -118,6 +122,16 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
 
     private fun load(cascade: Boolean) {
         val g = ++looks
+        if (recent) {
+            // What home knew a moment ago at once, then as it is now (newest first, always).
+            Library.last?.let { if (!loaded) shown(Folders.Listing(it.recent, true, 0), cascade) }
+            Library.refresh(context) { s ->
+                val l = Folders.Listing(s.recent, true, 0)
+                val now = showing
+                if (g == looks && (isAttachedToWindow || !loaded) && (now == null || !Folders.same(now, l))) shown(l, cascade && !loaded)
+            }
+            return
+        }
         val k = kind
         if (k != null) {
             // A kind: every one on the phone, from Android's index (as it was a moment ago at once, then fresh).
@@ -170,19 +184,20 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
                     !l.ok && !dir.exists() -> "It's not here any more: was the drive taken out?"
                     !l.ok -> "Android keeps this folder to itself"
                     l.hidden > 0 -> "Only hidden files in here"
+                    recent -> "Nothing new in the last 30 days"
                     kind != null -> "None on the phone"
                     else -> "Nothing in here yet"
                 }
-                emptyMark.glyph = kind?.glyph ?: Glyphs.G.FOLDER
+                emptyMark.glyph = if (recent) Glyphs.G.CLOCK else kind?.glyph ?: Glyphs.G.FOLDER
                 // A folder with nothing in it can have one made: the mark is lit, and a tap on it is New folder.
-                emptyMark.asks = l.ok && l.hidden == 0 && kind == null
+                emptyMark.asks = l.ok && l.hidden == 0 && !everywhere
                 emptyMark.contentDescription = if (emptyMark.asks) "New folder" else null
                 emptyMark.breathe()
             }
         }
     }
 
-    override fun shownAgain() { list.dates = prefs.dates; load(cascade = false); dock() }
+    override fun shownAgain() { list.dates = prefs.dates || recent; load(cascade = false); dock() }
 
     /** What was asked for once the folder's open: a file to pick (held on home), one to land on. */
     private fun pending() {
@@ -233,7 +248,7 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
         list.lifted = key
     }
 
-    /** Search in this folder and the folders in it (or among this kind). */
+    /** Search in this folder and the folders in it (or among this kind; from Recent, the whole phone). */
     private fun openSearch() { host.push(SearchScreen(host, dir, kind, Ui.rectIn(searchButton, this))) }
 
     // ---- The menu ----
@@ -244,13 +259,13 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
         val tiles = listOfNotNull(
             if (gridHere) MenuPop.Row("Lines", Glyphs.G.ROWS, Retro.TEAL) { setGrid(false) }
             else MenuPop.Row("Grid", Glyphs.G.GRID, Retro.TEAL) { setGrid(true) },
-            if (kind != null) null
+            if (everywhere) null
             else MenuPop.Row(if (prefs.showHidden) "Hide hidden" else "Show hidden", if (prefs.showHidden) Glyphs.G.HIDDEN else Glyphs.G.EYE, Retro.AVOCADO) { setHidden(!prefs.showHidden) },
-            if (kind != null) null
+            if (everywhere) null
             else MenuPop.Row(if (pinned) "Unpin" else "Pin", if (pinned) Glyphs.G.PIN_FILLED else Glyphs.G.PIN, Retro.MUSTARD) { pin(dir, !pinned) },
             MenuPop.Row("Settings", Glyphs.G.GEAR, Retro.ORANGE) { host.push(SettingsScreen(host)) },
         )
-        val rows = (if (items.isEmpty()) emptyList() else listOf(MenuPop.Row("Pick", Glyphs.G.CHECK) { startPickNone() })) + Order.NAMES.mapIndexed { i, n ->
+        val rows = (if (items.isEmpty()) emptyList() else listOf(MenuPop.Row("Pick", Glyphs.G.CHECK) { startPickNone() })) + (if (recent) emptyList() else Order.NAMES).mapIndexed { i, n ->
             // The sort in use says which way it runs; tapping it again turns it round.
             val on = i == Order.base(prefs.sort)
             if (on) MenuPop.Row(Order.label(prefs.sort), Glyphs.G.SORT, on = true, gap = i == 0 && items.isNotEmpty(),
@@ -345,7 +360,7 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
 
     private fun openTrail(): MenuPop? {
         if (menu != null) return null
-        val up = if (kind != null) emptyList() else Folders.trail(dir).dropLast(1).asReversed()
+        val up = if (everywhere) emptyList() else Folders.trail(dir).dropLast(1).asReversed()
         if (up.isEmpty()) { host.pop(); return null }
         val rows = up.map { f ->
             MenuPop.Row(Folders.nameOf(f), when { f.path == Folders.root.path -> Glyphs.G.PHONE; Folders.driveAt(f)?.usb == true -> Glyphs.G.USB; Folders.driveAt(f) != null -> Glyphs.G.SD; else -> Glyphs.G.FOLDER }, Retro.MUSTARD) { jumpTo(f) }
@@ -355,7 +370,9 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
 
     /** Back up to [f]: the screens over it go, or it opens if it wasn't open (this folder was opened from home). */
     private fun jumpTo(f: File) {
-        if (host.has { (it as? FolderScreen)?.dir?.path == f.path }) host.popTo { (it as? FolderScreen)?.dir?.path == f.path }
+        // (A kind's page or Recent isn't the folder it looks from.)
+        val there = { s: Screen -> s is FolderScreen && !s.everywhere && s.dir.path == f.path }
+        if (host.has(there)) host.popTo(there)
         else {
             host.popTo { it !is FolderScreen }
             host.push(FolderScreen(host, f))
@@ -484,7 +501,7 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
             rows.add(MenuPop.Row("Details", Glyphs.G.FILE) { endPick(); details(one) })
             when {
                 one.dir -> { val pinned = f.path in prefs.pinned; rows.add(MenuPop.Row(if (pinned) "Unpin from home" else "Pin to home", if (pinned) Glyphs.G.PIN_FILLED else Glyphs.G.PIN) { endPick(); pin(f, !pinned) }) }
-                kind != null -> f.parentFile?.let { p -> rows.add(MenuPop.Row("Show in ${Folders.nameOf(p)}", Glyphs.G.FOLDER) { val r = list.spotOf(one.path); endPick(); host.push(FolderScreen(host, p, r).apply { focus = f.path }) }) }
+                everywhere -> f.parentFile?.let { p -> rows.add(MenuPop.Row("Show in ${Folders.nameOf(p)}", Glyphs.G.FOLDER) { val r = list.spotOf(one.path); endPick(); host.push(FolderScreen(host, p, r).apply { focus = f.path }) }) }
                 else -> rows.add(MenuPop.Row("Duplicate", Glyphs.G.COPY) { endPick(); Jobs.transfer(host, listOf(f), dir, move = false) { load(cascade = false) } })
             }
         } else rows.add(MenuPop.Row("Rename all ${chosen.size}", Glyphs.G.RENAME, detail = "in order") { renameMany(chosen) })
@@ -609,10 +626,10 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
         dock()
     }
 
-    /** Zipped beside them (in a kind's list, beside the first: there's no one folder). */
+    /** Zipped beside them (in a kind's list or Recent, beside the first: there's no one folder). */
     private fun zipUp(files: List<File>) {
         if (files.isEmpty()) return
-        val into = if (kind == null) dir else files[0].parentFile ?: return
+        val into = if (!everywhere) dir else files[0].parentFile ?: return
         Jobs.zip(host, files, into) { load(cascade = false) }
     }
 
@@ -661,9 +678,9 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
         Jobs.transfer(host, files, dir, move) { load(cascade = false) }
     }
 
-    /** Which dock shows: picking, carrying (not over a kind: there's no one place to put them), or the usual one. */
+    /** Which dock shows: picking, carrying (not over a kind or Recent: there's no one place to put them), or the usual one. */
     private fun dock(animate: Boolean = true) {
-        val carrying = Carry.on && kind == null && !picking
+        val carrying = Carry.on && !everywhere && !picking
         if (carrying) {
             carryButton.text = Carry.words()
             carryButton.glyph = if (Carry.move) Glyphs.G.CUT else Glyphs.G.COPY

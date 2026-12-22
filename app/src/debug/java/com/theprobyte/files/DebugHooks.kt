@@ -96,6 +96,8 @@ object DebugHooks {
             "settings_feel" -> { home(a); a.push(SettingsScreen(a), slide = false); a.push(SettingsPageScreen(a, SettingsPage.FEEL), slide = false) }
             "settings_updates" -> { home(a); a.push(SettingsScreen(a), slide = false); a.push(SettingsPageScreen(a, SettingsPage.UPDATES), slide = false) }
             "settings_help" -> { home(a); a.push(SettingsScreen(a), slide = false); a.push(SettingsPageScreen(a, SettingsPage.HELP), slide = false) }
+            "recent" -> { val h = home(a); h.postDelayed({ h.demoRecent() }, 700) }
+            "recent_menu" -> { val h = home(a); h.postDelayed({ h.demoRecent(); h.postDelayed({ (a.top() as? FolderScreen)?.demoMenu() }, 1200) }, 700) }
             "photos" -> { val h = home(a); h.postDelayed({ h.demoKind(Kind.PHOTO) }, 700) }
             "documents" -> { val h = home(a); h.postDelayed({ h.demoKind(Kind.DOC) }, 700) }
             "picking" -> { val f = folder("Download"); f.postDelayed({ f.demoPick("Boarding pass LIS-AMS.pdf", "Concert tickets.pdf", "Lease 2026 signed.pdf") }, 900) }

@@ -118,6 +118,7 @@ object Tour {
         both("phone") { (top() as? HomeScreen)?.demoPhone() }
         both("kind photos") { (top() as? HomeScreen)?.demoKind(Kind.PHOTO) }
         both("kind documents") { (top() as? HomeScreen)?.demoKind(Kind.DOC) }
+        both("recent") { (top() as? HomeScreen)?.demoRecent() }
         both("room") { (top() as? HomeScreen)?.demoRoom() }
         both("tidy") { (top() as? HomeScreen)?.demoTidy() }
         both("trash") { MadeUp.trashSome(); (top() as? HomeScreen)?.demoTrash() }

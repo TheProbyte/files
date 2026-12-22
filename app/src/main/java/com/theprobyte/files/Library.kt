@@ -100,9 +100,9 @@ object Library {
         }
         val newest = compareByDescending<Item> { it.modified }
         val shelves = byKind.mapValues { (k, v) -> Shelf(k, v.sortedWith(newest)) }
-        // Recent: the newest files, any kind, from the last 30 days.
+        // Recent: every file from the last 30 days, any kind, newest first (home shows the first 20, its page all).
         val since = System.currentTimeMillis() - 30L * 86_400_000L
-        val recent = all.filter { it.modified >= since }.sortedWith(newest).take(24)
+        val recent = all.filter { it.modified >= since }.sortedWith(newest)
         return Snapshot(shelves, recent, System.currentTimeMillis())
     }
 }

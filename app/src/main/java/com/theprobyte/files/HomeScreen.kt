@@ -37,7 +37,8 @@ class HomeScreen(host: MainActivity) : Screen(host), Opener {
     private val pinRow = Ui.hbox(context)
     private val pinScroll = HorizontalScrollView(context)
     private val pinChips = LinkedHashMap<String, Chip>()
-    private val recentLabel = Ui.label(context, "Recent")
+    private val recentHead = Ui.hbox(context)
+    private val recentCount = Ui.text(context, "", 13f, Fonts.body, Retro.DIM).apply { fontFeatureSettings = "tnum" }
     private val recentRow = Ui.hbox(context)
     private val recentScroll = HorizontalScrollView(context)
     private val recentTiles = LinkedHashMap<String, RecentTile>()
@@ -100,9 +101,14 @@ class HomeScreen(host: MainActivity) : Screen(host), Opener {
         pinScroll.addView(pinRow)
         col.addView(pinScroll, Ui.lp())
 
-        // What's new, any kind, newest first.
-        recentLabel.setPadding((8 * d).toInt(), 0, 0, 0)
-        col.addView(recentLabel, Ui.lp(top = (18 * d).toInt(), bottom = (8 * d).toInt()))
+        // What's new, any kind, newest first: the newest 20, and all of it on its own page from its heading.
+        recentHead.gravity = Gravity.CENTER_VERTICAL
+        recentHead.setPadding((8 * d).toInt(), (6 * d).toInt(), (8 * d).toInt(), (6 * d).toInt())
+        recentHead.addView(Ui.label(context, "Recent"), LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
+        recentHead.addView(recentCount)
+        Ui.pressable(recentHead, 0.97f)
+        recentHead.setOnClickListener { Buzz.buzz(it, Buzz.Kind.TICK); openRecent() }
+        col.addView(recentHead, Ui.lp(top = (12 * d).toInt(), bottom = (2 * d).toInt()))
         recentScroll.isHorizontalScrollBarEnabled = false
         recentScroll.overScrollMode = View.OVER_SCROLL_NEVER
         recentScroll.clipToPadding = false
@@ -225,7 +231,8 @@ class HomeScreen(host: MainActivity) : Screen(host), Opener {
             }
         }
         val none = keep.isEmpty()
-        appear(recentLabel, !none)
+        if (!none) recentCount.text = "See all ${s.recent.size}"
+        appear(recentHead, !none)
         appear(recentScroll, !none)
     }
 
@@ -288,9 +295,12 @@ class HomeScreen(host: MainActivity) : Screen(host), Opener {
 
     private fun openTrash(): Unit = host.push(TrashScreen(host, Ui.rectIn(trashTile, this)))
 
+    /** Everything new in the last 30 days, grown out of Recent's heading. */
+    private fun openRecent() = host.push(FolderScreen(host, Folders.root, Ui.rectIn(recentHead, this), recent = true))
+
     private fun openKind(k: Kind) = host.push(FolderScreen(host, Folders.root, kindTiles[k]?.let { Ui.rectIn(it, this) }, kind = k))
 
-    /** What on home a screen grew out of: the Phone button, a kind, a pinned folder, Downloads, or a download. */
+    /** What on home a screen grew out of: the Phone button, a kind, a pinned folder, Recent, Downloads, or a download. */
     private fun viewFor(key: String): View? = when {
         key == PHONE -> phoneButton
         key == TrashScreen.KEY -> trashTile
@@ -298,6 +308,7 @@ class HomeScreen(host: MainActivity) : Screen(host), Opener {
         key == TidyScreen.KEY -> menuButton
         key == SearchScreen.keyFor(Folders.root, null) -> searchButton
         key.startsWith(KIND) -> kindTiles[Kind.valueOf(key.removePrefix(KIND))]
+        key == RECENT -> recentHead
         key == downloads.path -> downHead
         else -> pinChips[key] ?: recentTiles[key]
     }
@@ -345,6 +356,7 @@ class HomeScreen(host: MainActivity) : Screen(host), Opener {
     fun demoMenu() { openMenu() }
     fun demoPhone() { openPhone() }
     fun demoKind(k: Kind) { openKind(k) }
+    fun demoRecent() = openRecent()
     fun demoTrash() = openTrash()
     fun demoRoom() = openRoom()
     fun demoTidy() = openTidy()
@@ -356,6 +368,8 @@ class HomeScreen(host: MainActivity) : Screen(host), Opener {
     companion object {
         val PHONE: String get() = Folders.root.path
         const val KIND = "kind:"
+        /** Recent's own page. */
+        const val RECENT = "recent"
         /** Google Drive's chip (and the key its screen grows out of). */
         val DRIVE = DriveScreen.keyOf("root")
     }
