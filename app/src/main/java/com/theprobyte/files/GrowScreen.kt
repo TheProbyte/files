@@ -48,6 +48,8 @@ abstract class GrowScreen(host: MainActivity, key: String, private val from: Rec
     private var ghostW = 0f
     private var ghostA = 0f
     private var rimA = 0f
+    /** How strong the glass's shadow is: none while it's clear, or it would show through as a dark smudge. */
+    private var shade = 1f
     private val rim = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
         style = android.graphics.Paint.Style.STROKE
         shader = android.graphics.LinearGradient(0f, 0f, 0f, 1f, intArrayOf(0x66FFFFFF, 0x14FFFFFF, 0x0AFFFFFF), floatArrayOf(0f, 0.35f, 1f), android.graphics.Shader.TileMode.CLAMP)
@@ -64,6 +66,7 @@ abstract class GrowScreen(host: MainActivity, key: String, private val from: Rec
             override fun getOutline(view: View, o: Outline) {
                 if (clip.isEmpty) o.setRect(0, 0, view.width, view.height)
                 else o.setRoundRect(clip.left.toInt(), clip.top.toInt(), clip.right.toInt(), clip.bottom.toInt(), clipR)
+                o.alpha = shade
             }
         }
     }
@@ -110,7 +113,6 @@ abstract class GrowScreen(host: MainActivity, key: String, private val from: Rec
         clip.set(r.left + (full.left - r.left) * kk, r.top + (full.top - r.top) * kk, r.right + (full.right - r.right) * kk, r.bottom + (full.bottom - r.bottom) * kk)
         clipR = 22 * d * (1f - q) + 2 * d
         clipToOutline = kk < 1f
-        invalidateOutline()
         // The page is the row grown up: it starts the row's width, where the row was, and opens out to the screen.
         if (width > 0) {
             val s = (clip.width() / width).coerceAtLeast(0.05f)
@@ -119,7 +121,6 @@ abstract class GrowScreen(host: MainActivity, key: String, private val from: Rec
             page.translationX = clip.left
             page.translationY = clip.top
         }
-        page.alpha = ((kk - 0.06f) / 0.5f).coerceIn(0f, 1f)
         ghostA = if (ghostW > 0f) (1f - kk / 0.45f).coerceIn(0f, 1f) else 0f
         // With no row to become, the glass itself fades in near where it was tapped.
         alpha = if (ghostW > 0f) 1f else ((kk - 0.04f) / 0.36f).coerceIn(0f, 1f)
@@ -128,10 +129,14 @@ abstract class GrowScreen(host: MainActivity, key: String, private val from: Rec
         val t = (q / 0.3f).coerceAtMost(1f)
         val clear = if (ghostW > 0f) t * t * (3f - 2f * t) else 1f
         solid(clear)
+        shade = if (ghostW > 0f) ((q - 0.3f) / 0.2f).coerceIn(0f, 1f) else 1f
+        invalidateOutline()
+        // Its words go with it, so they're never read over what's behind.
+        page.alpha = ((kk - 0.06f) / 0.5f).coerceIn(0f, 1f) * clear
         // The glass's light comes in as it lifts off, so the first frame is the row exactly as it was.
         rimA = clear * (1f - q)
         // A pane of glass lifting off: a shadow while it travels, gone once it fills the screen.
-        translationZ = 16 * d * 4f * q * (1f - q) * clear
+        translationZ = 16 * d * 4f * q * (1f - q)
         invalidate()
     }
 
@@ -151,7 +156,7 @@ abstract class GrowScreen(host: MainActivity, key: String, private val from: Rec
         page.scaleX = 1f; page.scaleY = 1f
         page.translationX = 0f; page.translationY = 0f
         page.alpha = 1f
-        ghostA = 0f; rimA = 0f
+        ghostA = 0f; rimA = 0f; shade = 1f
         solid(1f)
         translationZ = 0f
         alpha = 1f
