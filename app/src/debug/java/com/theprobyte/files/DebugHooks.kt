@@ -98,6 +98,9 @@ object DebugHooks {
             "settings_help" -> { home(a); a.push(SettingsScreen(a), slide = false); a.push(SettingsPageScreen(a, SettingsPage.HELP), slide = false) }
             "recent" -> { val h = home(a); h.postDelayed({ h.demoRecent() }, 700) }
             "recent_menu" -> { val h = home(a); h.postDelayed({ h.demoRecent(); h.postDelayed({ (a.top() as? FolderScreen)?.demoMenu() }, 1200) }, 700) }
+            // Recent (and all the photos) held still part way back into home.
+            "recent_back_30", "recent_back_12", "recent_back_3" -> { val h = home(a); h.postDelayed({ h.demoRecent(); h.postDelayed({ (a.top() as? GrowScreen)?.demoPart(shot.substringAfterLast('_').toInt() / 100f) }, 1500) }, 700) }
+            "photos_back_12" -> { val h = home(a); h.postDelayed({ h.demoKind(Kind.PHOTO); h.postDelayed({ (a.top() as? GrowScreen)?.demoPart(0.12f) }, 1500) }, 700) }
             "photos" -> { val h = home(a); h.postDelayed({ h.demoKind(Kind.PHOTO) }, 700) }
             "documents" -> { val h = home(a); h.postDelayed({ h.demoKind(Kind.DOC) }, 700) }
             "picking" -> { val f = folder("Download"); f.postDelayed({ f.demoPick("Boarding pass LIS-AMS.pdf", "Concert tickets.pdf", "Lease 2026 signed.pdf") }, 900) }

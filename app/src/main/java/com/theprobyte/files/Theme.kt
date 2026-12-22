@@ -570,8 +570,15 @@ class Backdrop : Drawable() {
     private var washH = 0
     private var washA = 0
     private var washB = 0
+    /** How solid it is, 0 to 1: a glass screen's clears as it shrinks into what it grew out of. */
+    var solid = 1f
+        set(v) { if (field != v) { field = v; invalidateSelf() } }
     override fun draw(c: Canvas) {
-        c.drawColor(Retro.BG)
+        if (solid <= 0f) return
+        c.drawColor(if (solid < 1f) Retro.withAlpha(Retro.BG, solid) else Retro.BG)
+        grain.alpha = (10 * solid).toInt()
+        wash.alpha = (255 * solid).toInt()
+        wash2.alpha = (255 * solid).toInt()
         val b = bounds
         if (Retro.fromWall && Retro.BG != Color.BLACK && b.width() > 0) {
             // Remade only when the size or the colours change.
@@ -594,7 +601,7 @@ class Backdrop : Drawable() {
     override fun setAlpha(alpha: Int) {}
     override fun setColorFilter(colorFilter: ColorFilter?) {}
     @Deprecated("Deprecated in Java")
-    override fun getOpacity(): Int = PixelFormat.OPAQUE
+    override fun getOpacity(): Int = if (solid < 1f) PixelFormat.TRANSLUCENT else PixelFormat.OPAQUE
 }
 
 /**

@@ -123,12 +123,20 @@ abstract class GrowScreen(host: MainActivity, key: String, private val from: Rec
         ghostA = if (ghostW > 0f) (1f - kk / 0.45f).coerceIn(0f, 1f) else 0f
         // With no row to become, the glass itself fades in near where it was tapped.
         alpha = if (ghostW > 0f) 1f else ((kk - 0.04f) / 0.36f).coerceIn(0f, 1f)
+        // Near the row the glass clears, so what it lands as is the row itself over whatever is behind it (home's
+        // sky, say), never a dark box round a heading's words.
+        val t = (q / 0.3f).coerceAtMost(1f)
+        val clear = if (ghostW > 0f) t * t * (3f - 2f * t) else 1f
+        solid(clear)
         // The glass's light comes in as it lifts off, so the first frame is the row exactly as it was.
-        rimA = (q / 0.12f).coerceAtMost(1f) * (1f - q)
+        rimA = clear * (1f - q)
         // A pane of glass lifting off: a shadow while it travels, gone once it fills the screen.
-        translationZ = 16 * d * 4f * q * (1f - q)
+        translationZ = 16 * d * 4f * q * (1f - q) * clear
         invalidate()
     }
+
+    /** How solid the glass is behind its page. */
+    private fun solid(k: Float) { (background as? Backdrop)?.solid = k }
 
     /** The screen behind, [q] of the way back: frosted and stepped back as this one comes forward. */
     private fun underAt(q: Float) {
@@ -144,6 +152,7 @@ abstract class GrowScreen(host: MainActivity, key: String, private val from: Rec
         page.translationX = 0f; page.translationY = 0f
         page.alpha = 1f
         ghostA = 0f; rimA = 0f
+        solid(1f)
         translationZ = 0f
         alpha = 1f
         ghost.discardDisplayList()
@@ -212,6 +221,7 @@ abstract class GrowScreen(host: MainActivity, key: String, private val from: Rec
             if (r == null || !keep(r)) {
                 // Nothing to go back into (it's scrolled away, or gone): it sinks away instead.
                 ghostW = 0f
+                solid(1f)
                 val s = Motion.leave(0f)
                 s.to(1f)
                 growing?.cancel()
@@ -240,6 +250,12 @@ abstract class GrowScreen(host: MainActivity, key: String, private val from: Rec
                 frame(k, r)
             }, fin)
         }
+    }
+
+    /** For screenshots (debug builds only): held still [k] of the way open, as it is while going back. */
+    fun demoPart(k: Float) {
+        val r = (under as? Opener)?.spotOf(key) ?: return
+        if (keep(r)) frame(k, r)
     }
 
     override fun backPull(p: Float, fromLeft: Boolean) {
