@@ -217,7 +217,18 @@ object Names {
      * The best [most] of [items] for [query]: the name itself first, then names starting with it, then the
      * rest, a forgiven letter last; among equals folders first, then the newest.
      */
-    fun find(items: List<Item>, query: String, most: Int = 300): List<Item> = find(Index(items), query, most)!!
+    fun find(items: List<Item>, query: String, most: Int = 300, want: Want = Want()): List<Item> = find(Index(items), query, most, want)!!
+
+    /** What a search is narrowed to: a kind, a size (at least, and under), and when it last changed (since, and before). */
+    data class Want(val kind: Kind? = null, val atLeast: Long = 0L, val under: Long = Long.MAX_VALUE, val since: Long = 0L, val before: Long = Long.MAX_VALUE) {
+        private val sized get() = atLeast > 0L || under != Long.MAX_VALUE
+        val any get() = kind == null && !sized && since == 0L && before == Long.MAX_VALUE
+        fun has(it: Item): Boolean = (kind == null || it.kind == kind) && it.modified >= since && it.modified < before &&
+            // A folder's own size isn't known, so asking for a size leaves folders out.
+            (!sized || (!it.dir && it.size >= atLeast && it.size < under))
+        /** With nothing typed: the biggest first when a size is asked for, else the newest. */
+        val order: Comparator<Item> get() = if (atLeast > 0L) compareByDescending { it.size } else compareByDescending { it.modified }
+    }
 
     /** Names folded once, so each letter typed looks through them quickly. */
     class Index(val items: List<Item>) {
@@ -225,15 +236,17 @@ object Names {
     }
 
     /** As above, over an [Index]; null if [stop] says a newer search came along first. */
-    fun find(index: Index, query: String, most: Int = 300, stop: () -> Boolean = { false }): List<Item>? {
+    fun find(index: Index, query: String, most: Int = 300, want: Want = Want(), stop: () -> Boolean = { false }): List<Item>? {
         val ws = Search.words(query)
-        if (ws.isEmpty()) return emptyList()
+        // Nothing typed, but narrowed: everything that fits.
+        if (ws.isEmpty()) return if (want.any) emptyList() else index.items.filter { want.has(it) }.sortedWith(want.order).take(most)
         val whole = Search.fold(query.trim())
         val tmp = ArrayList<IntArray>()
         val hits = ArrayList<Pair<Item, Int>>()
         val items = index.items
         for (i in items.indices) {
             if (i and 4095 == 0 && stop()) return null
+            if (!want.has(items[i])) continue
             val r = Search.rankOf(index.folded[i], ws, whole, tmp) ?: continue
             hits.add(items[i] to r)
         }

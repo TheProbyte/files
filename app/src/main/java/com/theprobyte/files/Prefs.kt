@@ -62,6 +62,40 @@ class Prefs(ctx: Context) {
         get() = int("sort", 0)
         set(v) = put("sort", v)
 
+    /** A folder's own order, by its path (or a kind's page, by its name), where it isn't the usual one. */
+    private var own: Map<String, Int>? = null
+    private fun owns(): Map<String, Int> = own ?: (sp.getString("sorts", "") ?: "").split('\n').mapNotNull { l ->
+        val i = l.indexOf(' ')
+        if (i <= 0) null else l.substring(0, i).toIntOrNull()?.let { l.substring(i + 1) to it }
+    }.toMap(LinkedHashMap()).also { own = it }
+    private fun setOwns(m: Map<String, Int>) {
+        // The oldest are let go past 400: a folder nobody's opened in years.
+        val keep = if (m.size > 400) m.entries.drop(m.size - 400).associate { it.toPair() } else m
+        own = keep
+        sp.edit().putString("sorts", keep.entries.joinToString("\n") { "${it.value} ${it.key}" }).apply()
+    }
+    fun sortOf(key: String): Int = owns()[key] ?: sort
+    fun hasOwnSort(key: String) = key in owns()
+    fun setSort(key: String, by: Int) = setOwns(LinkedHashMap(owns()).also { it.remove(key); if (by != sort) it[key] = by })
+    /** [by] for every folder: their own orders are forgotten; how it was, to undo it. */
+    fun sortAll(by: Int): () -> Unit {
+        val was = owns()
+        val usual = sort
+        sort = by
+        setOwns(emptyMap())
+        return { sort = usual; setOwns(was) }
+    }
+    /** A folder renamed or moved keeps its order (and the folders in it theirs). */
+    fun sortMoved(from: String, to: String) {
+        if (owns().keys.none { it == from || it.startsWith("$from/") }) return
+        setOwns(owns().entries.associate { (k, v) -> (if (k == from || k.startsWith("$from/")) to + k.removePrefix(from) else k) to v })
+    }
+
+    /** Whether it's been said that a sort is that folder's alone. */
+    var saidSort: Boolean
+        get() = bool("saidSort", false)
+        set(v) = put("saidSort", v)
+
     /** Each line's date on its right (Settings › Look). */
     var dates: Boolean
         get() = bool("dates", false)
@@ -89,7 +123,7 @@ class Prefs(ctx: Context) {
         get() = sp.getString("drivePending", "") ?: ""
         set(v) = sp.edit().putString("drivePending", v).commit().let { }
 
-    /** Folders pinned to the home screen, in the order you pinned them (their paths). */
+    /** Folders and files pinned to the home screen, in the order you pinned them (their paths). */
     var pinned: List<String>
         get() = (sp.getString("pinned", "") ?: "").split('\n').filter { it.isNotEmpty() }
         set(v) = sp.edit().putString("pinned", v.joinToString("\n")).apply()

@@ -177,11 +177,11 @@ object Folders {
     private val ahead = Executors.newSingleThreadExecutor { r -> Thread(r, "ahead").apply { priority = Thread.MIN_PRIORITY } }
 
     /** Reads [dirs] ahead (at most 12), so they open already filled in. */
-    fun readAhead(dirs: List<File>, showHidden: Boolean, by: Int) {
-        val want = dirs.take(12).filter { cached(it, showHidden, by) == null }
+    fun readAhead(dirs: List<File>, showHidden: Boolean, order: (File) -> Int) {
+        val want = dirs.take(12).map { it to order(it) }.filter { (d, by) -> cached(d, showHidden, by) == null }
         if (want.isEmpty()) return
         ahead.execute {
-            for (d in want) {
+            for ((d, by) in want) {
                 val l = listNow(d, showHidden, by)
                 main.post { if (seen.get(keyOf(d, showHidden, by)) == null) seen.put(keyOf(d, showHidden, by), l) }
             }

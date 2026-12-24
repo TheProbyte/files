@@ -33,6 +33,17 @@ class SearchScreen(host: MainActivity, val within: File, val kind: Kind?, from: 
         imeOptions = EditorInfo.IME_ACTION_SEARCH or EditorInfo.IME_FLAG_NO_FULLSCREEN or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
     }
     private val clear = GlyphTap(context, Glyphs.G.CLOSE) { field.setText("") }
+    // Narrowing it: what kind, how big, how new (each a chip over the field that opens its choices).
+    private var kindIs: Kind? = null
+    private var sizeAt = 0
+    private var timeAt = 0
+    private val filters = Ui.hbox(context)
+    private val kindChip = pick("Any kind") { pickKind() }
+    private val sizeChip = pick(SIZES[0].first) { pickFrom(sizeChipView, SIZES.map { it.first }, sizeAt) { sizeAt = it } }
+    private val timeChip = pick(TIMES[0]) { pickFrom(timeChipView, TIMES, timeAt) { timeAt = it } }
+    private val sizeChipView: View get() = sizeChip
+    private val timeChipView: View get() = timeChip
+    private var pop: MenuPop? = null
     private var names: Names.Index? = null
     private var walkedAt = 0L
     private var shownFor: String? = null
@@ -44,6 +55,10 @@ class SearchScreen(host: MainActivity, val within: File, val kind: Kind?, from: 
 
     companion object {
         private val pool = Executors.newSingleThreadExecutor()
+        private const val MB = 1_000_000L
+        private val SIZES: List<Pair<String, LongRange>> = listOf("Any size" to 0L..Long.MAX_VALUE, "Under 1 MB" to 0L..MB, "Over 1 MB" to MB..Long.MAX_VALUE, "Over 10 MB" to 10 * MB..Long.MAX_VALUE,
+            "Over 100 MB" to 100 * MB..Long.MAX_VALUE, "Over 1 GB" to 1000 * MB..Long.MAX_VALUE)
+        private val TIMES = listOf("Any time", "Today", "Last 7 days", "Last 30 days", "This year", "Before this year")
         fun keyFor(within: File, kind: Kind?) = "search:" + (kind?.name ?: within.path)
     }
 
@@ -69,6 +84,11 @@ class SearchScreen(host: MainActivity, val within: File, val kind: Kind?, from: 
             Folders.driveAt(within) != null -> "Everywhere on ${Folders.nameOf(within)}"
             else -> "In ${Folders.nameOf(within)} and the folders in it"
         }
+
+        filters.gravity = Gravity.CENTER
+        for (c in listOfNotNull(if (kind == null) kindChip else null, sizeChip, timeChip))
+            filters.addView(c, LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP).apply { leftMargin = (4 * d).toInt(); rightMargin = (4 * d).toInt() })
+        page.dock.addView(filters, Ui.lp(bottom = (6 * d).toInt()))
 
         // The dock: back, and the field (its glass sunk in, like every place to type).
         val row = Ui.hbox(context)
@@ -148,20 +168,74 @@ class SearchScreen(host: MainActivity, val within: File, val kind: Kind?, from: 
         show(recent, if (recent.isEmpty()) "Type a name, or part of one, and it's found as you go" else null)
     }
 
+    // ---- Narrowing it ----
+
+    private fun pick(words: String, tap: () -> Unit) = android.widget.TextView(context).apply {
+        text = words
+        setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14f)
+        setPadding((14 * d).toInt(), (8 * d).toInt(), (14 * d).toInt(), (8 * d).toInt())
+        isSingleLine = true
+        Ui.paintPill(this, false)
+        Ui.pressable(this)
+        setOnClickListener { Buzz.buzz(it, Buzz.Kind.TICK); tap() }
+    }
+
+    private fun pickKind() {
+        val all = listOf(null) + Kind.entries
+        pickFrom(kindChip, all.map { it?.many ?: "Any kind" }, all.indexOf(kindIs), all.map { it?.glyph to (it?.color ?: Retro.INK) }) { kindIs = all[it] }
+    }
+
+    /** One filter's choices, over its chip; the one in use is lit. */
+    private fun pickFrom(chip: View, names: List<String>, now: Int, marks: List<Pair<Glyphs.G?, Int>>? = null, chosen: (Int) -> Unit) {
+        if (pop != null) return
+        val open = Runnable {
+            if (pop != null || !isAttachedToWindow) return@Runnable
+            lateinit var m: MenuPop
+            m = MenuPop(context, chip, names.mapIndexed { i, n ->
+                MenuPop.Row(n, marks?.get(i)?.first ?: if (i == now) Glyphs.G.CHECK else Glyphs.G.MINUS, marks?.get(i)?.second ?: Retro.INK, on = i == now) { chosen(i); narrowed() }
+            }, { host.note(it) }, { if (pop === m) { pop = null; Motion.blurBehind(page, false) } })
+            pop = m
+            Motion.blurBehind(page, true)
+            m.open(this)
+        }
+        // The keyboard makes way first, so there's room for the choices.
+        if (rootWindowInsets?.isVisible(android.view.WindowInsets.Type.ime()) == true) { host.hideKeyboard(); postDelayed(open, 280) } else open.run()
+    }
+
+    private fun narrowed() {
+        for ((c, w, on) in listOf(Triple(kindChip, kindIs?.many ?: "Any kind", kindIs != null), Triple(sizeChip, SIZES[sizeAt].first, sizeAt > 0), Triple(timeChip, TIMES[timeAt], timeAt > 0))) {
+            c.text = w
+            Ui.paintPill(c, on)
+        }
+        look()
+    }
+
+    private fun want(): Names.Want {
+        val zone = java.time.ZoneId.systemDefault()
+        val today = java.time.LocalDate.now(zone)
+        fun at(d: java.time.LocalDate) = d.atStartOfDay(zone).toInstant().toEpochMilli()
+        val size = SIZES[sizeAt].second
+        val year = at(today.withDayOfYear(1))
+        val since = when (timeAt) { 1 -> at(today); 2 -> at(today.minusDays(6)); 3 -> at(today.minusDays(29)); 4 -> year; else -> 0L }
+        return Names.Want(kindIs, size.first, size.last, since, if (timeAt == 5) year else Long.MAX_VALUE)
+    }
+
     private fun look() {
         val q = field.text.toString()
-        if (Search.words(q).isEmpty()) { if (shownFor != "") lately(); return }
+        val want = want()
+        if (Search.words(q).isEmpty() && want.any) { if (shownFor != "") lately(); return }
         val all = names
         if (all == null) { meta.text = "Looking through ${if (this.all) Folders.everywhere else Folders.nameOf(Folders.rootOf(within) ?: within).let { if (it == "Phone") "the phone" else it }}…"; return }
         val g = ++gen
         pool.execute {
             // Typing on, a search already overtaken by a newer one stops where it is.
-            val found = Names.find(all, q) { g != gen }?.filter { it.file.exists() } ?: return@execute
+            val found = Names.find(all, q, want = want) { g != gen }?.filter { it.file.exists() } ?: return@execute
             post {
                 if (g != gen || field.text.toString() != q) return@post
-                shownFor = q
-                meta.text = when (found.size) { 0 -> "Nothing found"; 1 -> "1 found"; in 300..Int.MAX_VALUE -> "The best 300"; else -> "${found.size} found" }
-                show(found, "Nothing called “${q.trim()}”" + if (kind == null && !prefs.showHidden) "\nHidden files aren't searched" else "")
+                shownFor = "$q|$want"
+                meta.text = when (found.size) { 0 -> "Nothing found"; 1 -> "1 found"; in 300..Int.MAX_VALUE -> "The best 300"; else -> "${found.size} found" } +
+                    (if (sizeAt > 0 && found.isNotEmpty()) " · ${Sizes.words(found.sumOf { it.size })}" else "")
+                show(found, (if (q.isBlank()) "Nothing like that" else if (want.any) "Nothing called “${q.trim()}”" else "Nothing like that called “${q.trim()}”") + if (kind == null && !prefs.showHidden) "\nHidden files aren't searched" else "")
             }
         }
     }
@@ -195,11 +269,13 @@ class SearchScreen(host: MainActivity, val within: File, val kind: Kind?, from: 
     override fun lift(key: String?) { list.lifted = key }
 
     override fun onBack(): Boolean {
+        pop?.let { if (!it.closing) { it.close(); return true } }
         if (menu.back()) return true
         host.hideKeyboard()
         return false
     }
 
     // For screenshots (debug builds only).
+    fun demoNarrow(k: Kind?, size: Int, menuOpen: Boolean) { quiet = true; kindIs = k; sizeAt = size; host.hideKeyboard(); postDelayed({ narrowed(); if (menuOpen) pickKind() }, 900) }
     fun demoSearch(q: String) { quiet = true; field.setText(q); field.setSelection(q.length); removeCallbacks(later); host.hideKeyboard(); postDelayed({ look() }, 400) }
 }

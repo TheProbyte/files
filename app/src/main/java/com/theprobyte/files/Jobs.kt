@@ -210,6 +210,8 @@ object Jobs {
         }, deep = clash != Moves.Clash.KEEP) { r, wrong ->
             val w = seen(a)
             val made = r?.made ?: emptyList()
+            // Anything pinned stays pinned where it went.
+            if (move) for ((f, t) in made) Pins.moved(w, f, t)
             val back = { undo(a, made, move, replaced, after) }
             // To where they went, unless that's what's on screen.
             val there = made.firstOrNull()?.second?.path
@@ -374,6 +376,7 @@ object Jobs {
             }
             put()
         }) { r, wrong ->
+            for ((from, to) in made) if (from.exists() && !to.exists()) Pins.moved(a, to, from)
             seen(a).undo.note(if (r == null) "Not all moved back: ${wrong?.lowercase()}" else "Moved back", if (r == null) 4000L else 2200L)
             after()
         }

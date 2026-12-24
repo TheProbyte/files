@@ -257,10 +257,10 @@ class HomeScreen(host: MainActivity) : Screen(host), Opener {
         appear(recentScroll, !none)
     }
 
-    /** Drives plugged in (first), then pinned folders, as chips in one row. */
+    /** Drives plugged in (first), then what's pinned (folders and files), as chips in one row. */
     private fun pins() {
         val drives = Folders.drives
-        val pinned = prefs.pinned.filter { File(it).isDirectory }
+        val pinned = prefs.pinned.filter { File(it).exists() }
         // Google Drive first, once you've signed in to it (Settings › Google Drive).
         val cloud = if (Drive.signedIn(context)) listOf(DRIVE) else emptyList()
         val paths = cloud + drives.map { it.dir.path } + pinned.filter { p -> drives.none { it.dir.path == p } }
@@ -276,6 +276,18 @@ class HomeScreen(host: MainActivity) : Screen(host), Opener {
                 }
                 val f = File(p)
                 val drive = Folders.driveAt(f)
+                // A file pinned on its own opens as it would anywhere, growing out of its chip.
+                if (drive == null && !f.isDirectory) {
+                    val it = Item.of(f)
+                    val name = f.name.let { n -> if (n.length > 22) n.take(11) + "…" + n.takeLast(9) else n }
+                    val c = Chip(context, name, it.kind.glyph, it.kind.color) { v ->
+                        val r = Ui.rectIn(v, this)
+                        if (Zips.canOpen(f.name)) host.push(ZipScreen(host, f, r) {}) else Preview.open(host, it, r, listOf(it))
+                    }
+                    pinChips[p] = c
+                    pinRow.addView(c, LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP).apply { rightMargin = (8 * d).toInt() })
+                    continue
+                }
                 val glyph = when { drive == null -> Glyphs.G.FOLDER; drive.usb -> Glyphs.G.USB; else -> Glyphs.G.SD }
                 val c = Chip(context, Folders.nameOf(f), glyph, if (drive != null) Retro.TEAL else Retro.MUSTARD) { v -> openFolder(f, Ui.rectIn(v, this)) }
                 pinChips[p] = c

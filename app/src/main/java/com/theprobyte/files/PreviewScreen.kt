@@ -129,6 +129,7 @@ class PreviewScreen(host: MainActivity, list: List<Item>, start: Int, from: Rect
         val rows = listOfNotNull(
             MenuPop.Row("Details", Glyphs.G.FILE) { details() },
             f.parentFile?.takeIf { yours }?.let { p -> MenuPop.Row("Show in ${Folders.nameOf(p)}", Glyphs.G.FOLDER) { host.push(FolderScreen(host, p, null).apply { focus = f.path }) } },
+            if (yours) Pins.row(host, f) else null,
             if (yours) MenuPop.Row("Copy to…", Glyphs.G.COPY) { PlaceSheet.ask(host, listOf(f), move = false) {} } else null,
             if (yours) MenuPop.Row("Move to…", Glyphs.G.CUT) { PlaceSheet.ask(host, listOf(f), move = true, chosen = { host.pop() }) { (host.top() as? FolderScreen)?.reload() } } else null,
             if (yours) MenuPop.Row("Move to trash", Glyphs.G.TRASH, Retro.BRICK, holdMs = 700L) { Jobs.trash(host, listOf(f)) {}; host.pop() } else null,

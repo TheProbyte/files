@@ -30,6 +30,7 @@ class FileMenu(private val host: MainActivity, private val over: FrameLayout, pr
         val parent = f.parentFile
         val rows = listOfNotNull(
             parent?.let { p -> MenuPop.Row("Show in ${Folders.nameOf(p)}", Glyphs.G.FOLDER) { host.push(FolderScreen(host, p, r).apply { focus = f.path }) } },
+            Pins.row(host, f),
             // Copied or moved from right here (Move only where the list can catch up with it being gone).
             MenuPop.Row("Copy to…", Glyphs.G.COPY) { PlaceSheet.ask(host, listOf(f), move = false) {} },
             trashed?.let { done -> MenuPop.Row("Move to…", Glyphs.G.CUT) { PlaceSheet.ask(host, listOf(f), move = true) { done() } } },

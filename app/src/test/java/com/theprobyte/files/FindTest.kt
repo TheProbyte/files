@@ -69,4 +69,17 @@ class FindTest {
         assertEquals(null, Names.find(Names.Index(items), "file") { true })
         assertEquals(300, Names.find(Names.Index(items), "file")!!.size)
     }
+
+    @Test fun narrowedByKindSizeAndDate() {
+        fun f(n: String, size: Long, at: Long) = Item(File("/p/$n"), n, false, size, at, Kind.of(n))
+        val items = listOf(f("beach.jpg", 3_000_000, 100), f("beach.mp4", 300_000_000, 50), f("party.mp4", 900_000_000, 10),
+            Item(File("/p/Beach"), "Beach", true, 0L, 100, Kind.FOLDER))
+        assertEquals(listOf("beach.mp4"), Names.find(items, "beach", want = Names.Want(kind = Kind.VIDEO)).map { it.name })
+        // Nothing typed: everything that fits, the biggest first when a size is asked for; never a folder.
+        assertEquals(listOf("party.mp4", "beach.mp4"), Names.find(items, "", want = Names.Want(atLeast = 100_000_000)).map { it.name })
+        assertEquals(listOf("beach.jpg"), Names.find(items, "", want = Names.Want(under = 10_000_000)).map { it.name })
+        assertEquals(listOf("beach.jpg", "Beach"), Names.find(items, "", want = Names.Want(since = 60)).map { it.name })
+        assertEquals(listOf("party.mp4"), Names.find(items, " ", want = Names.Want(before = 50)).map { it.name })
+        assertTrue(Names.find(items, "").isEmpty())
+    }
 }

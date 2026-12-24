@@ -55,8 +55,8 @@ object Library {
         pool.execute {
             val s = try { read(app) } catch (e: Exception) { last ?: Snapshot(emptyMap(), emptyList(), 0L) }
             // Every kind ready in the order folders are shown in, so a kind opens already sorted.
-            val by = CrateApp.prefs(app).sort
-            for (k in s.shelves.keys) s.sorted(k, by)
+            val p = CrateApp.prefs(app)
+            for (k in s.shelves.keys) s.sorted(k, p.sortOf(HomeScreen.KIND + k.name))
             main.post {
                 reading = false
                 last = s

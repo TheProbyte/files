@@ -61,6 +61,8 @@ object DebugHooks {
         Carry.stop()
         Jobs.demoSlow = 0L
         p.places = emptyList()
+        p.sortAll(Order.NAME)
+        p.saidSort = true
         // Android's own question about notifications would sit over the picture.
         p.askedNotify = true
         // A made-up Google Drive for its own shots (nothing is asked of Google); signed out for the rest.
@@ -141,6 +143,11 @@ object DebugHooks {
             "search" -> { val h = home(a); h.postDelayed({ h.demoSearch("") }, 600) }
             "search_results" -> { val h = home(a); h.postDelayed({ h.demoSearch("2026") }, 600) }
             "search_none" -> { val h = home(a); h.postDelayed({ h.demoSearch("passport") }, 600) }
+            // Narrowed by kind and size with nothing typed; and the kinds to choose from.
+            "search_filter", "search_kinds" -> { val h = home(a); h.postDelayed({ h.demoSearch(""); h.postDelayed({ (a.top() as? SearchScreen)?.demoNarrow(Kind.VIDEO, 4, shot == "search_kinds") }, 900) }, 600) }
+            // A folder with an order of its own, and a file pinned beside a folder.
+            "own_sort" -> { p.setSort(java.io.File(root, "Documents").path, Order.BIGGEST); val f = folder("Documents"); f.postDelayed({ f.demoMenu() }, 900) }
+            "home_pinned" -> { p.pinned = listOf(java.io.File(root, "Documents/Taxes 2025").path, java.io.File(root, "Download/Boarding pass LIS-AMS.pdf").path); home(a) }
             "folder_search" -> { val f = folder("Documents"); f.postDelayed({ f.demoSearch("tax") }, 900) }
             "photo" -> { val f = folder("DCIM/Camera"); f.postDelayed({ f.demoTap("IMG_20261030_093344.jpg") }, 1200) }
             "photo_more" -> { val f = folder("DCIM/Camera"); f.postDelayed({ f.demoTap("IMG_20261030_093344.jpg"); f.postDelayed({ (a.top() as? PreviewScreen)?.demoMore() }, 1500) }, 1200) }

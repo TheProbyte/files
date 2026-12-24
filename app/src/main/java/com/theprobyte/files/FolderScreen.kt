@@ -22,6 +22,9 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
     GrowScreen(host, when { recent -> HomeScreen.RECENT; kind != null -> HomeScreen.KIND + kind.name; else -> dir.path }, from), Opener {
     /** Files from all over the phone (a kind, or what's recent), not one folder's. */
     val everywhere = kind != null || recent
+    /** This folder's own order (each remembers its own; the rest use the usual one). */
+    private val sortKey = if (kind != null) HomeScreen.KIND + kind.name else dir.path
+    private val sort get() = prefs.sortOf(sortKey)
     private val prefs = CrateApp.prefs(context)
     private val trail = Ui.text(context, "", 13f, Fonts.body, Retro.DIM).apply { isSingleLine = true; ellipsize = android.text.TextUtils.TruncateAt.START }
     private val title = Ui.title(context, if (recent) "Recent" else kind?.all ?: Folders.nameOf(dir), 34f).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.MIDDLE }
@@ -156,7 +159,7 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
             // A kind: every one on the phone, from Android's index (as it was a moment ago at once, then fresh).
             // Sorted away from the main thread: only lists already in order are shown, and a fresh one that's
             // the same as what's showing changes nothing (it often lands while the screen is still growing).
-            val by = prefs.sort
+            val by = sort
             Library.last?.sortedNow(k, by)?.let { if (!loaded) shown(Folders.Listing(it, true, 0), cascade) }
             Library.refresh(context) { s ->
                 val show = { items: List<Item> ->
@@ -169,13 +172,13 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
             return
         }
         // As it looked last time at once (so it grows open already filled in), then as it is now.
-        val before = Folders.cached(dir, prefs.showHidden, prefs.sort)
+        val before = Folders.cached(dir, prefs.showHidden, sort)
         if (before != null && !loaded) shown(before, cascade)
-        Folders.list(dir, prefs.showHidden, prefs.sort) { l ->
+        Folders.list(dir, prefs.showHidden, sort) { l ->
             if (g != looks) return@list
             val now = showing
             if (!loaded || now == null || !Folders.same(now, l)) shown(l, cascade && before == null) else pending()
-            Folders.readAhead(l.items.filter { it.dir }.map { it.file }, prefs.showHidden, prefs.sort)
+            Folders.readAhead(l.items.filter { it.dir }.map { it.file }, prefs.showHidden) { prefs.sortOf(it.path) }
         }
     }
 
@@ -287,11 +290,11 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
         )
         val rows = (if (items.isEmpty()) emptyList() else listOf(MenuPop.Row("Pick", Glyphs.G.CHECK) { startPickNone() })) + (if (recent) emptyList() else Order.NAMES).mapIndexed { i, n ->
             // The sort in use says which way it runs; tapping it again turns it round.
-            val on = i == Order.base(prefs.sort)
-            if (on) MenuPop.Row(Order.label(prefs.sort), Glyphs.G.SORT, on = true, gap = i == 0 && items.isNotEmpty(),
-                detail = "tap: " + Order.label(prefs.sort xor Order.FLIP)) { setSort(prefs.sort xor Order.FLIP) }
+            val on = i == Order.base(sort)
+            if (on) MenuPop.Row(Order.label(sort), Glyphs.G.SORT, on = true, gap = i == 0 && items.isNotEmpty(),
+                detail = "tap: " + Order.label(sort xor Order.FLIP)) { setSort(sort xor Order.FLIP) }
             else MenuPop.Row(n, Glyphs.G.SORT, gap = i == 0 && items.isNotEmpty()) { setSort(i) }
-        }
+        } + (if (!recent && prefs.hasOwnSort(sortKey)) listOf(MenuPop.Row("Use for every folder", Glyphs.G.LAYERS, detail = Order.label(sort).lowercase()) { sortAll() }) else emptyList())
         return showMenu(MenuPop(context, menuButton, rows, { host.note(it) }, { closed() }, tiles))
     }
 
@@ -322,8 +325,20 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
     }
 
     private fun setSort(by: Int) {
-        if (by == prefs.sort) return
-        prefs.sort = by
+        if (by == sort) return
+        prefs.setSort(sortKey, by)
+        // Said the first time, since it used to be every folder's.
+        if (prefs.hasOwnSort(sortKey) && !prefs.saidSort) { prefs.saidSort = true; host.undo.show("Just ${if (kind != null) "here" else "this folder"}, in this order", "Every folder", forMs = 7000L) { sortAll() } }
+        sorted(by)
+    }
+
+    /** This folder's order for every folder, those with one of their own too. */
+    private fun sortAll() {
+        val back = prefs.sortAll(sort)
+        host.undo.show("Every folder: ${Order.label(prefs.sort).lowercase()}") { back(); sorted(sort) }
+    }
+
+    private fun sorted(by: Int) {
         // The rows glide to their new places, so you can see what went where.
         items = Order.sort(items, by)
         list.set(items, gridHere, cascade = false)
@@ -335,11 +350,7 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
         load(cascade = true)
     }
 
-    private fun pin(f: File, on: Boolean) {
-        val now = prefs.pinned.filter { it != f.path }
-        prefs.pinned = if (on) now + f.path else now
-        host.undo.show(if (on) "${Folders.nameOf(f)} pinned to home" else "${Folders.nameOf(f)} unpinned") { pin(f, !on) }
-    }
+    private fun pin(f: File, on: Boolean) = Pins.set(host, f, on)
 
     // ---- Back, held: the folders above, to jump up to one ----
 
@@ -428,7 +439,7 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
         })
     }
 
-    private fun movedPin(from: File, to: File) = Rename.movedPin(host, from, to)
+    private fun movedPin(from: File, to: File) = Pins.moved(host, from, to)
 
     private fun showSheet(s: Sheet) {
         sheet = s
@@ -484,8 +495,9 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
             val f = one.file
             rows.add(MenuPop.Row("Rename", Glyphs.G.RENAME) { endPick(); rename(one) })
             rows.add(MenuPop.Row("Details", Glyphs.G.FILE) { endPick(); details(one) })
+            rows.add(Pins.row(host, f) { endPick() })
             when {
-                one.dir -> { val pinned = f.path in prefs.pinned; rows.add(MenuPop.Row(if (pinned) "Unpin from home" else "Pin to home", if (pinned) Glyphs.G.PIN_FILLED else Glyphs.G.PIN) { endPick(); pin(f, !pinned) }) }
+                one.dir -> {}
                 everywhere -> f.parentFile?.let { p -> rows.add(MenuPop.Row("Show in ${Folders.nameOf(p)}", Glyphs.G.FOLDER) { val r = list.spotOf(one.path); endPick(); host.push(FolderScreen(host, p, r).apply { focus = f.path }) }) }
                 else -> rows.add(MenuPop.Row("Duplicate", Glyphs.G.COPY) { endPick(); Jobs.transfer(host, listOf(f), dir, move = false) { load(cascade = false) } })
             }
@@ -816,7 +828,7 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
     fun demoMenu() { openMenu() }
     fun demoPinch(to: Float, overMs: Long, letGo: Boolean) = list.demoPinch(to, overMs, letGo)
     /** Smallest first, with the menu open on it; the sort is put back after the picture. */
-    fun demoSortFlip() { setSort(Order.BIGGEST or Order.FLIP); postDelayed({ openMenu() }, 500); postDelayed({ prefs.sort = Order.NAME }, 3000) }
+    fun demoSortFlip() { setSort(Order.BIGGEST or Order.FLIP); postDelayed({ openMenu() }, 500);  }
     fun demoRenameMany(n: Int) {
         val c = items.filter { !it.dir }.take(n)
         if (c.isEmpty()) return
@@ -872,7 +884,7 @@ class DragStack(ctx: android.content.Context, private val item: Item, private va
     private val d = resources.displayMetrics.density
     private val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG)
     private val num = android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-        typeface = Fonts.bodyMedium; textSize = 13f * d; textAlign = android.graphics.Paint.Align.CENTER; color = Lens.on(Retro.MUSTARD); fontFeatureSettings = "tnum"
+        typeface = Fonts.bodyMedium; textSize = 13f * d; textAlign = android.graphics.Paint.Align.CENTER; color = Retro.BG; fontFeatureSettings = "tnum"
     }
     private val r = RectF()
     private val src = android.graphics.Rect()
@@ -924,6 +936,15 @@ class DragStack(ctx: android.content.Context, private val item: Item, private va
         }, done)
     }
 
+    /** A thin light edge, so the cards read as a stack. */
+    private fun rim(c: Canvas) {
+        p.style = android.graphics.Paint.Style.STROKE
+        p.strokeWidth = 1.2f * d
+        p.color = Retro.withAlpha(Retro.INK, 0.28f)
+        c.drawRoundRect(r, 18 * d, 18 * d, p)
+        p.style = android.graphics.Paint.Style.FILL
+    }
+
     override fun onDraw(c: Canvas) {
         val left = 12 * d
         for (i in minOf(count - 1, 2) downTo 1) {
@@ -934,6 +955,7 @@ class DragStack(ctx: android.content.Context, private val item: Item, private va
             c.drawRoundRect(r, 18 * d, 18 * d, p)
             p.color = Retro.withAlpha(Retro.INK, 0.12f)
             c.drawRoundRect(r, 18 * d, 18 * d, p)
+            rim(c)
             c.restore()
         }
         r.set(left, left, left + s, left + s)
@@ -955,6 +977,7 @@ class DragStack(ctx: android.content.Context, private val item: Item, private va
             Glyphs.draw(c, item.kind.glyph, r.centerX(), r.centerY(), s * 0.46f, p)
             p.style = android.graphics.Paint.Style.FILL
         }
+        rim(c)
         if (count > 1) {
             p.color = Retro.MUSTARD
             val rad = maxOf(13 * d, num.measureText(count.toString()) / 2 + 7 * d)
