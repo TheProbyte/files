@@ -62,6 +62,9 @@ class Page(ctx: Context, bottomAlign: Boolean = true) : FrameLayout(ctx) {
     /** How far the dock reaches under the navigation bar (or the keyboard). */
     var barBottom = 0
         private set
+    /** The dock above the bar (or the keyboard), both as last laid out: while the keyboard goes, its height is still the old one. */
+    val dockUp get() = (dock.height - barLaid).coerceAtLeast(0)
+    private var barLaid = 0
 
     /**
      * The page reaches under the status bar and the navigation bar (its colour and light run right to the
@@ -126,6 +129,7 @@ class Page(ctx: Context, bottomAlign: Boolean = true) : FrameLayout(ctx) {
         // The dock's own tint comes in over its clear top padding; the fade itself starts higher (see [lift]).
         dock.background = DockFade(26 * d) { bg() }
         dock.isClickable = true
+        dock.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ -> barLaid = (v.paddingBottom - (12 * d).toInt()).coerceAtLeast(0) }
         addView(dock, LayoutParams(Ui.MATCH, Ui.WRAP, Gravity.BOTTOM))
         // The frost is redrawn as the content moves under it.
         scroll.onScrolled { if (frosted) invalidate() }

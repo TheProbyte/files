@@ -143,7 +143,7 @@ abstract class Screen(val host: MainActivity) : FrameLayout(host) {
     }
     /** How tall this screen's dock is (its [Page]'s), so the undo pill floats above it. */
     open fun dockHeight(): Int {
-        for (i in 0 until childCount) (getChildAt(i) as? Page)?.let { return if (it.dock.isShown) it.dock.height - it.barBottom else 0 }
+        for (i in 0 until childCount) (getChildAt(i) as? Page)?.let { return if (it.dock.isShown) it.dockUp else 0 }
         return 0
     }
 

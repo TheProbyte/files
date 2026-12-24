@@ -226,7 +226,7 @@ class PreviewScreen(host: MainActivity, list: List<Item>, start: Int, from: Rect
             swap(i + 1)
             endCrop()
             (under as? FolderScreen)?.reload()
-            host.undo.show("Saved beside the first one, which stays as it was", forMs = 6000L) {
+            host.undo.show("Saved as a new photo beside it", forMs = 6000L) {
                 Jobs.inBackground({ f.delete() }) {
                     val at0 = items.indexOfFirst { it.path == f.path }
                     if (at0 >= 0 && isAttachedToWindow) { items.removeAt(at0); swap(items.indexOfFirst { it.path == old.path }.coerceAtLeast(0)) }
