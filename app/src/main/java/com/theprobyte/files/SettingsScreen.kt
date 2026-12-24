@@ -514,7 +514,7 @@ class SettingsPageScreen(host: MainActivity, private val which: SettingsPage, pr
     // ---- Help ----
 
     private fun help() {
-        group(Ui.row(context, "Crate ${BuildInfo.version(context)}", "A file manager made for one phone, in Bloom's, Vault's and Notes' family. It goes online only for its own updates"))
+        group(Ui.row(context, "Crate ${BuildInfo.version(context)}", "A file manager made for one phone, in Bloom's, Vault's and Notes' family. It goes online only for its own updates, and Google Drive if you sign in"))
         gap()
         group(keep("access", if (Access.granted()) Ui.row(context, "All files access: allowed", "Crate can see and tidy every file on the phone")
             else SettingsUi.link(context, "All files access: not allowed", "Tap to allow it in Android's settings") { Access.ask(host) }))

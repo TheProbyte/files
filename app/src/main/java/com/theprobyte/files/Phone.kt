@@ -9,7 +9,7 @@ import android.provider.Settings
 
 /**
  * "All files access": Android's own page where you allow Crate to see every file. Crate never asks for
- * more than this, and uses the internet only to fetch its own updates, so what it sees stays on the phone.
+ * more than this, and uses the internet only for its own updates and for Google Drive once you sign in, so what it sees stays on the phone.
  */
 object Access {
     fun granted(): Boolean = try { Environment.isExternalStorageManager() } catch (e: Exception) { false }

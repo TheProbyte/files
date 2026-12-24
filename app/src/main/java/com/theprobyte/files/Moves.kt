@@ -187,6 +187,28 @@ object Moves {
         }
     }
 
+    /** What [input] holds, as [name] in [dir] (a free name if it's taken), under a hidden name until it's all there; [input] is closed. */
+    fun takeIn(input: java.io.InputStream, dir: File, name: String, step: (Long) -> Boolean): File {
+        val part = File(dir, PART + System.nanoTime().toString(36) + "-" + name.take(80))
+        try {
+            input.use { i ->
+                FileOutputStream(part).use { out ->
+                    val buf = ByteArray(256 * 1024)
+                    while (true) {
+                        val n = i.read(buf)
+                        if (n < 0) break
+                        out.write(buf, 0, n)
+                        if (!step(n.toLong())) throw Stopped()
+                    }
+                    out.fd.sync()
+                }
+            }
+            val at = File(dir, freeName(dir, name))
+            if (!part.renameTo(at)) throw IOException("Couldn't put it in place")
+            return at
+        } catch (e: Exception) { part.delete(); throw e }
+    }
+
     private fun copyTree(src: File, to: File, step: (Long) -> Boolean) {
         if (!to.mkdirs() && !to.isDirectory) throw IOException("Couldn't make a folder")
         val kids = src.listFiles() ?: throw IOException("Couldn't read a folder")

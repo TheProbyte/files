@@ -52,6 +52,11 @@ class HomeScreen(host: MainActivity) : Screen(host), Opener {
     /** Carrying files, above the usual buttons: where they can go (the sheet that asks), or stop. */
     private val carryRow = Ui.hbox(context)
     private val carryButton = Ui.button(context, "", filled = true) { placeCarried() }
+    /** What's playing: its name (tap: its page), pause, and stop. */
+    private val playRow = Ui.hbox(context)
+    private val songButton = Ui.button(context, "", glyph = Glyphs.G.MUSIC) { v -> host.push(MusicScreen(host, Ui.rectIn(v, this))) }.apply { glyphColor = Retro.AVOCADO; ellipsize = android.text.TextUtils.TruncateAt.END }
+    private val songPlay = RoundButton(context, Glyphs.G.PAUSE) { Music.toggle() }.apply { size = 48 }
+    private val songChanged: () -> Unit = { song() }
     private var menu: MenuPop? = null
     private var lifted: String? = null
     private var firstLayout = true
@@ -144,6 +149,12 @@ class HomeScreen(host: MainActivity) : Screen(host), Opener {
         carryRow.gravity = Gravity.CENTER_VERTICAL
         carryRow.addView(carryButton, LinearLayout.LayoutParams(0, (52 * d).toInt(), 1f).apply { rightMargin = (10 * d).toInt() })
         carryRow.addView(RoundButton(context, Glyphs.G.CLOSE) { putDown(host) { carried() } }.apply { size = 48; contentDescription = "Stop carrying" })
+        playRow.gravity = Gravity.CENTER_VERTICAL
+        playRow.addView(songButton, LinearLayout.LayoutParams(0, (48 * d).toInt(), 1f).apply { rightMargin = (10 * d).toInt() })
+        playRow.addView(songPlay, LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP).apply { rightMargin = (8 * d).toInt() })
+        playRow.addView(RoundButton(context, Glyphs.G.CLOSE) { Music.stop() }.apply { size = 48; contentDescription = "Stop the music" })
+        page.dock.addView(playRow, Ui.lp(bottom = (8 * d).toInt()))
+        Motion.put(playRow, Music.now != null)
         page.dock.addView(carryRow, Ui.lp(bottom = (8 * d).toInt()))
         Motion.put(carryRow, Carry.on)
         page.dock.addView(row, Ui.lp())
@@ -171,6 +182,17 @@ class HomeScreen(host: MainActivity) : Screen(host), Opener {
         carried()
     }
 
+    private fun song() {
+        val on = Music.now != null
+        if (on) {
+            songButton.text = Music.title.let { if (it.length > 26) it.take(25).trimEnd() + "…" else it }
+            songPlay.glyph = if (Music.playing) Glyphs.G.PAUSE else Glyphs.G.PLAY
+            songPlay.contentDescription = if (Music.playing) "Pause" else "Play"
+            songPlay.invalidate()
+        }
+        if (on != (playRow.visibility == View.VISIBLE)) Motion.show(playRow, on)
+    }
+
     /** Files carried out to home: the dock grows a row to put them somewhere from here. */
     private fun carried() {
         if (Carry.on) carryButton.text = "${if (Carry.move) "Move" else "Copy"} ${Jobs.count(Carry.files)} to…"
@@ -190,10 +212,13 @@ class HomeScreen(host: MainActivity) : Screen(host), Opener {
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         Drive.changed.add(driveChanged)
+        Music.changed.add(songChanged)
+        song()
         context.getSystemService(android.os.storage.StorageManager::class.java)?.registerStorageVolumeCallback(context.mainExecutor, volumes)
     }
     override fun onDetachedFromWindow() {
         Drive.changed.remove(driveChanged)
+        Music.changed.remove(songChanged)
         context.getSystemService(android.os.storage.StorageManager::class.java)?.unregisterStorageVolumeCallback(volumes)
         super.onDetachedFromWindow()
     }
@@ -345,6 +370,8 @@ class HomeScreen(host: MainActivity) : Screen(host), Opener {
         key.startsWith(KIND) -> kindTiles[Kind.valueOf(key.removePrefix(KIND))]
         key == RECENT -> recentHead
         key == downloads.path -> downHead
+        // The song playing shrinks back into its row in the dock, unless it came from something on the page.
+        key == Music.now?.path && playRow.visibility == View.VISIBLE && pinChips[key] == null && recentTiles[key] == null -> songButton
         else -> pinChips[key] ?: recentTiles[key]
     }
 

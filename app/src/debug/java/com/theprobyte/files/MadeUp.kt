@@ -104,6 +104,38 @@ object MadeUp {
         for (d in listOf("Download", "DCIM/Camera", "Pictures/Screenshots", "Documents", "Music", "Movies")) File(root, d).setLastModified(now - DAY)
     }
 
+    /** Two short tunes that really play (soft notes, written as sound). */
+    fun tunes() {
+        val music = File(Folders.root, "Music")
+        for ((n, name) in listOf("Tide song.wav", "Slow tide.wav").withIndex()) {
+            val f = File(music, name)
+            if (f.exists()) continue
+            val rate = 8000
+            val secs = 95
+            val b = java.nio.ByteBuffer.allocate(44 + rate * secs * 2).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            b.put("RIFF".toByteArray()).putInt(36 + rate * secs * 2).put("WAVEfmt ".toByteArray()).putInt(16).putShort(1).putShort(1)
+                .putInt(rate).putInt(rate * 2).putShort(2).putShort(16).put("data".toByteArray()).putInt(rate * secs * 2)
+            val notes = doubleArrayOf(220.0, 277.2, 329.6, 440.0)
+            for (i in 0 until rate * secs) b.putShort((4000 * Math.sin(2 * Math.PI * notes[(i / rate + n) % 4] * i / rate)).toInt().toShort())
+            f.writeBytes(b.array())
+            age(f, 3.0 + n)
+        }
+    }
+
+    /** As if the song had a cover and a name of its own. */
+    fun sleeve(a: MainActivity) {
+        val b = android.graphics.Bitmap.createBitmap(600, 600, android.graphics.Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(b)
+        val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        p.shader = android.graphics.LinearGradient(0f, 0f, 0f, 600f, 0xFFE9A35B.toInt(), 0xFF7A3B5E.toInt(), android.graphics.Shader.TileMode.CLAMP)
+        c.drawRect(0f, 0f, 600f, 600f, p)
+        p.shader = null
+        p.color = 0xFFFFE3B0.toInt(); c.drawCircle(300f, 270f, 120f, p)
+        p.color = 0xFF2B3A67.toInt(); c.drawRect(0f, 380f, 600f, 600f, p)
+        val l = listOf("Tide song.wav", "Slow tide.wav", "Rain on the roof.flac").map { Item.of(File(Folders.root, "Music/$it")) }
+        Music.demo(a, l, 0, Music.Tags("Tide song", "The Harbour Lights", "Low Water", b))
+    }
+
     /** Things Tidy up finds: copies, old screenshots, a burst, a big old video, an unzipped zip, empty folders, chat media, a removed app's folder. */
     private fun tidyable(root: File, cam: File, shots: File, dl: File) {
         // Copies: a camera photo saved twice into Download, and the lease kept in Documents too.

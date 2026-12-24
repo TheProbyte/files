@@ -93,6 +93,8 @@ object Outside {
         for (u in uris.drop(1)) clip.addItem(ClipData.Item(u))
         i.clipData = clip
         i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        a.launchOutside(Intent.createChooser(i, if (list.size == 1) "Share ${list[0].name}" else "Share ${list.size} files").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+        a.launchOutside(Intent.createChooser(i, if (list.size == 1) "Share ${list[0].name}" else "Share ${list.size} files").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            // "Save to Crate" is for other apps: in here that's Copy to….
+            .putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(android.content.ComponentName(a, SaveActivity::class.java))))
     }
 }

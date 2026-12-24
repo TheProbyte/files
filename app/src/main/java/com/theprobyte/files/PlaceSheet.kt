@@ -13,11 +13,11 @@ import java.io.File
  * has left), the last places files went, pinned folders and the usual ones. A tap looks inside, a folder at a
  * time; the button at the bottom puts them in the folder shown. A new folder can be made on the way.
  * [button] is what the button says over a folder ("Move here"); [carry], if given, is the other way: take
- * them along and put them down by hand.
+ * them along and put them down by hand. [gone] hears when it closes, picked or not.
  */
 @SuppressLint("ViewConstructor")
 class PlaceSheet(private val host: MainActivity, heading: String, private val button: String, private val files: List<File>,
-                 private val move: Boolean, private val carry: (() -> Unit)? = null, private val done: (File) -> Unit) : Sheet(host) {
+                 private val move: Boolean, private val carry: (() -> Unit)? = null, gone: () -> Unit = {}, private val done: (File) -> Unit) : Sheet(host, gone) {
     private val prefs = CrateApp.prefs(host)
     private val where = Ui.text(context, "Where to?", 13.5f, Fonts.body, Retro.DIM).apply {
         isSingleLine = true; ellipsize = android.text.TextUtils.TruncateAt.START
@@ -42,7 +42,7 @@ class PlaceSheet(private val host: MainActivity, heading: String, private val bu
         head.gravity = Gravity.CENTER_VERTICAL
         head.addView(Ui.text(context, heading, 22f, Fonts.display).apply { isSingleLine = true; ellipsize = android.text.TextUtils.TruncateAt.END },
             LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
-        if (carry != null) head.addView(Chip(context, "Carry them", Glyphs.G.OPEN) { close(); carry.invoke() })
+        if (carry != null) head.addView(Chip(context, if (files.size == 1) "Carry it" else "Carry them", Glyphs.G.OPEN) { close(); carry.invoke() })
         body.addView(head, Ui.lp())
         body.addView(where, Ui.lp(top = (3 * d).toInt(), bottom = (8 * d).toInt()))
         list.frame = this
@@ -176,6 +176,7 @@ class PlaceSheet(private val host: MainActivity, heading: String, private val bu
 
     // For screenshots (debug builds only).
     fun demoInto(f: File) = into(f)
+    fun demoChoose(f: File) { into(f); choose() }
 
     companion object {
         private val USUAL = listOf(Places.DOWNLOADS, "Documents", "Pictures", "DCIM", "Movies", "Music")

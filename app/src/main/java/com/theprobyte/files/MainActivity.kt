@@ -192,6 +192,8 @@ abstract class Screen(val host: MainActivity) : FrameLayout(host) {
 open class MainActivity : Activity() {
 
     companion object {
+        /** The shade's line for the song playing was tapped. */
+        const val PLAYING = "com.theprobyte.files.PLAYING"
         /** The Settings page to show again once Crate has redrawn itself in new colours. */
         private var reopenSettings: SettingsPage? = null
     }
@@ -262,6 +264,7 @@ open class MainActivity : Activity() {
         DebugHooks.handle(this, intent)
         driveReturn(intent)
         downloadsAsked(intent)
+        playingAsked(intent)
     }
 
     /** Android's "View downloads" (its Downloads notification, say): Crate's Download folder, over home. */
@@ -297,6 +300,7 @@ open class MainActivity : Activity() {
         DebugHooks.handle(this, intent)
         driveReturn(intent)
         downloadsAsked(intent)
+        playingAsked(intent)
     }
 
     /** Google's sign-in coming back (Settings › Google Drive started it). */
@@ -520,6 +524,13 @@ open class MainActivity : Activity() {
     fun has(test: (Screen) -> Boolean) = stack.any(test)
 
     fun top(): Screen? = stack.lastOrNull()
+
+    /** The song playing, from its line in the shade. */
+    private fun playingAsked(i: Intent?) {
+        if (i?.action != PLAYING) return
+        setIntent(Intent(Intent.ACTION_MAIN))
+        if (Music.now != null && Access.granted() && top() !is MusicScreen) push(MusicScreen(this, null))
+    }
 
     /** [s] over whatever screen is on top. */
     fun showSheet(s: Sheet) {

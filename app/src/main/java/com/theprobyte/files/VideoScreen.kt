@@ -408,6 +408,8 @@ class VideoScreen(host: MainActivity, list: List<Item>, start: Int, from: RectF?
         if (!ready) return
         if (audio.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_FAILED) return
         if (!noisyOn) { context.registerReceiver(noisy, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY), Context.RECEIVER_NOT_EXPORTED); noisyOn = true }
+        // One sound at a time.
+        if (Music.playing) Music.pause()
         mp.start()
         wanted = true
         playButton.glyph = Glyphs.G.PAUSE; playButton.invalidate()

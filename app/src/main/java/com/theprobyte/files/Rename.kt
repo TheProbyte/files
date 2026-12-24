@@ -58,6 +58,7 @@ object Pins {
 
     /** Something renamed or moved stays pinned (and so does anything pinned inside it); a folder keeps its order too. */
     fun moved(ctx: android.content.Context, from: File, to: File) {
+        Music.moved(from, to)
         val prefs = CrateApp.prefs(ctx)
         val p = prefs.pinned
         val a = from.path

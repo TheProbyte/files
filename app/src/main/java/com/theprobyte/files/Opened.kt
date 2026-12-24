@@ -89,6 +89,8 @@ class ViewActivity : MainActivity() {
 
     override fun onDestroy() {
         if (isFinishing) copyDir?.let { d ->
+            // A song only copied to be heard here goes quiet with its copy.
+            if (Music.now?.path?.startsWith(d.path + "/") == true) Music.stop()
             Outside.came.keys.removeAll { it.startsWith(d.path + "/") }
             Thread { d.deleteRecursively() }.start()
         }
@@ -147,11 +149,7 @@ object Opened {
     fun copy(ctx: Context, u: Uri, type: String?, from: String): File {
         if (u.scheme != "content") throw IOException("Not a file Crate can read")
         val cr = ctx.contentResolver
-        var name: String? = null
-        try { cr.query(u, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) name = c.getString(0) } } catch (e: Exception) {}
-        var n = safeName(name ?: u.lastPathSegment)
-        val mime = type?.takeIf { it.contains('/') && !it.endsWith("/*") } ?: try { cr.getType(u) } catch (e: Exception) { null }
-        if (Kind.ext(n).isEmpty()) MimeTypeMap.getSingleton().getExtensionFromMimeType(mime)?.let { n += ".$it" }
+        val n = nameOf(ctx, u, type)
         val dir = File(copies(ctx), System.nanoTime().toString(36) + "/From " + safeName(from))
         if (!dir.mkdirs() && !dir.isDirectory) throw IOException("No room")
         val part = File(dir, ".part-$n")
@@ -164,6 +162,18 @@ object Opened {
             throw e
         }
         return dest
+    }
+
+    /** What the other app calls [u], made safe, with the ending its type says if it has none. */
+    fun nameOf(ctx: Context, u: Uri, type: String?): String {
+        val cr = ctx.contentResolver
+        var name: String? = null
+        try { cr.query(u, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) name = c.getString(0) } } catch (e: Exception) {}
+        var n = safeName(name ?: u.lastPathSegment)
+        // Of many shared together the type may be only a rough one ("image/*"): the app says each one's own.
+        val mime = type?.takeIf { it.contains('/') && !it.contains('*') } ?: try { cr.getType(u) } catch (e: Exception) { null }
+        if (Kind.ext(n).isEmpty()) MimeTypeMap.getSingleton().getExtensionFromMimeType(mime)?.let { n += ".$it" }
+        return n
     }
 
     /** A name safe to keep as a file's: no slashes or other marks a file name can't hold, not hidden, not empty. */

@@ -24,7 +24,7 @@ object Glyphs {
         CHECKLIST, IMAGE, MIC, BELL, PALETTE, PIN, PIN_FILLED, ARCHIVE, UNARCHIVE, LABEL, SHARE, PLAY, PAUSE, STOP, GRID, ROWS,
         TEXT, CAMERA, DOWNLOAD, CLOCK, ROTATE, CROP, UNDO, REDO, PEN, ERASER, LAYERS, WIDTH, BRUSH, LASSO, LOCK_OPEN, FIND, HISTORY, QUOTE, HEADING, RULE, UNTICK,
         TRIM, SORT, GRIP, CALENDAR, PANEL, OPEN, MENU, SPARKLE,
-        CRATE, PHONE, VIDEO, MUSIC, APK, ZIP, FILE, SD, USB, HIDDEN, CUT, RENAME, UP, PIE, CLOUD }
+        CRATE, PHONE, VIDEO, MUSIC, APK, ZIP, FILE, SD, USB, HIDDEN, CUT, RENAME, UP, PIE, CLOUD, NEXT, PREVIOUS }
 
     private val path = Path()
     private val r = RectF()
@@ -40,7 +40,7 @@ object Glyphs {
         G.ROTATE -> "Turn"; G.CROP -> "Crop"; G.ERASER -> "Eraser"; G.PEN -> "Pen"; G.LASSO -> "Lasso"; G.WIDTH -> "Pen size"
         G.FIND -> "Find"; G.HISTORY -> "Versions"; G.LOCK -> "Lock"; G.LOCK_OPEN -> "Unlock"; G.RESTORE -> "Bring back"
         G.DOWNLOAD -> "Save"; G.CALENDAR -> "Calendar"; G.TRIM -> "Trim"; G.SORT -> "Sort"; G.PANEL -> "More"; G.VIDEO -> "Videos"; G.MUSIC -> "Audio"; G.APK -> "Apps"; G.ZIP -> "Archives"; G.FILE -> "File"; G.SD -> "SD card"; G.USB -> "USB"; G.HIDDEN -> "Hidden files"; G.CUT -> "Move"; G.RENAME -> "Rename"; G.UP -> "Up"; G.PIE -> "Room"; G.CLOUD -> "Google Drive"
-        G.OPEN -> "Open"; G.SPARKLE -> "Clean up"; G.GRID -> "Grid"; G.ROWS -> "Lines"; G.CLOCK -> "Time"
+        G.NEXT -> "Next"; G.PREVIOUS -> "Previous"; G.OPEN -> "Open"; G.SPARKLE -> "Clean up"; G.GRID -> "Grid"; G.ROWS -> "Lines"; G.CLOCK -> "Time"
         else -> g.name.lowercase().replace('_', ' ').replaceFirstChar { it.uppercase() }
     }
 
@@ -168,6 +168,13 @@ object Glyphs {
                 path.reset(); path.moveTo(x(5f), y(13f)); path.lineTo(x(5f), y(18f)); path.quadTo(x(5f), y(20f), x(7f), y(20f)); path.lineTo(x(17f), y(20f)); path.quadTo(x(19f), y(20f), x(19f), y(18f)); path.lineTo(x(19f), y(13f)); c.drawPath(path, p) }
             G.DOWNLOAD -> { line(12f, 4f, 12f, 15f); line(7.5f, 10.5f, 12f, 15f); line(12f, 15f, 16.5f, 10.5f); line(5f, 19.5f, 19f, 19.5f) }
             G.PLAY -> { path.reset(); path.moveTo(x(8f), y(5.5f)); path.lineTo(x(18.5f), y(12f)); path.lineTo(x(8f), y(18.5f)); path.close(); p.style = Paint.Style.FILL_AND_STROKE; c.drawPath(path, p); p.style = Paint.Style.STROKE }
+            G.NEXT, G.PREVIOUS -> {
+                val f = if (g == G.NEXT) 1f else -1f
+                fun at(v: Float) = 12f + (v - 12f) * f
+                path.reset(); path.moveTo(x(at(6.5f)), y(6.5f)); path.lineTo(x(at(15f)), y(12f)); path.lineTo(x(at(6.5f)), y(17.5f)); path.close()
+                p.style = Paint.Style.FILL_AND_STROKE; c.drawPath(path, p); p.style = Paint.Style.STROKE
+                line(at(18f), 6.5f, at(18f), 17.5f)
+            }
             G.PAUSE -> { line(9f, 6f, 9f, 18f); line(15f, 6f, 15f, 18f) }
             G.STOP -> { p.style = Paint.Style.FILL_AND_STROKE; rect(7f, 7f, 17f, 17f, 2f); p.style = Paint.Style.STROKE }
             G.GRID -> { rect(4f, 4f, 11f, 11f, 2f); rect(13f, 4f, 20f, 11f, 2f); rect(4f, 13f, 11f, 20f, 2f); rect(13f, 13f, 20f, 20f, 2f) }

@@ -34,6 +34,7 @@ object Preview {
 
     fun can(it: Item): Boolean = !it.dir && when {
         it.kind == Kind.VIDEO -> true
+        it.kind == Kind.AUDIO -> Kind.ext(it.name) != "wma"
         it.kind == Kind.PHOTO -> Kind.ext(it.name) !in NOT_PHOTOS
         Kind.ext(it.name) == "pdf" -> true
         else -> Kind.isText(it.name)
@@ -47,6 +48,13 @@ object Preview {
             host.push(VideoScreen(host, videos, videos.indexOfFirst { v -> v.path == it.path }.coerceAtLeast(0), r))
             return
         }
+        if (it.kind == Kind.AUDIO) {
+            // It plays from here on (its page can be left; the shade and home have it), the list's other songs after it.
+            val songs = all.filter { s -> s.kind == Kind.AUDIO && can(s) }.ifEmpty { listOf(it) }
+            Music.play(host, songs, songs.indexOfFirst { s -> s.path == it.path }.coerceAtLeast(0))
+            host.push(MusicScreen(host, r))
+            return
+        }
         val photos = if (it.kind == Kind.PHOTO) all.filter { p -> p.kind == Kind.PHOTO && can(p) }.ifEmpty { listOf(it) } else listOf(it)
         host.push(PreviewScreen(host, photos, photos.indexOfFirst { p -> p.path == it.path }.coerceAtLeast(0), r))
     }
@@ -55,7 +63,8 @@ object Preview {
 /**
  * A file shown in Crate, grown out of its row: a photo (pinch or double tap to look closer, swipe to the
  * next in the folder, drag down to put it back, tap to hide everything but the photo), a PDF's pages, or
- * the words of a text file. The dock: back, More (details, its folder, Move to trash held), Share, and Open with for another app.
+ * the words of a text file. Photos can be cropped and turned (into a new one beside them), and a text file's
+ * words changed, both in place with a dock of their own. The dock: back, More (details, its folder, Move to trash held), Share, and Open with for another app.
  */
 @SuppressLint("ViewConstructor")
 class PreviewScreen(host: MainActivity, list: List<Item>, start: Int, from: RectF?) :
@@ -83,6 +92,20 @@ class PreviewScreen(host: MainActivity, list: List<Item>, start: Int, from: Rect
     // ⋯: what else there is to do with the one showing (above init, which puts it in the dock).
     private val moreButton = RoundButton(context, Glyphs.G.MORE) { more() }.apply { contentDescription = "More" }
     private var menu: MenuPop? = null
+    // Cropping a photo, or changing a text file's words: each has its own row in the dock.
+    private val rows = android.widget.FrameLayout(context)
+    private val workRow = Ui.hbox(context)
+    private val workWords = Ui.text(context, "", 14f, Fonts.body, Retro.DIM).apply { gravity = Gravity.CENTER; maxLines = 2 }
+    private val turnButton = RoundButton(context, Glyphs.G.ROTATE) { cropper?.turn() }
+    private val workDone = RoundButton(context, Glyphs.G.CHECK, filled = true) { if (cropping) saveCrop() else saveWords() }.apply { contentDescription = "Save" }
+    private var cropper: Cropper? = null
+    private var cropping = false
+    private var body: android.widget.TextView? = null
+    private var well: LinearLayout? = null
+    private var field: android.widget.EditText? = null
+    private var words: Words? = null
+    private var typing = false
+    private var busy = false
 
     init {
         head.addView(trail, Ui.lp())
@@ -95,10 +118,22 @@ class PreviewScreen(host: MainActivity, list: List<Item>, start: Int, from: Rect
         dockRow.addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
         dockRow.addView(moreButton, LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP).apply { rightMargin = (12 * d).toInt() })
         Hold.attach(moreButton) { _, _ -> Buzz.buzz(moreButton, Buzz.Kind.LONG); more() }
+        // A text file's words, or a photo's edges, one tap away (when the file is yours, and Crate can write its kind).
+        if (canChange()) dockRow.addView(RoundButton(context, if (photo) Glyphs.G.CROP else Glyphs.G.EDIT) { if (photo) startCrop() else startWords() },
+            LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP).apply { rightMargin = (12 * d).toInt() })
         dockRow.addView(RoundButton(context, Glyphs.G.SHARE) { Outside.share(host, listOf(item.file)) })
         dockRow.addView(RoundButton(context, Glyphs.G.OPEN, filled = true) { Outside.openWith(host, item.file) }.apply { contentDescription = "Open with" },
             LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP).apply { leftMargin = (12 * d).toInt() })
-        page.dock.addView(dockRow, Ui.lp())
+        workRow.gravity = Gravity.CENTER_VERTICAL
+        workRow.minimumHeight = (66 * d).toInt()
+        workRow.addView(RoundButton(context, Glyphs.G.CLOSE) { stopWork() })
+        workRow.addView(workWords, LinearLayout.LayoutParams(0, Ui.WRAP, 1f).apply { leftMargin = (10 * d).toInt(); rightMargin = (10 * d).toInt() })
+        workRow.addView(turnButton, LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP).apply { rightMargin = (12 * d).toInt() })
+        workRow.addView(workDone)
+        workRow.visibility = View.GONE
+        rows.addView(dockRow, LayoutParams(Ui.MATCH, Ui.WRAP))
+        rows.addView(workRow, LayoutParams(Ui.MATCH, Ui.WRAP))
+        page.dock.addView(rows, Ui.lp())
 
         when {
             photo -> showPhotos()
@@ -110,6 +145,198 @@ class PreviewScreen(host: MainActivity, list: List<Item>, start: Int, from: Rect
 
     fun demoMore() { more() }
     fun demoDetails() = details()
+
+    /** Whether the file (any of the photos) could be cropped or written in here. */
+    private fun canChange() = !Outside.copyOnly(item.file) && (if (photo) items.any { Crops.can(it) } else Kind.ext(item.name) != "pdf" && item.size <= MOST_TEXT)
+
+    // ---- Changing it ----
+
+    /** The dock's own row while cropping or writing, or the usual one again. */
+    private fun work(on: Boolean, words: String = "") {
+        workWords.text = words
+        turnButton.visibility = if (photo) View.VISIBLE else View.GONE
+        if (on) { Motion.show(dockRow, false, quick = true); Motion.show(workRow, true, lift = 8f, after = 90L, grow = 0.04f) }
+        else { Motion.show(workRow, false, quick = true); Motion.show(dockRow, true, lift = 8f, after = 90L, grow = 0.04f) }
+    }
+
+    override fun onBack(): Boolean { if (cropping || typing) { stopWork(); return true }; return false }
+    override fun busyWithBack() = cropping || typing
+
+    private fun stopWork() { if (busy) return; if (cropping) endCrop() else if (typing) leaveWords() }
+
+    private fun startCrop() {
+        if (cropping || busy) return
+        val it = item
+        if (!Crops.can(it)) { host.note("Crate can't crop this kind of picture"); return }
+        cropping = true
+        busy = true
+        val c = cropper ?: Cropper(context).also { v ->
+            v.setBackgroundColor(Retro.BG)
+            v.visibility = View.GONE
+            page.addView(v, 2, LayoutParams(Ui.MATCH, Ui.MATCH))
+            cropper = v
+        }
+        c.top0 = (page.scroll.layoutParams as MarginLayoutParams).topMargin.toFloat()
+        c.bottom0 = page.dock.height.toFloat()
+        c.start(null)
+        work(true, "Drag the corners to crop")
+        Motion.show(head, false, quick = true)
+        val px = max(resources.displayMetrics.widthPixels, resources.displayMetrics.heightPixels)
+        Jobs.read({ cropPicture(it.file, px) }) { b ->
+            busy = false
+            if (!cropping) return@read
+            if (b == null) { host.note("This photo can't be cropped here"); endCrop(); return@read }
+            c.start(b)
+            Motion.show(c, true, lift = 0f)
+        }
+    }
+
+    private fun cropPicture(f: File, px: Int): Bitmap? = try {
+        ImageDecoder.decodeBitmap(ImageDecoder.createSource(f)) { dec, info, _ ->
+            val s = max(info.size.width, info.size.height).toFloat() / px
+            if (s > 1f) dec.setTargetSize((info.size.width / s).toInt().coerceAtLeast(1), (info.size.height / s).toInt().coerceAtLeast(1))
+        }
+    } catch (e: Exception) { null } catch (e: OutOfMemoryError) { null }
+
+    private fun endCrop() {
+        cropping = false
+        work(false)
+        Motion.show(head, true, lift = 0f)
+        cropper?.let { Motion.show(it, false, lift = 0f) }
+    }
+
+    /** The cropped photo is a new one beside this one, which stays as it was; the new one is what's shown next. */
+    private fun saveCrop() {
+        val c = cropper ?: return
+        if (busy) return
+        if (!c.changed) { endCrop(); return }
+        busy = true
+        workWords.text = "Saving"
+        val old = item
+        val turns = c.turns
+        val part = RectF(c.crop)
+        Jobs.inBackground({ try { Crops.make(old.file, turns, part) } catch (e: Exception) { null } catch (e: OutOfMemoryError) { null } }) { f ->
+            busy = false
+            if (f == null) { workWords.text = "Drag the corners to crop"; Buzz.buzz(this, Buzz.Kind.REJECT); host.note("Couldn't save it: the phone may be full"); return@inBackground }
+            Buzz.buzz(this, Buzz.Kind.CONFIRM)
+            val i = items.indexOfFirst { it.path == old.path }.coerceAtLeast(0)
+            items.add(i + 1, Item.of(f))
+            swap(i + 1)
+            endCrop()
+            (under as? FolderScreen)?.reload()
+            host.undo.show("Saved beside the first one, which stays as it was", forMs = 6000L) {
+                Jobs.inBackground({ f.delete() }) {
+                    val at0 = items.indexOfFirst { it.path == f.path }
+                    if (at0 >= 0 && isAttachedToWindow) { items.removeAt(at0); swap(items.indexOfFirst { it.path == old.path }.coerceAtLeast(0)) }
+                    (host.top() as? FolderScreen)?.reload() ?: (under as? FolderScreen)?.reload()
+                }
+            }
+        }
+    }
+
+    /** The list changed under the photos: starts again from photo [i]. */
+    private fun swap(i: Int) {
+        val pv = photos ?: return
+        at = i
+        loading.clear()
+        pv.restart(items.size, i)
+        rekey(item.path)
+        said()
+        load(i)
+    }
+
+    private fun startWords() {
+        if (typing || busy) return
+        val f = item.file
+        busy = true
+        Jobs.read({ try { if (f.length() > MOST_TEXT) null else Words.of(f.readBytes()) } catch (e: Exception) { null } }) { w ->
+            busy = false
+            if (!isAttachedToWindow) return@read
+            if (w == null) { host.note("This one isn't plain text all through, so Crate leaves it as it is"); return@read }
+            words = w
+            write(w.text)
+        }
+    }
+
+    /** The same words in the same place, now with a cursor. */
+    private fun write(t: String) {
+        val shown = body ?: return
+        val box = well ?: return
+        typing = true
+        val e = field ?: Ui.input(context, "Nothing in it yet", mono = true, multiline = true).also { e ->
+            e.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 13f)
+            e.setLineSpacing(0f, 1.25f)
+            e.setPadding(0, 0, 0, 0)
+            e.gravity = Gravity.TOP
+            // Lists of data and code are typed as they are; notes get the keyboard's help.
+            if (Kind.ext(item.name) !in setOf("txt", "md", "markdown", "text"))
+                e.inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            e.typeface = Fonts.mono
+            box.addView(e, Ui.lp())
+            field = e
+        }
+        e.setText(t)
+        e.setSelection(0)
+        e.visibility = View.VISIBLE
+        shown.visibility = View.GONE
+        work(true, "Changing the words")
+        e.requestFocus()
+        host.showKeyboard(e)
+    }
+
+    private fun endWords() {
+        typing = false
+        host.hideKeyboard()
+        field?.let { it.clearFocus(); it.visibility = View.GONE }
+        body?.visibility = View.VISIBLE
+        work(false)
+    }
+
+    /** Left without saving: nothing typed is lost, the pill can still save it. */
+    private fun leaveWords() {
+        val t = field?.text?.toString() ?: ""
+        val w = words
+        endWords()
+        if (w != null && t != w.text) host.undo.show("Not saved", "Save it", forMs = 8000L) { put(w, t) }
+    }
+
+    private fun saveWords() {
+        val w = words ?: return
+        if (busy) return
+        val t = field?.text?.toString() ?: return
+        endWords()
+        if (t != w.text) put(w, t)
+    }
+
+    private fun put(w: Words, t: String) {
+        val f = item.file
+        busy = true
+        Jobs.inBackground({
+            try { val before = f.readBytes(); Words.write(f, w.bytes(t)); before } catch (e: Exception) { null }
+        }) { before ->
+            busy = false
+            if (before == null) {
+                Buzz.buzz(this, Buzz.Kind.REJECT)
+                host.undo.show("Couldn't save it: the phone may be full", "Try again", forMs = 9000L) { put(w, t) }
+                return@inBackground
+            }
+            Buzz.buzz(this, Buzz.Kind.CONFIRM)
+            wrote(f, t)
+            host.undo.show("Saved", forMs = 6000L) {
+                Jobs.inBackground({ try { Words.write(f, before); true } catch (e: Exception) { false } }) { ok -> if (ok) wrote(f, w.text) else host.note("Couldn't put it back") }
+            }
+        }
+    }
+
+    private fun wrote(f: File, t: String) {
+        body?.text = t.ifEmpty { "(Empty)" }
+        items[at] = Item.of(f)
+        meta.text = Sizes.words(item.size)
+        (under as? FolderScreen)?.reload()
+    }
+
+    fun demoCrop() { startCrop(); postDelayed({ cropper?.demo() }, 1200) }
+    fun demoWords() = startWords()
 
     /** Its details sheet (from More, or holding the photo). */
     private fun details() {
@@ -307,6 +534,8 @@ class PreviewScreen(host: MainActivity, list: List<Item>, start: Int, from: Rect
             setTextIsSelectable(true)
         }
         val well = Ui.vbox(context)
+        this.body = body
+        this.well = well
         well.background = Glass((18 * d), d, null, Glass.Depth.WELL)
         well.setPadding((16 * d).toInt(), (14 * d).toInt(), (16 * d).toInt(), (14 * d).toInt())
         well.addView(body, Ui.lp())
@@ -459,7 +688,7 @@ class PdfDoc(private val file: File) {
  * own size, swipe to the next one or drag it down to put it back. Animated ones (GIFs) play.
  */
 @SuppressLint("ViewConstructor")
-class PhotoView(ctx: Context, private val count: Int) : View(ctx) {
+class PhotoView(ctx: Context, private var count: Int) : View(ctx) {
     private val d = resources.displayMetrics.density
     private val shown = HashMap<Int, Drawable?>()
     var at = 0
@@ -530,6 +759,15 @@ class PhotoView(ctx: Context, private val count: Int) : View(ctx) {
         dr?.callback = this
         if (Motion.on && dr != null) since[i] = clock.nowMs
         if (i == at) (dr as? Animatable)?.start()
+        invalidate()
+    }
+
+    /** The list of photos changed: [n] of them now, photo [i] showing, all of them to be put in again. */
+    fun restart(n: Int, i: Int) {
+        run?.cancel()
+        keepOnly(IntRange.EMPTY)
+        count = n; at = i
+        zoom = 1f; tx = 0f; ty = 0f; swipe = 0f; drop = 0f
         invalidate()
     }
 

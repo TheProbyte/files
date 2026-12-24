@@ -59,6 +59,7 @@ object DebugHooks {
         p.showHidden = false
         val root = Folders.root
         Carry.stop()
+        Music.stop()
         Jobs.demoSlow = 0L
         p.places = emptyList()
         p.sortAll(Order.NAME)
@@ -157,6 +158,28 @@ object DebugHooks {
             "photo_hold" -> { val f = folder("DCIM/Camera"); f.postDelayed({ f.demoTap("IMG_20261030_093344.jpg"); f.postDelayed({ (a.top() as? PreviewScreen)?.demoDetails() }, 1500) }, 1200) }
             "photo_next" -> { val f = folder("DCIM/Camera"); f.postDelayed({ f.demoTap("IMG_20261030_093344.jpg"); f.postDelayed({ (a.top() as? PreviewScreen)?.demoNext() }, 1500) }, 1200) }
             "pdf" -> { val f = folder("Download"); f.postDelayed({ f.demoTap("Lease 2026 signed.pdf") }, 1200) }
+            // Cropping a photo; a text file's words being changed.
+            "crop" -> { val f = folder("DCIM/Camera"); f.postDelayed({ f.demoTap("IMG_20261030_093344.jpg"); f.postDelayed({ (a.top() as? PreviewScreen)?.demoCrop() }, 1500) }, 1200) }
+            "text_edit" -> { val f = folder("Documents"); f.postDelayed({ f.demoTap("Ideas.md"); f.postDelayed({ (a.top() as? PreviewScreen)?.demoWords() }, 1500) }, 1200) }
+            // Music: one with a cover, one without (really playing), and home's row for it.
+            "music" -> { MadeUp.tunes(); val f = folder("Music"); f.postDelayed({ f.demoTap("Tide song.wav"); f.postDelayed({ MadeUp.sleeve(a) }, 1200) }, 1200) }
+            "music_plain" -> { MadeUp.tunes(); val f = folder("Music"); f.postDelayed({ f.demoTap("Tide song.wav") }, 1200) }
+            "music_cant" -> { val f = folder("Music"); f.postDelayed({ f.demoTap("Night drive.mp3") }, 1200) }
+            "home_music" -> { MadeUp.tunes(); home(a); MadeUp.sleeve(a) }
+            // Saved from another app's share menu: where to, then saved.
+            "save", "saved", "save_words" -> if (a is SaveActivity) {
+                if (shot == "saved") a.window.decorView.postDelayed({ a.demoSave(java.io.File(root, "Documents")) }, 1500)
+            } else {
+                home(a)
+                a.window.decorView.postDelayed({
+                    val i = if (shot == "save_words") Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "Lemon tart: 4 lemons, 5 eggs, 200 g sugar\nBake at 160")
+                    else {
+                        val us = arrayListOf(FileShare.uriOf(java.io.File(root, "DCIM/Camera/IMG_20261030_093344.jpg")), FileShare.uriOf(java.io.File(root, "Download/Concert tickets.pdf")))
+                        Intent(Intent.ACTION_SEND_MULTIPLE).setType("*/*").putParcelableArrayListExtra(Intent.EXTRA_STREAM, us)
+                    }
+                    a.startActivity(i.setClass(a, SaveActivity::class.java).putExtra("shot", shot))
+                }, 600)
+            }
             "text" -> { val f = folder("Documents"); f.postDelayed({ f.demoTap("Budget.csv") }, 1200) }
             "settings_drive" -> { home(a); a.push(SettingsScreen(a), slide = false); a.push(SettingsPageScreen(a, SettingsPage.DRIVE), slide = false) }
             "gdrive_home" -> home(a)
