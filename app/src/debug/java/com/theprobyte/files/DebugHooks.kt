@@ -164,6 +164,19 @@ object DebugHooks {
             // Music: one with a cover, one without (really playing), and home's row for it.
             "music" -> { MadeUp.tunes(); val f = folder("Music"); f.postDelayed({ f.demoTap("Tide song.wav"); f.postDelayed({ MadeUp.sleeve(a) }, 1200) }, 1200) }
             "music_plain" -> { MadeUp.tunes(); val f = folder("Music"); f.postDelayed({ f.demoTap("Tide song.wav") }, 1200) }
+            // Does the song move on? Crate's player and a bare one of Android's side by side (CrateMusic in log.txt).
+            "music_check" -> {
+                MadeUp.tunes()
+                val f = folder("Music")
+                f.postDelayed({ f.demoTap("Tide song.wav") }, 900)
+                val bare = android.media.MediaPlayer()
+                bare.setDataSource(java.io.File(root, "Music/Slow tide.wav").path)
+                bare.prepare(); bare.start()
+                for (i in 1..9) f.postDelayed({
+                    android.util.Log.i("CrateMusic", "com.theprobyte.files at ${i * 700} ms: Crate ${Music.position()} of ${Music.lengthMs} playing ${Music.playing}, bare ${bare.currentPosition} playing ${bare.isPlaying}")
+                    if (i == 9) bare.release()
+                }, i * 700L)
+            }
             "music_cant" -> { val f = folder("Music"); f.postDelayed({ f.demoTap("Night drive.mp3") }, 1200) }
             "home_music" -> { MadeUp.tunes(); home(a); MadeUp.sleeve(a) }
             // Saved from another app's share menu: where to, then saved.

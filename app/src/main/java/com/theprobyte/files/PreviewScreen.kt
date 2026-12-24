@@ -89,6 +89,8 @@ class PreviewScreen(host: MainActivity, list: List<Item>, start: Int, from: Rect
     // Photos are decoded here, the one showing first, then either side (declared before init, which loads the first).
     private val photoPool = Executors.newSingleThreadExecutor()
     private val loading = HashSet<Int>()
+    /** Counts changes to the list: a picture asked for before one belongs to another place now, and is dropped. */
+    private var lists = 0
     // ⋯: what else there is to do with the one showing (above init, which puts it in the dock).
     private val moreButton = RoundButton(context, Glyphs.G.MORE) { more() }.apply { contentDescription = "More" }
     private var menu: MenuPop? = null
@@ -239,6 +241,7 @@ class PreviewScreen(host: MainActivity, list: List<Item>, start: Int, from: Rect
         val pv = photos ?: return
         at = i
         loading.clear()
+        lists++
         pv.restart(items.size, i)
         rekey(item.path)
         said()
@@ -275,12 +278,16 @@ class PreviewScreen(host: MainActivity, list: List<Item>, start: Int, from: Rect
             box.addView(e, Ui.lp())
             field = e
         }
+        // The cursor starts at the first line on the screen, so nothing jumps.
+        val y = page.scroll.scrollY + (36 * d).toInt() - offsetIn(shown)
+        val at = shown.layout?.takeIf { page.scroll.scrollY > 0 && shown.text.length == t.length }?.let { l -> l.getLineStart(l.getLineForVertical(y.coerceAtLeast(0))) } ?: 0
         e.setText(t)
-        e.setSelection(0)
         e.visibility = View.VISIBLE
         shown.visibility = View.GONE
         work(true, "Changing the words")
         e.requestFocus()
+        // After it's focused: taking focus moves the cursor to the end.
+        e.setSelection(at.coerceIn(0, e.text.length))
         host.showKeyboard(e)
     }
 
@@ -424,6 +431,7 @@ class PreviewScreen(host: MainActivity, list: List<Item>, start: Int, from: Rect
         pv.keepOnly(i - 1..i + 1)
         loading.retainAll(i - 1..i + 1)
         val fresh = ArrayList<Int>()
+        val g = lists
         for (j in listOf(i, i + 1, i - 1)) {
             if (j !in items.indices || pv.has(j) || j in loading) continue
             loading.add(j)
@@ -434,15 +442,16 @@ class PreviewScreen(host: MainActivity, list: List<Item>, start: Int, from: Rect
             if (!pv.hasAny(j)) photoPool.execute {
                 if (abs(j - at) > 1) return@execute
                 val small = decode(f, (px / 5).coerceAtLeast(320))
-                main.post { if (abs(j - at) <= 1 && small != null && !pv.has(j)) pv.put(j, small, rough = true) }
+                main.post { if (g == lists && abs(j - at) <= 1 && small != null && !pv.has(j)) pv.put(j, small, rough = true) }
             }
         }
         for (j in fresh) {
             val f = items[j].file
             photoPool.execute {
-                if (abs(j - at) > 1) { main.post { loading.remove(j) }; return@execute }
+                if (abs(j - at) > 1) { main.post { if (g == lists) loading.remove(j) }; return@execute }
                 val dr = decode(f, px)
                 main.post {
+                    if (g != lists) return@post
                     loading.remove(j)
                     if (abs(j - at) <= 1) pv.put(j, dr)
                 }

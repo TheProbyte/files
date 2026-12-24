@@ -529,7 +529,8 @@ open class MainActivity : Activity() {
     private fun playingAsked(i: Intent?) {
         if (i?.action != PLAYING) return
         setIntent(Intent(Intent.ACTION_MAIN))
-        if (Music.now != null && Access.granted() && top() !is MusicScreen) push(MusicScreen(this, null))
+        if (Music.now == null || !Access.granted()) return
+        if (has { it is MusicScreen }) popTo { it is MusicScreen } else push(MusicScreen(this, null))
     }
 
     /** [s] over whatever screen is on top. */
