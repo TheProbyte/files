@@ -87,7 +87,7 @@ object Jobs {
         val p = CrateApp.prefs(ctx)
         val dirs = p.partsIn
         pool.execute {
-            val cut = dirs.filter { d -> Moves.sweep(File(d)) > 0 }
+            val cut = dirs.filter { d -> Moves.sweep(File(d.removeSuffix(DEEP)), deep = d.endsWith(DEEP)) > 0 }.map { it.removeSuffix(DEEP) }
             try { Trash.sweep() } catch (e: Exception) {}
             // A copy cut short (the phone turned off) is said once, so nobody counts on it being there.
             if (cut.isNotEmpty()) main.post {
@@ -97,6 +97,9 @@ object Jobs {
         }
         p.partsIn = emptyList()
     }
+
+    /** At the end of a folder remembered in `prefs.partsIn`: files were going into folders inside it too. */
+    private const val DEEP = "//deep"
 
     private var untold: String? = null
 
@@ -204,7 +207,7 @@ object Jobs {
         withProgress(a, say(files, move, false), into, { Moves.bytesOf(files) }, { step ->
             try { Moves.run(files, into, move, clash, aside, step) }
             catch (e: Moves.Partly) { failed = whyNot(e.cause, into); e.done }
-        }) { r, wrong ->
+        }, deep = clash != Moves.Clash.KEEP) { r, wrong ->
             val w = seen(a)
             val made = r?.made ?: emptyList()
             val back = { undo(a, made, move, replaced, after) }
@@ -249,10 +252,11 @@ object Jobs {
      * result, or what went wrong. After a second it also has a line in the shade, so leaving Crate doesn't end it.
      */
     fun <T> withProgress(a: MainActivity, words: String, into: File?, total: () -> Long,
-                         work: ((Long) -> Boolean) -> T, on: java.util.concurrent.Executor = pool, done: (T?, String?) -> Unit) {
+                         work: ((Long) -> Boolean) -> T, on: java.util.concurrent.Executor = pool, deep: Boolean = false, done: (T?, String?) -> Unit) {
         val app = a.applicationContext
         val prefs = CrateApp.prefs(app)
-        if (into != null) prefs.partsIn = (prefs.partsIn + into.path).distinct()
+        val parts = into?.let { it.path + if (deep) DEEP else "" }
+        if (parts != null) prefs.partsIn = (prefs.partsIn + parts).distinct()
         running++
         val g = Going(words)
         going.add(g)
@@ -291,9 +295,29 @@ object Jobs {
                 running--
                 going.remove(g)
                 if (running == 0) CopyService.stop(app)
-                if (into != null) prefs.partsIn = prefs.partsIn - into.path
+                if (parts != null) prefs.partsIn = prefs.partsIn - parts
                 done(r, wrong)
             }
+        }
+    }
+
+    /** Copies what's new in [from] into [drive]'s backup folder; an older copy of a changed file goes to that drive's trash. */
+    fun backup(a: MainActivity, drive: Folders.Drive, from: List<File>) {
+        val into = File(drive.dir, Backup.DIR)
+        var plan: Backup.Plan? = null
+        withProgress(a, "Backing up", drive.dir, { Backup.plan(from, Folders.root, into).also { plan = it }.bytes }, { step ->
+            Backup.run(plan ?: Backup.plan(from, Folders.root, into), { f -> Trash.put(listOf(f)).first()?.let { e -> { Trash.putBack(e); Unit } } }, step)
+        }, deep = true) { r, wrong ->
+            val w = seen(a)
+            val n = r?.copied ?: 0
+            val what = if (n == 1) "1 file" else "$n files"
+            val why = r?.wrong?.let { whyNot(it, drive.dir) } ?: wrong
+            if (why == null) CrateApp.prefs(a).backedUpNow(drive.dir.name)
+            val words = when { why == null -> "$what backed up to ${drive.name}"; n > 0 -> "$why ($what backed up)"; else -> why }
+            if (n > 0) w.undo.show(words, "Show", forMs = 6000L) { w.showIn(drive.dir, into.path) } else w.undo.note(words, 4000L)
+            Buzz.buzz(w.window.decorView, if (why == null) Buzz.Kind.CONFIRM else Buzz.Kind.REJECT)
+            done(w, words)
+            (w.top() as? FolderScreen)?.reload()
         }
     }
 

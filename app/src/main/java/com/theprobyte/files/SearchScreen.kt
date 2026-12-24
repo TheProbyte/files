@@ -13,13 +13,13 @@ import java.io.File
 import java.util.concurrent.Executors
 
 /**
- * Search, grown out of a search circle: everywhere on the phone from home, or in one folder (and the
+ * Search, grown out of a search circle: everywhere (the phone and any drive, [all]) from home, or in one folder (and the
  * folders in it), or among one kind. The field sits low in the dock, by the thumb and the keyboard; what
  * it finds is above, best first. Before anything is typed it shows what changed lately. Tap to open (a
  * folder grows out of its line), hold for Open with, Share and the folder it's in.
  */
 @SuppressLint("ViewConstructor")
-class SearchScreen(host: MainActivity, val within: File, val kind: Kind?, from: RectF?) :
+class SearchScreen(host: MainActivity, val within: File, val kind: Kind?, from: RectF?, private val all: Boolean = false) :
     GrowScreen(host, keyFor(within, kind), from), Opener {
     private val prefs = CrateApp.prefs(context)
     private val where = Ui.text(context, "", 13f, Fonts.body, Retro.DIM).apply { isSingleLine = true; ellipsize = android.text.TextUtils.TruncateAt.START }
@@ -63,7 +63,8 @@ class SearchScreen(host: MainActivity, val within: File, val kind: Kind?, from: 
         col.addView(empty, Ui.lp(top = (40 * d).toInt(), bottom = (40 * d).toInt()))
         col.addView(list, Ui.lp())
         where.text = when {
-            kind != null -> "Every one on the phone"
+            kind != null -> "Every one on ${Folders.everywhere}"
+            all -> "Everywhere on ${Folders.everywhere}"
             within == Folders.root -> "Everywhere on the phone"
             Folders.driveAt(within) != null -> "Everywhere on ${Folders.nameOf(within)}"
             else -> "In ${Folders.nameOf(within)} and the folders in it"
@@ -120,7 +121,14 @@ class SearchScreen(host: MainActivity, val within: File, val kind: Kind?, from: 
         val me = this
         walkedAt = android.os.SystemClock.uptimeMillis()
         pool.execute {
-            val got = Names.walk(within, showHidden, Folders.rootOf(within) ?: Folders.root) { !me.isAttachedToWindow && me.shownFor != null }
+            val gone = { !me.isAttachedToWindow && me.shownFor != null }
+            // The phone first, so typing finds things there while a slow drive is still being read.
+            var got = Names.walk(within, showHidden, Folders.rootOf(within) ?: Folders.root, gone)
+            if (all && Folders.drives.isNotEmpty()) {
+                val ix = Names.Index(got)
+                post { names = ix; look() }
+                for (dr in Folders.drives) got = got + Names.walk(dr.dir, showHidden, dr.dir, gone)
+            }
             val ix = Names.Index(got)
             post { names = ix; look() }
         }
@@ -134,7 +142,7 @@ class SearchScreen(host: MainActivity, val within: File, val kind: Kind?, from: 
     private fun lately() {
         val snap = Library.last
         val root = within.path + "/"
-        val recent = snap?.recent?.filter { (kind == null || it.kind == kind) && it.path.startsWith(root) }?.take(24).orEmpty()
+        val recent = snap?.recent?.filter { (kind == null || it.kind == kind) && (all || kind != null || it.path.startsWith(root)) }?.take(24).orEmpty()
         shownFor = ""
         meta.text = if (recent.isEmpty()) "Type a name, or part of one" else "Changed lately"
         show(recent, if (recent.isEmpty()) "Type a name, or part of one, and it's found as you go" else null)
@@ -144,7 +152,7 @@ class SearchScreen(host: MainActivity, val within: File, val kind: Kind?, from: 
         val q = field.text.toString()
         if (Search.words(q).isEmpty()) { if (shownFor != "") lately(); return }
         val all = names
-        if (all == null) { meta.text = "Looking through the phone…"; return }
+        if (all == null) { meta.text = "Looking through ${if (this.all) Folders.everywhere else Folders.nameOf(Folders.rootOf(within) ?: within).let { if (it == "Phone") "the phone" else it }}…"; return }
         val g = ++gen
         pool.execute {
             // Typing on, a search already overtaken by a newer one stops where it is.

@@ -214,10 +214,10 @@ object Moves {
         to.setLastModified(src.lastModified())
     }
 
-    /** Parts left by a copy that was stopped when the phone turned off: taken away. */
-    /** Clears half-made parts in [dir]; how many there were. */
-    fun sweep(dir: File): Int {
+    /** Clears parts a cut-short copy left in [dir] (and, with [deep], in the folders in it); how many there were. */
+    fun sweep(dir: File, deep: Boolean = false): Int {
         var n = 0
+        if (deep) dir.listFiles()?.forEach { if (it.isDirectory && !it.name.startsWith(PART) && it.name != "Android") n += sweep(it, true) }
         dir.listFiles()?.forEach { if (it.name.startsWith(PART)) { it.deleteRecursively(); n++ } }
         return n
     }

@@ -102,7 +102,7 @@ object Folders {
     val root: File get() = Environment.getExternalStorageDirectory()
 
     /** An SD card or USB drive plugged in, as Android names it ("SD card", "SanDisk USB drive"). */
-    class Drive(val dir: File, val name: String, val usb: Boolean)
+    class Drive(val dir: File, val name: String, val usb: Boolean, /** What Android's index calls it, if it keeps one of it. */ val volume: String? = null)
 
     /** The drives plugged in now (All files access reaches them as plain folders, as it does the phone's). */
     @Volatile var drives: List<Drive> = emptyList()
@@ -114,12 +114,15 @@ object Folders {
         val now = sm.storageVolumes.filter { !it.isPrimary && it.state == Environment.MEDIA_MOUNTED }.mapNotNull { v ->
             val dir = v.directory ?: return@mapNotNull null
             val name = v.getDescription(ctx).ifBlank { "Drive" }
-            Drive(dir, name, name.contains("USB", ignoreCase = true))
+            Drive(dir, name, name.contains("USB", ignoreCase = true), v.mediaStoreVolumeName)
         }
         val changed = now.map { it.dir.path } != drives.map { it.dir.path }
         drives = now
         return changed
     }
+
+    /** Where home's kinds, Recent and search look, in words: "the phone", "the phone and SD card". */
+    val everywhere: String get() = when (drives.size) { 0 -> "the phone"; 1 -> "the phone and ${drives[0].name}"; else -> "the phone and ${drives.size} drives" }
 
     /** The phone's storage, then every drive. */
     val roots: List<File> get() = listOf(root) + drives.map { it.dir }

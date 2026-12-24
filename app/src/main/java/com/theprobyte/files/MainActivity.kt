@@ -325,6 +325,8 @@ open class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         Jobs.came(this)
+        // More found on a drive a moment later: home's counts, or the kind's (or Recent's) page showing, catch up.
+        Library.found = { when (val t = top()) { is HomeScreen -> t.found(); is FolderScreen -> if (t.everywhere) t.reload() } }
         resumed()
     }
 

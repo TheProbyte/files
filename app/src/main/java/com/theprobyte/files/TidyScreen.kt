@@ -134,7 +134,7 @@ class TidyScreen(host: MainActivity, from: RectF?) : GrowScreen(host, KEY, from)
 
     private fun lookIn(s: Library.Snapshot) {
         if (pool.isShutdown) return
-        val files = s.shelves.values.flatMap { it.items }
+        val files = Kind.entries.flatMap { s.phone(it).items }
         val apps = PhoneApps(context)
         val prefs = CrateApp.prefs(context)
         val wanted = prefs.wanted

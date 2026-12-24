@@ -184,7 +184,7 @@ class HomeScreen(host: MainActivity) : Screen(host), Opener {
 
     // A drive plugged in or taken out while home shows: its chip comes or goes.
     private val volumes = object : android.os.storage.StorageManager.StorageVolumeCallback() {
-        override fun onStateChanged(v: android.os.storage.StorageVolume) { post { if (Folders.findDrives(context)) pins() } }
+        override fun onStateChanged(v: android.os.storage.StorageVolume) { post { if (Folders.findDrives(context)) { pins(); found() } } }
     }
     private val driveChanged: () -> Unit = { pins() }
     override fun onAttachedToWindow() {
@@ -198,6 +198,9 @@ class HomeScreen(host: MainActivity) : Screen(host), Opener {
         super.onDetachedFromWindow()
     }
 
+    /** The kinds and Recent read again (a drive came, went, or was looked through). */
+    fun found() = Library.refresh(context) { if (isAttachedToWindow) show(it) }
+
     private fun refresh() {
         val r = Room.now()
         sub.text = "${Sizes.words(r.free)} free of ${Sizes.words(r.total)}"
@@ -208,7 +211,7 @@ class HomeScreen(host: MainActivity) : Screen(host), Opener {
         // Drives are looked for away from the main thread; the chips change once they're known.
         val app = context.applicationContext
         pins()
-        Jobs.read({ Folders.findDrives(app) }) { changed -> if (changed) pins() }
+        Jobs.read({ Folders.findDrives(app) }) { changed -> if (changed) { pins(); found() } }
         Jobs.read({ Trash.list().size }) { n -> trashTile.set(n) }
         Library.refresh(context) { if (isAttachedToWindow) show(it) }
         Folders.list(downloads, false, Order.NEWEST) { l ->
@@ -279,6 +282,8 @@ class HomeScreen(host: MainActivity) : Screen(host), Opener {
                 pinRow.addView(c, LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP).apply { rightMargin = (8 * d).toInt() })
             }
         }
+        // How much room each drive has left, on its chip.
+        for (dr in drives) Jobs.read({ dr.dir.usableSpace }) { free -> if (free > 0L) (pinChips[dr.dir.path] as? Chip)?.words = "${dr.name} · ${Sizes.words(free)} free" }
         // In capitals, as every heading on home is.
         pinLabel.text = when {
             drives.isEmpty() && cloud.isNotEmpty() -> if (pinned.isEmpty()) "Drive" else "Drive and pinned"
@@ -309,7 +314,7 @@ class HomeScreen(host: MainActivity) : Screen(host), Opener {
     /** Tidy up, grown out of the menu button. */
     private fun openTidy(): Unit = host.push(TidyScreen(host, Ui.rectIn(menuButton, this)))
 
-    private fun openSearch(): Unit = host.push(SearchScreen(host, Folders.root, null, Ui.rectIn(searchButton, this)))
+    private fun openSearch(): Unit = host.push(SearchScreen(host, Folders.root, null, Ui.rectIn(searchButton, this), all = true))
 
     private fun openTrash(): Unit = host.push(TrashScreen(host, Ui.rectIn(trashTile, this)))
 

@@ -21,7 +21,7 @@ import java.io.File
 class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val kind: Kind? = null, val recent: Boolean = false) :
     GrowScreen(host, when { recent -> HomeScreen.RECENT; kind != null -> HomeScreen.KIND + kind.name; else -> dir.path }, from), Opener {
     /** Files from all over the phone (a kind, or what's recent), not one folder's. */
-    private val everywhere = kind != null || recent
+    val everywhere = kind != null || recent
     private val prefs = CrateApp.prefs(context)
     private val trail = Ui.text(context, "", 13f, Fonts.body, Retro.DIM).apply { isSingleLine = true; ellipsize = android.text.TextUtils.TruncateAt.START }
     private val title = Ui.title(context, if (recent) "Recent" else kind?.all ?: Folders.nameOf(dir), 34f).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.MIDDLE }
@@ -64,6 +64,8 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
     /** Photos and videos (all of them, from home) open as a grid until you say otherwise here. */
     private var gridHere = if (kind == Kind.PHOTO || kind == Kind.VIDEO) true else prefs.grid
 
+    private val driveCard = if (kind == null && !recent) Folders.driveAt(dir)?.let { DriveCard(host, it) } else null
+
     init {
         val col = page.content
         col.setPadding((10 * d).toInt(), (22 * d).toInt(), (10 * d).toInt(), (12 * d).toInt())
@@ -73,6 +75,8 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
         head.addView(title, Ui.lp(top = (2 * d).toInt()))
         head.addView(meta, Ui.lp(top = (4 * d).toInt()))
         col.addView(head, Ui.lp())
+        // A drive's own page: how full it is, backing up to it, and taking it out.
+        driveCard?.let { col.addView(it, Ui.lp(bottom = (14 * d).toInt()).apply { leftMargin = (4 * d).toInt(); rightMargin = (4 * d).toInt() }) }
         empty.gravity = Gravity.CENTER_HORIZONTAL
         empty.addView(emptyMark, Ui.lp())
         emptyMark.setOnClickListener { if (emptyMark.asks && !picking) { Buzz.buzz(it, Buzz.Kind.TICK); newFolder() } }
@@ -82,7 +86,7 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
         col.addView(empty, Ui.lp(top = (40 * d).toInt(), bottom = (40 * d).toInt()))
         col.addView(list, Ui.lp())
         val parents = Folders.trail(dir).dropLast(1)
-        trail.text = if (recent) "The last 30 days, everywhere on the phone" else if (kind != null) "Everywhere on the phone" else parents.joinToString("  ›  ") { Folders.nameOf(it) }
+        trail.text = if (recent) "The last 30 days, everywhere on ${Folders.everywhere}" else if (kind != null) "Everywhere on ${Folders.everywhere}" else parents.joinToString("  ›  ") { Folders.nameOf(it) }
         trail.visibility = if (parents.isEmpty() && !everywhere) View.GONE else View.VISIBLE
 
         val row = normalRow
@@ -127,7 +131,7 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
     private var looks = 0
 
     /** Reads the folder again (after something changed in it from elsewhere). */
-    fun reload() = load(cascade = false)
+    fun reload() { driveCard?.refresh(); load(cascade = false) }
 
     /** Whether this is [f]'s own page (a kind's page or Recent isn't the folder it looks from). */
     fun isFolder(f: File) = !everywhere && dir.path == f.path
@@ -200,7 +204,7 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
                     !l.ok -> "Android keeps this folder to itself"
                     l.hidden > 0 -> "Only hidden files in here"
                     recent -> "Nothing new in the last 30 days"
-                    kind != null -> "None on the phone"
+                    kind != null -> "None on ${Folders.everywhere}"
                     else -> "Nothing in here yet"
                 }
                 emptyMark.glyph = if (recent) Glyphs.G.CLOCK else kind?.glyph ?: Glyphs.G.FOLDER
@@ -212,7 +216,7 @@ class FolderScreen(host: MainActivity, val dir: File, from: RectF? = null, val k
         }
     }
 
-    override fun shownAgain() { list.dates = prefs.dates || recent; load(cascade = false); dock() }
+    override fun shownAgain() { driveCard?.refresh(); list.dates = prefs.dates || recent; load(cascade = false); dock() }
 
     /** What was asked for once the folder's open: a file to pick (held on home), one to land on. */
     private fun pending() {

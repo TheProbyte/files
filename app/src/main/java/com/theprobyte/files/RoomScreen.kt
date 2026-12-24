@@ -78,7 +78,7 @@ class RoomScreen(host: MainActivity, from: RectF?) : GrowScreen(host, KEY, from)
     private fun showRoom(s: Library.Snapshot, first: Boolean) {
         val room = Room.now()
         meta.text = "${Sizes.words(room.used)} used · ${Sizes.words(room.free)} free of ${Sizes.words(room.total)}"
-        val mine = ORDER.sumOf { s.shelf(it).bytes }
+        val mine = ORDER.sumOf { s.phone(it).bytes }
         val rest = (room.used - mine).coerceAtLeast(0L)
         val fill = Fill.of(s, room)
         bar.set(ORDER.mapIndexed { i, k -> RoomBar.Part(fill.parts[i], k.color) } +
@@ -89,8 +89,8 @@ class RoomScreen(host: MainActivity, from: RectF?) : GrowScreen(host, KEY, from)
         kinds.removeAllViews()
         kindRows.clear()
         appsRow = null
-        for (k in ORDER.sortedByDescending { s.shelf(it).bytes }) {
-            val sh = s.shelf(k)
+        for (k in ORDER.sortedByDescending { s.phone(it).bytes }) {
+            val sh = s.phone(k)
             if (sh.count == 0) continue
             val v = kindRow(k.color, k.many, "${sh.count}", Sizes.words(sh.bytes)) { v -> openKind(k, v) }
             kindRows[k] = v
@@ -105,7 +105,7 @@ class RoomScreen(host: MainActivity, from: RectF?) : GrowScreen(host, KEY, from)
         if (first) Motion.enter((0 until kinds.childCount).map { kinds.getChildAt(it) }, step = 40L)
 
         // The biggest files anywhere on the phone, worked out away from the main thread.
-        val all = s.shelves.values.flatMap { it.items }
+        val all = Kind.entries.flatMap { s.phone(it).items }
         Thread {
             val big = all.sortedByDescending { it.size }.take(20)
             post {
@@ -199,7 +199,7 @@ class Fill(val parts: FloatArray) {
             val total = room.total.coerceAtLeast(1L).toFloat()
             val parts = FloatArray(SIZE)
             var mine = 0L
-            for ((i, k) in KINDS.withIndex()) { val b = s.shelf(k).bytes; mine += b; parts[i] = b / total }
+            for ((i, k) in KINDS.withIndex()) { val b = s.phone(k).bytes; mine += b; parts[i] = b / total }
             parts[SIZE - 1] = (room.used - mine).coerceAtLeast(0L) / total
             if (demoFull) parts[SIZE - 1] += (0.95f - Fill(parts).used).coerceAtLeast(0f)
             return Fill(parts)

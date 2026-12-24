@@ -122,8 +122,19 @@ copy_shade() {
   shot copy_stop 4
 }
 
+# An SD card plugged in (the emulator's virtual one).
+plug_in() {
+  "$A" shell sm set-virtual-disk true || true
+  sleep 8
+  disk=$("$A" shell sm list-disks | tr -d '\r' | head -1)
+  echo "disk: $disk"
+  if [ -n "$disk" ]; then "$A" shell sm partition "$disk" public || true; sleep 10; fi
+  "$A" shell sm list-volumes all || true
+}
+
 # Only the screens asked for (SHOTS="home menu"), each given the longest wait any needs.
 if [ -n "${SHOTS:-}" ]; then
+  case " $SHOTS" in *" drive"*|*" back"*) plug_in ;; esac
   for s in $SHOTS; do case "$s" in tour|tour_trace) tour "$s" ;; view_downloads) view_downloads ;; copy_shade) copy_shade ;; *) shot "$s" 6 ;; esac; done
   crashes
   exit 0
@@ -155,13 +166,8 @@ sleep 2
 timeout 30 "$A" exec-out screencap -p > "$OUT/home_low.png"
 echo "shot home_low"
 # An SD card plugged in (the emulator's virtual one): its chip on home, and its folder.
-"$A" shell sm set-virtual-disk true || true
-sleep 8
-disk=$("$A" shell sm list-disks | tr -d '\r' | head -1)
-echo "disk: $disk"
-if [ -n "$disk" ]; then "$A" shell sm partition "$disk" public || true; sleep 10; fi
-"$A" shell sm list-volumes all || true
-for s in drive_home drive; do shot "$s" 6; done
+plug_in
+for s in drive_home drive drive_place drive_photos backup backed_up; do shot "$s" 6; done
 # The person's own phone: a bigger screen at a bigger size, words a little bigger (saved as big_*).
 "$A" shell wm size 1344x2992 || true
 "$A" shell wm density 480 || true

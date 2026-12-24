@@ -158,6 +158,18 @@ object DebugHooks {
             "gdrive_menu" -> { home(a); val s = DriveScreen(a, from = null); a.push(s, slide = false); s.whenLoaded({ s.postDelayed({ s.demoHold("Lease.pdf") }, 500) }) }
             "gdrive_carry" -> { val f = folder("Download"); f.postDelayed({ f.demoToDrive("Holiday photos.zip", "pixel-factory-image.zip") }, 900) }
             "drive_home" -> { Folders.findDrives(a); Folders.drives.firstOrNull()?.let { MadeUp.onDrive(it.dir) }; home(a) }
+            // Backing up to it: the sheet, then done; and the phone's photos with the card's among them.
+            "backup", "backed_up" -> {
+                Folders.findDrives(a)
+                Folders.drives.firstOrNull()?.let { dr ->
+                    MadeUp.onDrive(dr.dir)
+                    home(a)
+                    val f = FolderScreen(a, dr.dir); a.push(f, slide = false)
+                    f.postDelayed({ if (shot == "backup") a.showSheet(BackupSheet(a, dr)) else Jobs.backup(a, dr, listOf(java.io.File(root, "DCIM"), java.io.File(root, "Pictures"))) }, 900)
+                }
+            }
+            "drive_place" -> { Folders.findDrives(a); val f = folder("Download"); f.postDelayed({ f.demoPlace(true, null, "Concert tickets.pdf") }, 900) }
+            "drive_photos" -> { Folders.findDrives(a); home(a); a.push(FolderScreen(a, root, kind = Kind.PHOTO), slide = false) }
             "drive" -> {
                 Folders.findDrives(a)
                 val dr = Folders.drives.firstOrNull()

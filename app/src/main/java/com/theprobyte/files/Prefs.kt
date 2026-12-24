@@ -99,6 +99,15 @@ class Prefs(ctx: Context) {
         get() = (sp.getString("places", "") ?: "").split('\n').filter { it.isNotEmpty() }
         set(v) = sp.edit().putString("places", v.joinToString("\n")).apply()
 
+    /** Folders the Back up sheet copies to a card (the camera's to start with). */
+    var backups: List<String>
+        get() = (sp.getString("backups", null) ?: java.io.File(Folders.root, "DCIM").path).split('\n').filter { it.isNotEmpty() }
+        set(v) = sp.edit().putString("backups", v.joinToString("\n")).apply()
+
+    /** When the phone was last backed up to a drive (told apart by the folder Android gives it), or 0. */
+    fun backedUp(drive: String): Long = sp.getLong("backedUp/$drive", 0L)
+    fun backedUpNow(drive: String) = sp.edit().putLong("backedUp/$drive", System.currentTimeMillis()).apply()
+
     /** Whether Crate has asked to show long copies in the shade (once, before the first long one). */
     var askedNotify: Boolean
         get() = bool("askedNotify", false)
