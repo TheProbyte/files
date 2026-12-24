@@ -142,4 +142,96 @@ class MovesTest {
         assertTrue(done.made.isEmpty())
         assertTrue(inner.list()!!.isEmpty())
     }
+
+    @Test fun aTakenNameIsReplacedSkippedOrKeptBeside() {
+        val a = tmp.newFolder("a")
+        val b = tmp.newFolder("b")
+        val bin = tmp.newFolder("bin")
+        val aside = { f: File -> val t = File(bin, f.name + "-" + System.nanoTime()); if (f.renameTo(t)) ({ t.renameTo(f); Unit }) else null }
+        fun lay() { file(a, "Lease.pdf", 200); file(a, "new.txt", 10); file(b, "Lease.pdf", 100) }
+        lay()
+        val both = listOf(File(a, "Lease.pdf"), File(a, "new.txt"))
+        assertEquals(listOf("Lease.pdf"), Moves.clashes(both, b).map { it.name })
+        // Left out.
+        val skip = Moves.run(both, b, move = false, clash = Moves.Clash.SKIP) { true }
+        assertEquals("1 skipped", skip.why())
+        assertEquals(100L, File(b, "Lease.pdf").length())
+        // Replaced: the old one set aside, whole, and only once the copy was.
+        val rep = Moves.run(listOf(both[0]), b, move = false, clash = Moves.Clash.REPLACE, aside = aside) { true }
+        assertEquals(File(b, "Lease.pdf"), rep.made.single().second)
+        assertEquals(200L, File(b, "Lease.pdf").length())
+        assertEquals(100L, bin.listFiles()!!.single().length())
+        // Replaced by a move.
+        file(b, "Lease.pdf", 100)
+        Moves.run(listOf(both[0]), b, move = true, clash = Moves.Clash.REPLACE, aside = aside) { true }
+        assertEquals(200L, File(b, "Lease.pdf").length())
+        assertFalse(both[0].exists())
+        // The trash wouldn't take it: both are kept.
+        lay()
+        Moves.run(listOf(both[0]), b, move = false, clash = Moves.Clash.REPLACE, aside = { null }) { true }
+        assertEquals(100L, File(b, "Lease.pdf").length())
+        assertEquals(200L, File(b, "Lease (2).pdf").length())
+    }
+
+    @Test fun stoppedWhileReplacingTheOldOneIsStillThere() {
+        val a = tmp.newFolder("a")
+        val b = tmp.newFolder("b")
+        file(a, "big.bin", 2_000_000); file(b, "big.bin", 50)
+        var set = 0
+        try {
+            Moves.run(listOf(File(a, "big.bin")), b, move = false, clash = Moves.Clash.REPLACE, aside = { f -> set++; val t = File(f.path + ".old"); f.renameTo(t); { t.renameTo(f); Unit } }) { false }
+            fail("It should have stopped")
+        } catch (e: Moves.Partly) { assertTrue(e.cause is Moves.Stopped) }
+        assertEquals(50L, File(b, "big.bin").length())
+        assertEquals(listOf("big.bin"), b.list()!!.toList())
+    }
+
+    @Test fun whatClashesAndWhatDoesnt() {
+        val d = tmp.newFolder()
+        val box = File(d, "Box").also { it.mkdirs() }
+        val inner = File(box, "Box").also { it.mkdirs() }
+        val f = file(box, "a.txt")
+        // Itself, or the folder it's inside, is never replaced by it.
+        assertTrue(Moves.clashes(listOf(f), box).isEmpty())
+        assertTrue(Moves.clashes(listOf(inner), d).isEmpty())
+        // Two of the same name from different folders: both are kept, whatever was chosen.
+        val other = file(File(d, "Other"), "a.txt")
+        val to = File(d, "Empty").also { it.mkdirs() }
+        assertTrue(Moves.clashes(listOf(f, other), to).isEmpty())
+        Moves.run(listOf(f, other), to, move = false, clash = Moves.Clash.REPLACE, aside = { fail("Nothing to replace"); null }) { true }
+        assertEquals(setOf("a.txt", "a (2).txt"), to.list()!!.toSet())
+    }
+
+    @Test fun timeLeftInWords() {
+        assertEquals(null, Moves.Pace.words(3))
+        assertEquals("10 s left", Moves.Pace.words(6))
+        assertEquals("40 s left", Moves.Pace.words(33))
+        assertEquals("1 min left", Moves.Pace.words(58))
+        assertEquals("2 min left", Moves.Pace.words(110))
+        assertEquals("2 h left", Moves.Pace.words(6400))
+        val p = Moves.Pace(10_000_000L, 0L)
+        var said: String? = null
+        for (t in 1..40) said = p.left(t * 100_000L, t * 100L)
+        // 1 MB a second, 6 MB to go.
+        assertEquals("10 s left", said)
+    }
+
+    @Test fun aFolderMeetingAFolderIsPutTogetherWithIt() {
+        val card = tmp.newFolder("card")
+        val phone = tmp.newFolder("phone")
+        fun lay() { file(card, "DCIM/Camera/a.jpg", 200); file(card, "DCIM/Camera/b.jpg", 20); file(phone, "DCIM/Camera/a.jpg", 100); file(phone, "DCIM/mine.jpg", 5) }
+        lay()
+        val skip = Moves.run(listOf(File(card, "DCIM")), phone, move = false, clash = Moves.Clash.SKIP) { true }
+        assertEquals(1, skip.left)
+        assertEquals(listOf(File(phone, "DCIM/Camera/b.jpg")), skip.made.map { it.second })
+        assertEquals(100L, File(phone, "DCIM/Camera/a.jpg").length())
+        // Replaced by a move: only the file of the same name goes, and the emptied folders on the card.
+        File(phone, "DCIM/Camera/b.jpg").delete()
+        val set = ArrayList<String>()
+        Moves.run(listOf(File(card, "DCIM")), phone, move = true, clash = Moves.Clash.REPLACE, aside = { f -> set.add(f.name); f.delete(); {} }) { true }
+        assertEquals(listOf("a.jpg"), set)
+        assertEquals(200L, File(phone, "DCIM/Camera/a.jpg").length())
+        assertTrue(File(phone, "DCIM/mine.jpg").exists())
+        assertFalse(File(card, "DCIM").exists())
+    }
 }

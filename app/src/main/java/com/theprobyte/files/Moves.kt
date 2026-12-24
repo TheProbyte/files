@@ -17,15 +17,22 @@ object Moves {
 
     class Stopped : IOException("Stopped")
 
+    /**
+     * What to do with something whose name is taken where it's going: both kept (it gets a number), the one there
+     * replaced, or left out. (Folders meeting folders are put together for the last two.)
+     */
+    enum class Clash { KEEP, REPLACE, SKIP }
+
     /** What a job did, so it can be undone: each thing made (or moved) and where it came from. */
-    class Done(val made: List<Pair<File, File>>, val gone: Int = 0, val intoItself: Int = 0, val alreadyThere: Int = 0) {
-        val skipped get() = gone + intoItself + alreadyThere
+    class Done(val made: List<Pair<File, File>>, val gone: Int = 0, val intoItself: Int = 0, val alreadyThere: Int = 0, val left: Int = 0) {
+        val skipped get() = gone + intoItself + alreadyThere + left
 
         /** Why some were left out, in a few words ("1 can't go into itself"), or null. */
         fun why(): String? = listOfNotNull(
             intoItself.takeIf { it > 0 }?.let { "$it can't go into itself" },
             alreadyThere.takeIf { it > 0 }?.let { "$it already there" },
             gone.takeIf { it > 0 }?.let { if (it == 1) "1 was gone" else "$it were gone" },
+            left.takeIf { it > 0 }?.let { "$it skipped" },
         ).joinToString(" · ").ifEmpty { null }
     }
 
@@ -60,41 +67,87 @@ object Moves {
     fun bytesOf(files: List<File>): Long = files.sumOf { f -> if (f.isDirectory) f.walkTopDown().filter { it.isFile }.sumOf { it.length() } else f.length() }
 
     /**
-     * Copies (or, with [move], moves) each of [sources] into [into], under a free name. [step] hears every
+     * Which of [sources] would meet something of the same name in [into] that isn't themselves (nor holds
+     * them: a folder can't be replaced by something inside it).
+     */
+    fun clashes(sources: List<File>, into: File): List<File> {
+        return sources.filter { src ->
+            val dest = File(into, src.name)
+            dest.exists() && !within(src, dest) && !(src.isDirectory && within(into, src))
+        }
+    }
+
+    /**
+     * Copies (or, with [move], moves) each of [sources] into [into]. A name already taken there goes as
+     * [clash] says: a number added, the one there set aside first ([aside]: into the trash; it gives back how
+     * to undo that, or null if it couldn't, and then both are kept), or left out; with those last two, a folder
+     * meeting a folder is put together with it, name by name. [step] hears every
      * chunk's bytes and returns false to stop: then whatever was part way is taken away, and what was
      * finished so far stays (and is in what's thrown, for undoing).
      */
-    fun run(sources: List<File>, into: File, move: Boolean, step: (Long) -> Boolean): Done {
+    fun run(sources: List<File>, into: File, move: Boolean, clash: Clash = Clash.KEEP, aside: (File) -> (() -> Unit)? = { null },
+            step: (Long) -> Boolean): Done {
         val made = ArrayList<Pair<File, File>>()
         var gone = 0
         var intoItself = 0
         var already = 0
-        fun done() = Done(made, gone, intoItself, already)
-        for (src in sources) {
-            if (!src.exists()) { gone++; continue }
-            if (src.isDirectory && within(into, src)) { intoItself++; continue }
-            // Moving something into the folder it's already in changes nothing.
-            if (move && src.parentFile?.canonicalPath == into.canonicalPath) { already++; continue }
-            val dest = File(into, freeName(into, src.name))
-            if (move && src.renameTo(dest)) {
+        var left = 0
+        fun done() = Done(made.toList(), gone, intoItself, already, left)
+        fun go(sources: List<File>, into: File) {
+            for (src in sources) {
+                if (!src.exists()) { gone++; continue }
+                if (src.isDirectory && within(into, src)) { intoItself++; continue }
+                // Moving something into the folder it's already in changes nothing.
+                if (move && src.parentFile?.canonicalPath == into.canonicalPath) { already++; continue }
+                val taken = File(into, src.name)
+                // (Two picked from different folders can share a name: what this job just put there is never replaced or skipped for.)
+                val meets = taken.exists() && !within(src, taken) && made.none { it.second.path.equals(taken.path, ignoreCase = true) }
+                if (meets && clash != Clash.KEEP && src.isDirectory && taken.isDirectory) {
+                    // A folder meeting a folder: what's in one goes into the other, and the names in it are looked at
+                    // the same way. Nothing already there goes, unless a file of the same name replaces it.
+                    go(src.listFiles()?.filter { !it.name.startsWith(PART) } ?: emptyList(), taken)
+                    // Only an empty folder can go.
+                    if (move) src.delete()
+                    continue
+                }
+                if (meets && clash == Clash.SKIP) { left++; continue }
+                var dest = File(into, freeName(into, src.name))
+                if (meets && clash == Clash.REPLACE) {
+                    // The one there goes to the trash just before this takes its place; a move that turns out to need
+                    // a whole copy (another drive) puts it back until the copy is whole.
+                    val back = aside(taken)
+                    if (back != null) {
+                        if (move && src.renameTo(taken)) {
+                            made.add(src to taken)
+                            if (!step(bytesOf(listOf(taken)))) throw Partly(done(), Stopped())
+                            continue
+                        }
+                        back()
+                        dest = taken
+                    }
+                }
+                if ((dest != taken || !meets) && move && src.renameTo(dest)) {
+                    made.add(src to dest)
+                    if (!step(bytesOf(listOf(dest)))) throw Partly(done(), Stopped())
+                    continue
+                }
+                var back: (() -> Unit)? = null
+                try {
+                    dest = copyWhole(src, dest, { if (dest == taken && meets) back = aside(taken); back != null }, step)
+                } catch (e: IOException) {
+                    // (Stopped is one of these too.)
+                    back?.invoke()
+                    throw Partly(done(), e)
+                }
+                if (move) {
+                    // The copy is whole: only now does the original go, and only what was copied (a photo the
+                    // camera saved into the folder meanwhile stays where it is).
+                    removeCopied(src, dest)
+                }
                 made.add(src to dest)
-                step(bytesOf(listOf(dest)))
-                continue
             }
-            try {
-                copyWhole(src, dest, step)
-            } catch (e: Stopped) {
-                throw Partly(done(), e)
-            } catch (e: IOException) {
-                throw Partly(done(), e)
-            }
-            if (move) {
-                // The copy is whole: only now does the original go, and only what was copied (a photo the
-                // camera saved into the folder meanwhile stays where it is).
-                removeCopied(src, dest)
-            }
-            made.add(src to dest)
         }
+        go(sources, into)
         return done()
     }
 
@@ -116,13 +169,18 @@ object Moves {
     /** Stopped or failed part way: [done] is what was finished before. */
     class Partly(val done: Done, cause: IOException) : IOException(cause.message, cause)
 
-    /** [src] (a file or a whole folder) to [dest], under a hidden name until it's all there. */
-    fun copyWhole(src: File, dest: File, step: (Long) -> Boolean) {
+    /**
+     * [src] (a file or a whole folder) to [dest], under a hidden name until it's all there; where it ended up.
+     * If something is there by then, [clear] may set it aside (true if it did); if not, this gets a free name.
+     */
+    fun copyWhole(src: File, dest: File, clear: () -> Boolean = { false }, step: (Long) -> Boolean): File {
         val dir = dest.parentFile ?: throw IOException("Nowhere to put it")
         val part = File(dir, PART + System.nanoTime().toString(36) + "-" + dest.name.take(80))
         try {
             if (src.isDirectory) copyTree(src, part, step) else copyFile(src, part, step)
-            if (dest.exists() || !part.renameTo(dest)) throw IOException("Couldn't put it in place")
+            val at = if (dest.exists() && !clear()) File(dir, freeName(dir, dest.name)) else dest
+            if (at.exists() || !part.renameTo(at)) throw IOException("Couldn't put it in place")
+            return at
         } catch (e: IOException) {
             part.deleteRecursively()
             throw e
@@ -206,5 +264,37 @@ object Moves {
         }
         for (j in files.indices) if (!mid[j].renameTo(to[j])) mid[j].renameTo(files[j])
         return null
+    }
+
+    // ---- How long it'll take ----
+
+    /** How fast a copy is going, for "2 min left": steadied over the last few seconds, and quiet until it's sure. */
+    class Pace(private val total: Long, private val from: Long) {
+        private var speed = 0.0
+        private var lastAt = from
+        private var lastSent = 0L
+
+        /** [sent] of the bytes by [now] (ms): the time left in words, or null while it's early or nearly done. */
+        fun left(sent: Long, now: Long): String? {
+            val dt = now - lastAt
+            if (dt >= 500L) {
+                val v = (sent - lastSent) * 1000.0 / dt
+                speed = if (speed == 0.0) v else speed * 0.8 + v * 0.2
+                lastAt = now
+                lastSent = sent
+            }
+            if (now - from < 3000L || speed < 1.0) return null
+            return words(((total - sent) / speed).toLong())
+        }
+
+        companion object {
+            /** "2 min left", "40 s left"; nothing under 5 s. */
+            fun words(s: Long): String? = when {
+                s < 5 -> null
+                s < 55 -> "${(s + 9) / 10 * 10} s left"
+                s < 3570 -> "${((s + 30) / 60).coerceAtLeast(1)} min left"
+                else -> { val h = (s + 1800) / 3600; "$h h left" }
+            }
+        }
     }
 }
