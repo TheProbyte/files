@@ -425,7 +425,7 @@ class SettingsPageScreen(host: MainActivity, private val which: SettingsPage, pr
             SettingsUi.link(context, "Every version", "On GitHub, with what changed") { host.launchOutside(Intent(Intent.ACTION_VIEW, Uri.parse(Updater.PAGE))) },
         )
         list.addView(note("Updates come only from Crate's own page on GitHub, and Android checks each one is really Crate before it installs. " +
-            "This is all Crate uses the internet for: it never sends your files anywhere, and they stay as they are."), Ui.lp())
+            "Besides Google Drive, if you sign in, this is all Crate uses the internet for. An update leaves your files as they are."), Ui.lp())
     }
 
     // ---- Google Drive ----

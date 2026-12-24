@@ -229,7 +229,7 @@ sky() {
   sleep 2
 }
 measure sky_home sky home 3
-measure sky_room sky room 2
+measure sky_room sky room 4
 measure sky_trash sky trash 3
 open_settings() { "$A" shell am start -n $P/.MainActivity --es shot settings > /dev/null; sleep 3; }
 measure settings_open open_settings
