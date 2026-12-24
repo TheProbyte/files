@@ -163,7 +163,7 @@ object DebugHooks {
             "text_edit" -> { val f = folder("Documents"); f.postDelayed({ f.demoTap("Ideas.md"); f.postDelayed({ (a.top() as? PreviewScreen)?.demoWords() }, 1500) }, 1200) }
             // Really saved: a turned crop beside its photo, and a text file with a line more.
             "cropped" -> { val f = folder("DCIM/Camera"); f.postDelayed({ f.demoTap("IMG_20261030_093344.jpg"); f.postDelayed({ (a.top() as? PreviewScreen)?.demoCropped() }, 1200) }, 900) }
-            "text_saved" -> { val f = folder("Documents"); f.postDelayed({ f.demoTap("Ideas.md"); f.postDelayed({ (a.top() as? PreviewScreen)?.demoWrote("- Songs that play in it\n") }, 1200) }, 900) }
+            "text_saved" -> { val f = folder("Documents"); f.postDelayed({ f.demoTap("Ideas.md"); f.postDelayed({ (a.top() as? PreviewScreen)?.demoWrote("- Songs that play in it\n") }, 800) }, 600) }
             // Music: one with a cover, one without (really playing), and home's row for it.
             "music" -> { MadeUp.tunes(); val f = folder("Music"); f.postDelayed({ f.demoTap("Tide song.wav"); f.postDelayed({ MadeUp.sleeve(a) }, 1200) }, 1200) }
             "music_plain" -> { MadeUp.tunes(); val f = folder("Music"); f.postDelayed({ f.demoTap("Tide song.wav") }, 1200) }

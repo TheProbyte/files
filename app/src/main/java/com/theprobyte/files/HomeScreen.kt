@@ -59,7 +59,6 @@ class HomeScreen(host: MainActivity) : Screen(host), Opener {
     private val songChanged: () -> Unit = { song() }
     private var menu: MenuPop? = null
     private var lifted: String? = null
-    private var firstLayout = true
     private val born = android.os.SystemClock.uptimeMillis()
     private val scene = HomeSky(context, this)
 
@@ -164,10 +163,6 @@ class HomeScreen(host: MainActivity) : Screen(host), Opener {
         page.scroll.onMoved { for (t in tiles) t.invalidate() }
         // Pulled down past the top and let go, everything stays lower, the kinds nearer the thumb (the top
         // left empty); pushed back up, a tap on the space above, or back puts it in its place.
-        // Opened low: if it's taller than the screen, what's nearest the thumb shows first.
-        page.scroll.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-            if (firstLayout && page.scroll.height > 0) { firstLayout = false; page.scroll.post { page.scroll.fullScroll(View.FOCUS_DOWN) } }
-        }
         Library.last?.let { show(it) }
         refresh()
         Motion.enter(listOf(head) + col.let { c -> (1 until c.childCount).map { c.getChildAt(it) } }, step = 30L)
