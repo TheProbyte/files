@@ -94,6 +94,16 @@ class Prefs(ctx: Context) {
         get() = (sp.getString("pinned", "") ?: "").split('\n').filter { it.isNotEmpty() }
         set(v) = sp.edit().putString("pinned", v.joinToString("\n")).apply()
 
+    /** Where files were last copied or moved to, newest first: offered first the next time. */
+    var places: List<String>
+        get() = (sp.getString("places", "") ?: "").split('\n').filter { it.isNotEmpty() }
+        set(v) = sp.edit().putString("places", v.joinToString("\n")).apply()
+
+    /** Whether Crate has asked to show long copies in the shade (once, before the first long one). */
+    var askedNotify: Boolean
+        get() = bool("askedNotify", false)
+        set(v) = put("askedNotify", v)
+
     /** Folders a copy or move was writing into when Crate last stopped: its hidden parts are swept from them. */
     var partsIn: List<String>
         get() = (sp.getString("partsIn", "") ?: "").split('\n').filter { it.isNotEmpty() }

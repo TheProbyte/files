@@ -12,6 +12,11 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Updates from Crate's own GitHub releases (Updater), and Google Drive once you sign in (Drive). -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- A long copy keeps going with Crate out of sight, with its line in the shade (CopyService). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Tapping an app file (.apk) hands it to Android's installer, which asks you before anything is installed. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Room › Apps: the apps you installed and their sizes, read on the phone. Removing one goes to Android's
@@ -89,6 +94,8 @@
                 <data android:mimeType="application/x-zip" />
             </intent-filter>
         </activity>
+
+        <service android:name=".CopyService" android:exported="false" android:foregroundServiceType="dataSync" />
 
         <meta-data android:name="com.theprobyte.files.drive" android:value="${driveClient}" />
 

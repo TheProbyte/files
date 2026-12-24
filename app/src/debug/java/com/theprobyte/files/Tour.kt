@@ -132,6 +132,8 @@ object Tour {
         steps += Step("open Camera", open) { folder()?.demoOpen("Camera") }
         both("photo") { folder()?.demoTap("IMG_20261030_093344.jpg") }
         both("video") { folder()?.demoTap("VID_20261126_173012.mp4") }
+        both("place sheet") { folder()?.demoPlace(true, null, "IMG_20261030_093344.jpg") }
+        steps += Step("-", 400L) { it.demoBack() }
         both("details") { folder()?.demoDetails("IMG_20261030_093344.jpg") }
         both("file menu") { folder()?.demoHold("IMG_20261030_093344.jpg") }
         both("folder menu") { folder()?.demoMenu() }

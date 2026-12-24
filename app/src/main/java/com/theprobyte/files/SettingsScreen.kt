@@ -35,6 +35,7 @@ object SettingsIndex {
         Entry(SettingsPage.LOOK, "dates", "Dates on lines", "date dates time when changed modified day lines rows right"),
         Entry(SettingsPage.LOOK, "frost", "Frosted dock", "frosted glass blur dock bottom bar"),
         Entry(SettingsPage.FEEL, "buzz", "Vibration", "haptics vibration buzz"),
+        Entry(SettingsPage.FEEL, "shade", "Long copies in the shade", "notification notifications shade progress copy copies background"),
         Entry(SettingsPage.UPDATES, "update", "Updates", "update new version release download install latest github"),
         Entry(SettingsPage.DRIVE, "drive", "Google Drive", "google drive cloud sign in account backup upload online"),
         Entry(SettingsPage.HELP, "access", "All files access", "permission access files storage allow manage"),
@@ -396,6 +397,12 @@ class SettingsPageScreen(host: MainActivity, private val which: SettingsPage, pr
             })),
         )
         list.addView(note("A small buzz when you press, hold or let go, as in Bloom."), Ui.lp())
+        gap()
+        group(keep("shade", SettingsUi.link(context, "Long copies in the shade", if (CopyService.allowed(context)) "On: how far along, and Stop" else "Off: they carry on just the same, unseen") {
+            if (CopyService.allowed(context) || prefs.askedNotify) host.launchOutside(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName))
+            else { prefs.askedNotify = true; CopyService.ask(host) }
+        }))
     }
 
     // ---- Updates ----

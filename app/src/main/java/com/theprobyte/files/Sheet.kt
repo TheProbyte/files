@@ -737,6 +737,9 @@ open class Sheet(ctx: Context, private val onClosed: () -> Unit = {}) : FrameLay
         riser = Motion.run(panel, rise, { v -> panel.translationY = (1f - v) * travel })
     }
 
+    /** Back while it's open: true if it did something of its own (a folder up) instead of closing. */
+    open fun back(): Boolean = false
+
     fun close() {
         if (closing) return
         closing = true
@@ -765,6 +768,8 @@ open class Sheet(ctx: Context, private val onClosed: () -> Unit = {}) : FrameLay
 
     private fun blurBehind(on: Boolean) {
         val p = parent as? ViewGroup ?: return
+        // Over another sheet (a new folder's name, over Where to?), what's behind is soft already, and that one's to clear.
+        if (on && (0 until p.childCount).any { i -> p.getChildAt(i).let { it is Sheet && it !== this && !it.closing } }) return
         if (on) behind = (0 until p.childCount).map { p.getChildAt(it) }.filter { it !== this && it !is Sheet && it.visibility == View.VISIBLE }
         val views = behind
         if (views.isEmpty()) return

@@ -136,7 +136,7 @@ abstract class Screen(val host: MainActivity) : FrameLayout(host) {
         for (i in childCount - 1 downTo 0) {
             when (val v = getChildAt(i)) {
                 is MenuPop -> if (!v.closing) { v.close(); return true }
-                is Sheet -> if (!v.closing) { v.close(); return true }
+                is Sheet -> if (!v.closing) { if (!v.back()) v.close(); return true }
             }
         }
         return false
@@ -318,11 +318,13 @@ open class MainActivity : Activity() {
 
     override fun onPause() {
         super.onPause()
+        Jobs.went(this)
         top()?.onAway()
     }
 
     override fun onResume() {
         super.onResume()
+        Jobs.came(this)
         resumed()
     }
 
@@ -516,6 +518,22 @@ open class MainActivity : Activity() {
     fun has(test: (Screen) -> Boolean) = stack.any(test)
 
     fun top(): Screen? = stack.lastOrNull()
+
+    /** [s] over whatever screen is on top. */
+    fun showSheet(s: Sheet) {
+        val on = top() ?: return
+        hideKeyboard()
+        on.addView(s, FrameLayout.LayoutParams(Ui.MATCH, Ui.MATCH))
+        s.open()
+    }
+
+    /** Opens [dir] landed on [path] in it (the pill's Show). */
+    fun showIn(dir: java.io.File, path: String) {
+        // Already open under this one: back to it rather than a second copy of it.
+        val there = { s: Screen -> s is FolderScreen && s.isFolder(dir) }
+        if (has(there)) { popTo(there); (top() as? FolderScreen)?.land(path) }
+        else push(FolderScreen(this, dir).apply { focus = path })
+    }
 
     // Back that follows your finger: the top screen slides with the gesture, and lets go or settles back.
     private val backCallback = object : OnBackAnimationCallback {

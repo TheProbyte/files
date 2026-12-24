@@ -59,6 +59,10 @@ object DebugHooks {
         p.showHidden = false
         val root = Folders.root
         Carry.stop()
+        Jobs.demoSlow = 0L
+        p.places = emptyList()
+        // Android's own question about notifications would sit over the picture.
+        p.askedNotify = true
         // A made-up Google Drive for its own shots (nothing is asked of Google); signed out for the rest.
         Drive.demo = shot.startsWith("gdrive") || shot == "settings_drive"
         TidyScreen.demoNothing = shot == "tidy_alltidy"
@@ -105,6 +109,26 @@ object DebugHooks {
             "documents" -> { val h = home(a); h.postDelayed({ h.demoKind(Kind.DOC) }, 700) }
             "picking" -> { val f = folder("Download"); f.postDelayed({ f.demoPick("Boarding pass LIS-AMS.pdf", "Concert tickets.pdf", "Lease 2026 signed.pdf") }, 900) }
             "carrying" -> { Carry.start(listOf(java.io.File(root, "Download/Concert tickets.pdf"), java.io.File(root, "Download/Lease 2026 signed.pdf")), move = false); folder("Documents") }
+            // The sheet that asks where: its places (two used lately), then looking inside one.
+            "place", "place_in" -> {
+                p.places = listOf(java.io.File(root, "Documents/Taxes 2025").path, java.io.File(root, "Music/Podcasts").path)
+                val f = folder("Download")
+                f.postDelayed({ f.demoPlace(shot == "place", if (shot == "place_in") java.io.File(root, "Documents") else null, "Concert tickets.pdf", "Lease 2026 signed.pdf") }, 900)
+            }
+            // A name already taken there: what to do about it.
+            "clash" -> { val f = folder("Download"); f.postDelayed({ Jobs.send(a, listOf(java.io.File(root, "Download/Lease 2026 signed.pdf")), java.io.File(root, "Documents"), move = false) {} }, 900) }
+            // Dragged: two files held over a folder.
+            "dragging" -> { val f = folder("Documents"); f.postDelayed({ f.demoDrag("Taxes 2025", "Budget.csv", "Ideas.md") }, 900) }
+            // Carried out to home; and moved somewhere else, with Show beside Undo.
+            "home_carry" -> { Carry.start(listOf(java.io.File(root, "Download/Concert tickets.pdf"), java.io.File(root, "Download/Lease 2026 signed.pdf")), move = true); home(a) }
+            "moved_show", "moved_shown" -> {
+                val f = folder("Download")
+                f.postDelayed({ Jobs.send(a, listOf(java.io.File(root, "Download/Recipe - lemon tart.txt")), java.io.File(root, "Documents/Taxes 2025"), move = false) {} }, 900)
+                if (shot == "moved_shown") f.postDelayed({ a.showIn(java.io.File(root, "Documents/Taxes 2025"), java.io.File(root, "Documents/Taxes 2025/Recipe - lemon tart.txt").path) }, 2200)
+            }
+            // A long copy (slowed): its line, how long's left and Stop; then stopped.
+            "copy_going" -> { Jobs.demoSlow = 12L; val f = folder("Music"); f.postDelayed({ Jobs.send(a, listOf(java.io.File(root, "Music/Sunday rehearsal.wav")), java.io.File(root, "Documents"), move = false) {} }, 600) }
+            "copy_stop" -> { home(a); Jobs.stop() }
             "copied" -> { Carry.start(listOf(java.io.File(root, "Download/Recipe - lemon tart.txt")), move = false); val f = folder("Documents"); f.postDelayed({ f.demoPut() }, 900) }
             "trash" -> { MadeUp.trashSome(); val h = home(a); h.postDelayed({ h.demoTrash() }, 600) }
             "trash_loading" -> { MadeUp.trashSome(); home(a); val t = TrashScreen(a, null); a.push(t, slide = false); t.postDelayed({ t.demoWaiting() }, 900) }

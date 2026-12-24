@@ -6,7 +6,8 @@ import android.widget.FrameLayout
 
 /**
  * The short menu for a file shown away from its folder (home's downloads, Room's biggest, search):
- * Open with (or Open, for a folder), Share, Show in its folder, and Move to trash, held. It opens beside
+ * Open with (or Open, for a folder), Share, Show in its folder, Copy to and Move to (the sheet that asks where),
+ * and Move to trash, held. It opens beside
  * the row the thumb is on, with the screen behind it softened.
  */
 class FileMenu(private val host: MainActivity, private val over: FrameLayout, private val behind: View) {
@@ -29,6 +30,9 @@ class FileMenu(private val host: MainActivity, private val over: FrameLayout, pr
         val parent = f.parentFile
         val rows = listOfNotNull(
             parent?.let { p -> MenuPop.Row("Show in ${Folders.nameOf(p)}", Glyphs.G.FOLDER) { host.push(FolderScreen(host, p, r).apply { focus = f.path }) } },
+            // Copied or moved from right here (Move only where the list can catch up with it being gone).
+            MenuPop.Row("Copy to…", Glyphs.G.COPY) { PlaceSheet.ask(host, listOf(f), move = false) {} },
+            trashed?.let { done -> MenuPop.Row("Move to…", Glyphs.G.CUT) { PlaceSheet.ask(host, listOf(f), move = true) { done() } } },
             trashed?.let { done -> MenuPop.Row("Move to trash", Glyphs.G.TRASH, Retro.BRICK, holdMs = 700L) { Jobs.trash(host, listOf(f)) { done() } } },
         )
         lateinit var m: MenuPop

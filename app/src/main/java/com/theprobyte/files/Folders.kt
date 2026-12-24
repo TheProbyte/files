@@ -10,6 +10,10 @@ import java.util.concurrent.Executors
 class Item(val file: File, val name: String, val dir: Boolean, val size: Long, val modified: Long, val kind: Kind) {
     /** How many things a folder holds (shown hidden ones aside); -1 until counted. */
     var count = -1
+    /** A drawing and a colour of its own instead of its kind's (the phone, a drive), and its second line in words. */
+    var mark: Glyphs.G? = null
+    var tone = 0
+    var note: String? = null
     val path: String get() = file.path
 
     companion object {

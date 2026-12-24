@@ -512,6 +512,8 @@ class VideoScreen(host: MainActivity, list: List<Item>, start: Int, from: RectF?
             MenuPop.Row("Share", Glyphs.G.SHARE) { pause(); Outside.share(host, listOf(item.file)) },
             MenuPop.Row("Open with", Glyphs.G.OPEN) { pause(); Outside.openWith(host, item.file) },
             f.parentFile?.takeIf { yours }?.let { p -> MenuPop.Row("Show in ${Folders.nameOf(p)}", Glyphs.G.FOLDER) { pause(); host.push(FolderScreen(host, p, null).apply { focus = item.path }) } },
+            if (yours) MenuPop.Row("Copy to…", Glyphs.G.COPY) { pause(); PlaceSheet.ask(host, listOf(item.file), move = false) {} } else null,
+            if (yours) MenuPop.Row("Move to…", Glyphs.G.CUT) { pause(); PlaceSheet.ask(host, listOf(item.file), move = true, chosen = { host.pop() }) { (host.top() as? FolderScreen)?.reload() } } else null,
             if (yours) MenuPop.Row("Move to trash", Glyphs.G.TRASH, Retro.BRICK, holdMs = 700L) { pause(); Jobs.trash(host, listOf(item.file)) {}; host.pop() } else null,
         )
         lateinit var m: MenuPop

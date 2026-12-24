@@ -192,6 +192,10 @@ class FileList(ctx: Context) : View(ctx) {
         set(v) { if (field != v) { val was = field; field = v; was?.let { redrawItem(it) }; v?.let { redrawItem(it) } } }
 
     /** A new list ([cascade]: the rows rise in from the top down, the way it reads). */
+    /** The folder files are held over just now (it lights). */
+    var dropOn: String? = null
+        set(v) { if (field != v) { val was = field; field = v; was?.let { redrawItem(it) }; v?.let { redrawItem(it) } } }
+
     fun set(list: List<Item>, grid: Boolean, cascade: Boolean = false) = Perf.time({ "list set" }) { setList(list, grid, cascade) }
 
     private fun setList(list: List<Item>, grid: Boolean, cascade: Boolean) {
@@ -493,7 +497,7 @@ class FileList(ctx: Context) : View(ctx) {
 
     // ---- Drawing one file ----
 
-    private fun sub(it: Item): String = subOf?.invoke(it) ?: if (it.dir) {
+    private fun sub(it: Item): String = it.note ?: subOf?.invoke(it) ?: if (it.dir) {
         val n = it.count
         val many = when { n < 0 -> ""; n == 0 -> "Empty"; n == 1 -> "1 item"; else -> "$n items" }
         if (grid || dates) many else listOf(many, Ago.say(it.modified)).filter { s -> s.isNotEmpty() }.joinToString(" · ")
@@ -519,6 +523,17 @@ class FileList(ctx: Context) : View(ctx) {
             pressPaint.color = Retro.withAlpha(Retro.MUSTARD, 0.1f * alpha * pk)
             if (grid) { tileRect(i, rf); rf.inset(-4 * d, -4 * d); c.drawRoundRect(rf, 22 * d, 22 * d, pressPaint) }
             else { rf.set(cell.left + 2 * d, cell.top + 2 * d, cell.right - 2 * d, cell.bottom - 2 * d); c.drawRoundRect(rf, 20 * d, 20 * d, pressPaint) }
+        }
+        if (it.path == dropOn) {
+            // Files held over it: it lights in teal, ready to take them.
+            val r = if (grid) 22 * d else 20 * d
+            if (grid) { tileRect(i, rf); rf.inset(-4 * d, -4 * d) } else rf.set(cell.left + 2 * d, cell.top + 2 * d, cell.right - 2 * d, cell.bottom - 2 * d)
+            pressPaint.color = Retro.withAlpha(Retro.TEAL, 0.2f * alpha)
+            c.drawRoundRect(rf, r, r, pressPaint)
+            rimPaint.color = Retro.withAlpha(Retro.TEAL, 0.85f * alpha)
+            rimPaint.strokeWidth = 1.6f * d
+            c.drawRoundRect(rf, r, r, rimPaint)
+            rimPaint.strokeWidth = d
         }
         if (pressed) {
             // A soft light under the thumb.
@@ -615,14 +630,14 @@ class FileList(ctx: Context) : View(ctx) {
 
     /** No picture (yet): the kind's glyph in a well of its colour. */
     private fun drawWell(c: Canvas, it: Item, r: RectF, rad: Float, alpha: Float) {
-        val col = it.kind.color
+        val col = if (it.tone != 0) it.tone else it.kind.color
         wellPaint.color = Retro.withAlpha(col, 0.15f * alpha)
         c.drawRoundRect(r, rad, rad, wellPaint)
         rimPaint.color = Retro.withAlpha(col, 0.22f * alpha)
         c.drawRoundRect(r.left + d / 2, r.top + d / 2, r.right - d / 2, r.bottom - d / 2, rad, rad, rimPaint)
         inkPaint.color = Retro.withAlpha(col, alpha)
         inkPaint.strokeWidth = (if (grid) 2.2f else 1.9f) * d
-        Glyphs.draw(c, it.kind.glyph, r.centerX(), r.centerY(), r.width() * (if (grid) 0.36f else 0.5f), inkPaint)
+        Glyphs.draw(c, it.mark ?: it.kind.glyph, r.centerX(), r.centerY(), r.width() * (if (grid) 0.36f else 0.5f), inkPaint)
         if (grid && !it.dir) {
             // In the grid, a file with no picture says what it is: its ending, small, under the glyph.
             val i = index[it.path] ?: -1

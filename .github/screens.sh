@@ -107,13 +107,28 @@ view_downloads() {
   echo "shot view_downloads"
 }
 
+# A long copy: its line and Stop in Crate, then with Crate out of sight its line in the shade; then stopped.
+copy_shade() {
+  "$A" shell pm grant $P android.permission.POST_NOTIFICATIONS || true
+  shot copy_going 8
+  "$A" shell input keyevent KEYCODE_HOME
+  sleep 3
+  "$A" shell cmd statusbar expand-notifications || true
+  sleep 3
+  timeout 30 "$A" exec-out screencap -p > "$OUT/copy_shade.png"
+  echo "shot copy_shade"
+  "$A" shell dumpsys activity services $P | grep -E "CopyService|isForeground|foregroundId" | head -5 || true
+  "$A" shell cmd statusbar collapse || true
+  shot copy_stop 4
+}
+
 # Only the screens asked for (SHOTS="home menu"), each given the longest wait any needs.
 if [ -n "${SHOTS:-}" ]; then
-  for s in $SHOTS; do case "$s" in tour|tour_trace) tour "$s" ;; view_downloads) view_downloads ;; *) shot "$s" 6 ;; esac; done
+  for s in $SHOTS; do case "$s" in tour|tour_trace) tour "$s" ;; view_downloads) view_downloads ;; copy_shade) copy_shade ;; *) shot "$s" 6 ;; esac; done
   crashes
   exit 0
 fi
-for s in welcome home menu recent recent_menu recent_back_30 recent_back_12 recent_back_3 photos_back_12 photos documents phone downloads camera_grid folder_menu file_menu trail new_folder empty nested picking pick_more rename_many pick_own sort_flip dates pinch_half pinch_grid carrying copied zip_menu zip_inside unzipped search search_results search_none folder_search photo photo_next photo_hold photo_more pdf text trash_empty trash trash_loading trash_menu scroll_bar room room_full home_full details show_in settings settings_search settings_look settings_feel settings_updates settings_drive gdrive_home gdrive gdrive_folder gdrive_menu gdrive_carry settings_help wall wall_look; do
+for s in welcome home menu recent recent_menu recent_back_30 recent_back_12 recent_back_3 photos_back_12 photos documents phone downloads camera_grid folder_menu file_menu trail new_folder empty nested picking pick_more rename_many pick_own sort_flip dates pinch_half pinch_grid carrying copied place place_in clash dragging home_carry moved_show moved_shown zip_menu zip_inside unzipped search search_results search_none folder_search photo photo_next photo_hold photo_more pdf text trash_empty trash trash_loading trash_menu scroll_bar room room_full home_full details show_in settings settings_search settings_look settings_feel settings_updates settings_drive gdrive_home gdrive gdrive_folder gdrive_menu gdrive_carry settings_help wall wall_look; do
   shot "$s"
 done
 # Room's apps (made up: the emulator has none of its own), with and without Usage access, and one's menu.
@@ -132,6 +147,7 @@ shot video_swipe 7
 # a PDF that's on the phone (read where it is), and a zip (over Download, where Unzip puts what's in it).
 for s in outside_photo outside_more outside_details outside_pdf outside_zip; do shot "$s" 7; done
 view_downloads
+copy_shade
 # Home pulled down with a real swipe: everything lower, the kinds nearer the thumb.
 shot home 4 > /dev/null
 "$A" shell input swipe 540 520 540 1500 450

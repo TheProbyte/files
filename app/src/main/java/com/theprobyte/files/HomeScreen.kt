@@ -49,6 +49,9 @@ class HomeScreen(host: MainActivity) : Screen(host), Opener {
     private val menuButton = RoundButton(context, Glyphs.G.MENU) { openMenu() }.apply { size = 56 }
     private val phoneButton = RoundButton(context, Glyphs.G.PHONE, filled = true) { openPhone() }.apply { size = 66; contentDescription = "All files" }
     private val searchButton = RoundButton(context, Glyphs.G.SEARCH) { openSearch() }.apply { size = 56 }
+    /** Carrying files, above the usual buttons: where they can go (the sheet that asks), or stop. */
+    private val carryRow = Ui.hbox(context)
+    private val carryButton = Ui.button(context, "", filled = true) { placeCarried() }
     private var menu: MenuPop? = null
     private var lifted: String? = null
     private var firstLayout = true
@@ -138,6 +141,11 @@ class HomeScreen(host: MainActivity) : Screen(host), Opener {
         cluster.addView(phoneButton, LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP).apply { leftMargin = gap; rightMargin = gap })
         cluster.addView(searchButton)
         row.addView(cluster, FrameLayout.LayoutParams(Ui.WRAP, Ui.WRAP, Gravity.CENTER))
+        carryRow.gravity = Gravity.CENTER_VERTICAL
+        carryRow.addView(carryButton, LinearLayout.LayoutParams(0, (52 * d).toInt(), 1f).apply { rightMargin = (10 * d).toInt() })
+        carryRow.addView(RoundButton(context, Glyphs.G.CLOSE) { putDown(host) { carried() } }.apply { size = 48; contentDescription = "Stop carrying" })
+        page.dock.addView(carryRow, Ui.lp(bottom = (8 * d).toInt()))
+        Motion.put(carryRow, Carry.on)
         page.dock.addView(row, Ui.lp())
         Hold.attach(menuButton) { _, _ -> Buzz.buzz(menuButton, Buzz.Kind.LONG); openMenu() }
         // The kinds' glass shows the sky behind it: as they scroll, each is drawn again over where it is now.
@@ -160,8 +168,18 @@ class HomeScreen(host: MainActivity) : Screen(host), Opener {
         scene.go()
         downList.dates = prefs.dates
         refresh()
-        // Carrying files back out to home: a word on where they can go from here.
-        if (Carry.on) host.undo.note("Still carrying ${Jobs.count(Carry.files)}: open a folder to ${if (Carry.move) "move" else "copy"} them there", 3200L)
+        carried()
+    }
+
+    /** Files carried out to home: the dock grows a row to put them somewhere from here. */
+    private fun carried() {
+        if (Carry.on) carryButton.text = "${if (Carry.move) "Move" else "Copy"} ${Jobs.count(Carry.files)} to…"
+        if (Carry.on != (carryRow.visibility == View.VISIBLE)) Motion.show(carryRow, Carry.on)
+    }
+
+    private fun placeCarried() {
+        val move = Carry.move
+        PlaceSheet.ask(host, Carry.files, move, chosen = { Carry.stop(); carried() }) { refresh() }
     }
 
     // A drive plugged in or taken out while home shows: its chip comes or goes.

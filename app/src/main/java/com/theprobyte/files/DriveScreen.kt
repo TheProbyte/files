@@ -308,42 +308,34 @@ class DriveScreen(host: MainActivity, private val id: String = "root", private v
 /** Copies from the phone up to Drive: one after another, with progress on the pill, and Undo (into Drive's trash). */
 object DriveJobs {
     private val pool = java.util.concurrent.Executors.newSingleThreadExecutor()
-    private val main = android.os.Handler(android.os.Looper.getMainLooper())
 
     fun upload(a: MainActivity, files: List<File>, parent: String, where: String, after: () -> Unit) {
         val app = a.applicationContext
-        val words = "Copying ${Jobs.count(files)} to Drive"
-        a.undo.progress(words, 0f)
-        pool.execute {
-            val total = Drive.bytesOf(files).coerceAtLeast(1L)
-            var sent = 0L
-            var shownAt = 0L
-            val made = ArrayList<String>()
+        val made = java.util.concurrent.CopyOnWriteArrayList<String>()
+        Jobs.withProgress(a, "Copying ${Jobs.count(files)} to Drive", null, { Drive.bytesOf(files) }, { step ->
             var wrong: String? = null
             for (f in files) {
-                try {
-                    made.add(Drive.upload(app, f, parent) { b ->
-                        sent += b
-                        val now = android.os.SystemClock.uptimeMillis()
-                        if (now - shownAt > 120) { shownAt = now; val k = sent.toFloat() / total; main.post { a.undo.progress("$words · ${(k * 100).toInt().coerceIn(0, 99)}%", k) } }
-                        true
-                    })
+                try { made.add(Drive.upload(app, f, parent, step))
                 } catch (e: Drive.SignedOut) { wrong = "Drive signed you out. Sign in again in Settings"; break
+                } catch (e: Moves.Stopped) { wrong = "Stopped"; break
                 } catch (e: java.io.IOException) { wrong = "Can't reach Google: the phone may be offline"; break
                 } catch (e: Exception) { wrong = "Drive didn't take ${f.name}"; break }
             }
-            main.post {
-                Buzz.buzz(a.window.decorView, if (wrong != null) Buzz.Kind.REJECT else Buzz.Kind.CONFIRM)
-                val did = if (made.size == 1) files[0].name.let { if (it.length > 22) "1 thing" else it } else "${made.size}"
-                when {
-                    wrong != null && made.isEmpty() -> a.undo.note(wrong!!, 4000L)
-                    else -> a.undo.show((if (wrong != null) "$wrong (${made.size} of ${files.size} copied)" else "$did copied to $where"), forMs = 6000L) {
-                        // Undo: what went up goes into Drive's trash.
-                        Drive.read(app, { for (id in made) Drive.trash(app, id, true); true }) { _, w -> if (w != null) a.note(w); after() }
-                    }
+            wrong ?: ""
+        }, pool) { r, _ ->
+            val w = Jobs.seen(a)
+            val wrong = r?.ifEmpty { null } ?: if (r == null) "Couldn't finish" else null
+            Buzz.buzz(w.window.decorView, if (wrong != null) Buzz.Kind.REJECT else Buzz.Kind.CONFIRM)
+            val did = if (made.size == 1) files[0].name.let { if (it.length > 22) "1 thing" else it } else "${made.size}"
+            Jobs.done(w, wrong ?: "${Jobs.count(files)} copied to Drive")
+            when {
+                wrong != null && made.isEmpty() -> w.undo.note(wrong, 4000L)
+                else -> w.undo.show((if (wrong != null) "$wrong (${made.size} of ${files.size} copied)" else "$did copied to $where"), forMs = 6000L) {
+                    // Undo: what went up goes into Drive's trash.
+                    Drive.read(app, { for (id in made) Drive.trash(app, id, true); true }) { _, wr -> if (wr != null) w.note(wr); after() }
                 }
-                after()
             }
+            after()
         }
     }
 }

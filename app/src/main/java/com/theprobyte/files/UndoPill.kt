@@ -22,6 +22,13 @@ class UndoPill(ctx: Context) : TextView(ctx) {
 
     private val d = resources.displayMetrics.density
     private var onUndo: (() -> Unit)? = null
+    /** A second word before Undo ("Show"), and Stop on something under way: each tapped on its own word. */
+    private var onAlso: (() -> Unit)? = null
+    private var onStop: (() -> Unit)? = null
+    /** Where each action's word starts in what's written (-1: none). */
+    private var alsoAt = -1
+    private var actAt = -1
+    private var tapX = 0f
     private val hideLater = Runnable { dismiss() }
     // A thin line along the bottom drains away as the time to undo runs out.
     private var drainFrom = 0L
@@ -77,6 +84,8 @@ class UndoPill(ctx: Context) : TextView(ctx) {
         setTextColor(Retro.INK)
         gravity = Gravity.CENTER
         isSingleLine = true
+        // The percent and the time left change in place.
+        fontFeatureSettings = "tnum"
         setPadding((22 * d).toInt(), (13 * d).toInt(), (22 * d).toInt(), (13 * d).toInt())
         // Glass over a near-solid backing, so a row behind it never shows through its words.
         background = android.graphics.drawable.LayerDrawable(arrayOf(
@@ -85,13 +94,29 @@ class UndoPill(ctx: Context) : TextView(ctx) {
         elevation = 10f * d
         visibility = GONE
         setOnClickListener {
-            val cb = onUndo ?: return@setOnClickListener
+            if (progressK >= 0f) {
+                // Something under way: only its Stop does anything.
+                val stop = onStop?.takeIf { wordAt(tapX) >= actAt - 2 } ?: return@setOnClickListener
+                onStop = null
+                Buzz.buzz(this, Buzz.Kind.CONFIRM)
+                stop()
+                return@setOnClickListener
+            }
+            val also = onAlso
+            val at = if (also == null) Int.MAX_VALUE else wordAt(tapX)
+            // With two choices, a tap on the words between and before them chooses neither.
+            if (also != null && at < alsoAt - 2) return@setOnClickListener
+            val cb = (if (also != null && at < actAt - 2) also else onUndo) ?: return@setOnClickListener
             onUndo = null
+            onAlso = null
             Buzz.buzz(this, Buzz.Kind.CONFIRM)
-            cb()
             dismiss()
+            cb()
         }
     }
+
+    /** Which letter of what's written is under [x]. */
+    private fun wordAt(x: Float): Int = layout?.getOffsetForHorizontal(0, x - totalPaddingLeft + scrollX) ?: 0
 
     private var progressK = -1f
     private var progressAway = false
@@ -101,36 +126,58 @@ class UndoPill(ctx: Context) : TextView(ctx) {
     /**
      * Something under way (bringing in 50 PDFs): [message] and a line along the bottom that fills to [k],
      * 0 to 1, gliding there. It stays up until something else is shown; an undo on show isn't covered.
+     * With [stop], it ends in Stop.
      */
-    fun progress(message: String, k: Float) {
+    fun progress(message: String, k: Float, stop: (() -> Unit)? = null) {
         if (onUndo != null && visibility == VISIBLE) return
         // Flicked away: it carries on quietly, and says when it's done.
         if (progressAway) return
         val fresh = progressK < 0f || visibility != VISIBLE
         progressK = k.coerceIn(0f, 1f)
-        if (fresh) { progressShown.snap(progressK); appear(message, 60 * 60_000L) }
-        else { text = message; reposition(); removeCallbacks(hideLater); postDelayed(hideLater, 60 * 60_000L) }
+        onStop = stop
+        onAlso = null
+        val said = if (stop == null) message else words(message, null, "Stop", Retro.MUSTARD)
+        if (fresh) { progressShown.snap(progressK); appear(said, 60 * 60_000L) }
+        else { text = said; reposition(); removeCallbacks(hideLater); postDelayed(hideLater, 60 * 60_000L) }
         progressShown.to(progressK)
         progressRun?.cancel()
         progressRun = Motion.run(this, progressShown, { invalidate() }, { progressRun = null })
     }
 
-    fun show(message: String, action: String = "Undo", color: Int = Retro.MUSTARD, forMs: Long = HIDE_MS, undo: () -> Unit) {
+    /** [message], then [action] (Undo); with [also], a word of its own before that ("Show"). */
+    fun show(message: String, action: String = "Undo", color: Int = Retro.MUSTARD, forMs: Long = HIDE_MS,
+             also: Pair<String, () -> Unit>? = null, undo: () -> Unit) {
         progressK = -1f
         progressAway = false
         onUndo = undo
-        val s = SpannableStringBuilder(message).append("    ")
-        val start = s.length
-        s.append(action)
-        s.setSpan(ForegroundColorSpan(color), start, s.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        s.setSpan(android.text.style.TypefaceSpan(Fonts.bodyMedium), start, s.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        appear(s, forMs)
+        onAlso = also?.second
+        appear(words(message, also?.first, action, color), forMs)
+    }
+
+    /** [message] with its actions after it, shortened if it must be so they always fit on the screen. */
+    private fun words(message: String, also: String?, action: String, color: Int): CharSequence {
+        val gap = "    "
+        val wide = ((parent as? android.view.View)?.width?.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels) - 24 * d - paddingLeft - paddingRight
+        val room = wide - paint.measureText(gap + action + (if (also != null) gap + also else "")) - 4 * d
+        val s = SpannableStringBuilder(android.text.TextUtils.ellipsize(message, paint, room, android.text.TextUtils.TruncateAt.END))
+        fun add(word: String, c: Int): Int {
+            s.append(gap)
+            val start = s.length
+            s.append(word)
+            s.setSpan(ForegroundColorSpan(c), start, s.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            s.setSpan(android.text.style.TypefaceSpan(Fonts.bodyMedium), start, s.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            return start
+        }
+        alsoAt = if (also != null) add(also, Retro.TEAL) else -1
+        actAt = add(action, color)
+        return s
     }
 
     /** A note with nothing to undo. */
     fun note(message: String, forMs: Long = 2200L) {
         progressK = -1f
         onUndo = null
+        onAlso = null
         appear(message, forMs)
     }
 
@@ -164,7 +211,10 @@ class UndoPill(ctx: Context) : TextView(ctx) {
     private val shown = Motion.arrive(0f)
     private var slider: Motion.Runner? = null
 
+    private var leaving = false
+
     private fun slide(to: Float, done: () -> Unit = {}) {
+        leaving = to <= 0f
         shown.snap(if (to > 0f) (1f - translationY / (18f * d)).coerceIn(0f, 1f) * alpha else alpha)
         shown.to(to)
         slider?.cancel()
@@ -214,8 +264,9 @@ class UndoPill(ctx: Context) : TextView(ctx) {
                 val vy = vt?.yVelocity ?: 0f
                 vt?.recycle(); vt = null
                 if (!dragging) {
+                    tapX = e.x
                     if (e.actionMasked == MotionEvent.ACTION_UP) performClick()
-                    hideIn(2500L)
+                    if (visibility == VISIBLE && !leaving) hideIn(if (progressK >= 0f) 60 * 60_000L else 2500L)
                     return true
                 }
                 dragging = false
@@ -233,6 +284,7 @@ class UndoPill(ctx: Context) : TextView(ctx) {
         if (progressK >= 0f) progressAway = true
         progressK = -1f
         onUndo = null
+        onAlso = null
         Buzz.buzz(this, Buzz.Kind.SOFT)
         val x0 = translationX; val y0 = translationY; val a0 = alpha
         val x1 = if (dir == 0) x0 else dir * (width + 40 * d)
@@ -261,7 +313,7 @@ class UndoPill(ctx: Context) : TextView(ctx) {
             translationY = y0 * (1f - k)
             alpha = (a0 + (1f - a0) * k).coerceIn(0f, 1f)
         })
-        hideIn(2500L)
+        hideIn(if (progressK >= 0f) 60 * 60_000L else 2500L)
     }
 
     fun dismiss() {
