@@ -344,6 +344,8 @@ class PreviewScreen(host: MainActivity, list: List<Item>, start: Int, from: Rect
 
     fun demoCrop() { startCrop(); postDelayed({ cropper?.demo() }, 1200) }
     fun demoWords() = startWords()
+    fun demoCropped() { startCrop(); postDelayed({ cropper?.demo(); cropper?.turn(); saveCrop() }, 1200) }
+    fun demoWrote(more: String) { startWords(); postDelayed({ field?.append(more); saveWords() }, 1200) }
 
     /** Its details sheet (from More, or holding the photo). */
     private fun details() {

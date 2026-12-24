@@ -380,6 +380,15 @@ class MusicScreen(host: MainActivity, from: RectF?) : GrowScreen(host, Music.now
     private var ticking = false
     private var told: String? = null
     private val heard: () -> Unit = { said() }
+    // The slider follows while it plays and the page is on screen; nothing's redrawn otherwise. (Above init, which starts it.)
+    private val tick = object : Runnable {
+        override fun run() {
+            if (!isAttachedToWindow || !Music.playing || !Jobs.showing || host.top() !== this@MusicScreen) { ticking = false; return }
+            if (!dragging) time(Music.position())
+            // The knob moves less than a pixel in this long.
+            postDelayed(this, 200L)
+        }
+    }
 
     init {
         addView(sky, 0, LayoutParams(Ui.MATCH, Ui.MATCH))
@@ -462,15 +471,6 @@ class MusicScreen(host: MainActivity, from: RectF?) : GrowScreen(host, Music.now
         if (s != shownSec) { shownSec = s; nowAt.text = Playtime.say(ms) }
     }
 
-    // The slider follows while it plays and the page is on screen; nothing's redrawn otherwise.
-    private val tick = object : Runnable {
-        override fun run() {
-            if (!isAttachedToWindow || !Music.playing || !Jobs.showing || host.top() !== this@MusicScreen) { ticking = false; return }
-            if (!dragging) time(Music.position())
-            // The knob moves less than a pixel in this long.
-            postDelayed(this, 200L)
-        }
-    }
     private fun run() { if (!ticking && Music.playing) { ticking = true; post(tick) } }
 
     override fun shownAgain() { said(); sky.go() }
@@ -481,6 +481,9 @@ class MusicScreen(host: MainActivity, from: RectF?) : GrowScreen(host, Music.now
         // A copy only shown here (from another app, Drive or a zip) goes when its page does.
         if (Music.now?.let { Outside.copyOnly(it.file) } == true) Music.stop()
     }
+
+    /** For CI's check (debug builds only): what the page says. */
+    fun demoSaid() = "${nowAt.text} at ${scrub.at}"
 
     private fun details() {
         val it = Music.now ?: return

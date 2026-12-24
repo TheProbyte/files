@@ -161,6 +161,9 @@ object DebugHooks {
             // Cropping a photo; a text file's words being changed.
             "crop" -> { val f = folder("DCIM/Camera"); f.postDelayed({ f.demoTap("IMG_20261030_093344.jpg"); f.postDelayed({ (a.top() as? PreviewScreen)?.demoCrop() }, 1500) }, 1200) }
             "text_edit" -> { val f = folder("Documents"); f.postDelayed({ f.demoTap("Ideas.md"); f.postDelayed({ (a.top() as? PreviewScreen)?.demoWords() }, 1500) }, 1200) }
+            // Really saved: a turned crop beside its photo, and a text file with a line more.
+            "cropped" -> { val f = folder("DCIM/Camera"); f.postDelayed({ f.demoTap("IMG_20261030_093344.jpg"); f.postDelayed({ (a.top() as? PreviewScreen)?.demoCropped() }, 1200) }, 900) }
+            "text_saved" -> { val f = folder("Documents"); f.postDelayed({ f.demoTap("Ideas.md"); f.postDelayed({ (a.top() as? PreviewScreen)?.demoWrote("- Songs that play in it\n") }, 1200) }, 900) }
             // Music: one with a cover, one without (really playing), and home's row for it.
             "music" -> { MadeUp.tunes(); val f = folder("Music"); f.postDelayed({ f.demoTap("Tide song.wav"); f.postDelayed({ MadeUp.sleeve(a) }, 1200) }, 1200) }
             "music_plain" -> { MadeUp.tunes(); val f = folder("Music"); f.postDelayed({ f.demoTap("Tide song.wav") }, 1200) }
@@ -173,7 +176,7 @@ object DebugHooks {
                 bare.setDataSource(java.io.File(root, "Music/Slow tide.wav").path)
                 bare.prepare(); bare.start()
                 for (i in 1..9) f.postDelayed({
-                    android.util.Log.i("CrateMusic", "com.theprobyte.files at ${i * 700} ms: Crate ${Music.position()} of ${Music.lengthMs} playing ${Music.playing}, bare ${bare.currentPosition} playing ${bare.isPlaying}")
+                    android.util.Log.i("CrateMusic", "com.theprobyte.files at ${i * 700} ms: Crate ${Music.position()} of ${Music.lengthMs} playing ${Music.playing}, page ${(a.top() as? MusicScreen)?.demoSaid()}, bare ${bare.currentPosition} playing ${bare.isPlaying}")
                     if (i == 9) bare.release()
                 }, i * 700L)
             }
